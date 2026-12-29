@@ -27,7 +27,7 @@
 ├─ package.json         build / typecheck / check 脚本（独立 npm 插件同步含 dsh bundle 字段）
 ├─ scripts/build.mjs    esbuild + tsc 极速构建脚本（src/*.ts -> ui/dist/*.js）
 ├─ handlers/            可选：mode: "headless" 对外能力脚本（隔离 Node 子进程，stdin/stdout JSON 协议）
-├─ data/                运行时用户数据目录（如 settings.json、*.json 版本化存储、captures/；被 .gitignore 忽略，升级/还原安全保留）
+├─ data/                运行时用户数据目录（settings.json、小体量 *.json 版本化存储、大数据量 *.db SQLite [WAL 伴生 -wal/-shm]、captures/；被 .gitignore 忽略，升级/还原安全保留）
 ├─ src/
 │  ├─ types.d.ts        DSHApp（含 ocr/search/stt.*AutoListen/settings/dsh 等）与 DSHUI 类型声明
 │  ├─ main.ts           主视图 TypeScript 源码（统一 44px 顶栏握手 + data/ 持久层 + settings 读取）
@@ -39,7 +39,7 @@
 │  └─ dist/*.js         esbuild 编译产物（.gitignore 忽略，内置/发布应用预构建）
 ├─ sdk/                 由 Host 自动同步的最新 6 文件 SDK（含 dsh-app-sdk.d.ts）
 ├─ prototypes/          创建/迭代时供 visualPath 引用的本地 HTML 原型
-├─ .gitignore           忽略 node_modules/、ui/dist/、data/、.dsh-feedback/、prototypes/ 等
+├─ .gitignore           忽略 node_modules/、ui/dist/、data/（含 *.db、*.db-wal、*.db-shm）、.dsh-feedback/、prototypes/ 等
 ├─ AGENTS.md / README.md / docs/README.md
 ```
 
@@ -197,7 +197,12 @@
 
 ### 2. 共享 UI 积木包 `dsh-app-center-ui`（`packages/dsh-app-ui`）与 `@changfenhuang/dsh-genui/embed`
 
-- **`dsh-app-center-ui`**：`ChatComposer`、`ComposerTriggers`、`AgentOutputView`、`SessionHistoryPanel`、`ModelSelectorPopover`、`CompactChatDock`、`QuickEditOverlay`、`ResizablePanel` / `ResizeHandle` / `useResizableWidth`、`UiSelect` / `UiSwitch` / `UiInput` / `UiNumberInput`、`WorkflowDagCanvas` / `runWorkflowDag`、`createBridgeStreamTracker`、`createVersionedAppStore` / `scopedStorageKey`、`initUnifiedTopbar`、`MarkdownRich`、`TimelineView`、`VoiceButton`（导出 `.`、`./styles.css`、`./browser`）。
+- **数据存储分层约定（UI 偏好 / 小 JSON / SQLite 优先 / 可读文档）**：
+  - **UI 偏好**仅存 `localStorage`，使用 `scopedStorageKey(appId, key)`；
+  - **小体量配置/状态**存 `<appDir>/data/*.json`（通过 `createVersionedAppStore` 管理 `schemaVersion` 信封与串行写队列）；
+  - **大数据量 / 结构化数据**（> 数百条记录、运行日志、任务历史、全文检索索引、分块、截图元数据、遥测等）**优先在 `headless` handler 中使用 Node 22+ 内置 `node:sqlite` `DatabaseSync`** 落盘 `<appDir>/data/<name>.db`（开启 `PRAGMA journal_mode = WAL`、`busy_timeout = 5000`、合理索引与参数化查询，严禁塞进大 JSON/TXT/CSV 或 `localStorage`）；
+  - **知识/笔记类用户文档**完整保留转换后的 Markdown 原文（AI 摘要仅放 metadata/frontmatter），非 MD 原件同步存入 `attachments/` 并关联；后台 `headless` 入库脚本只返回短回执与首尾摘录。
+- **`dsh-app-center-ui`**：`ChatComposer`、`ComposerTriggers`、`AgentOutputView`（含 `createPortal` 视口夹紧 `SessionHistoryPanel`）、`SessionHistoryPanel`、`ModelSelectorPopover`、`CompactChatDock`、`QuickEditOverlay`、`ResizablePanel` / `ResizeHandle` / `useResizableWidth`、`UiSelect` / `UiSwitch` / `UiInput` / `UiNumberInput`、`WorkflowDagCanvas` / `runWorkflowDag`、`createBridgeStreamTracker`、`createVersionedAppStore` / `scopedStorageKey`、`initUnifiedTopbar`、`MarkdownRich`、`TimelineView`、`VoiceButton`（导出 `.`、`./styles.css`、`./browser`）。
 - **`@changfenhuang/dsh-genui/embed`**：`GenuiBlock`、`ErrorBoundary`、`processGenuiSpec`、`setGenuiAssetBase`（指向 Bridge `/sdk/genui-assets/`）。
 
 ### 3. `sdk/dsh-app-cli.mjs`（语言无关 CLI）

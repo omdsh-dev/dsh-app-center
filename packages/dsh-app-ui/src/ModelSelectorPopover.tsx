@@ -9,7 +9,8 @@
  *   `window.DSHApp?.agent?.listModels?.()` when `loadCatalog` is omitted, and
  *   gracefully hides when no models are available in standalone/mock environments.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CheckIcon, ChevronDownIcon, QuietSpinner, SearchIcon } from './icons'
 import type {
   DshAppGlobalLike,
@@ -354,6 +355,91 @@ export function buildNextModelSelection(
   }
 }
 
+export interface ComputeModelPopoverPositionInput {
+  triggerRect: {
+    top: number
+    bottom: number
+    left: number
+    right: number
+    width?: number
+  }
+  viewportWidth: number
+  viewportHeight: number
+  preferredPlacement?: 'above' | 'below'
+  preferredWidth?: number
+  preferredMaxHeight?: number
+  margin?: number
+  gap?: number
+}
+
+export interface ModelPopoverPosition {
+  left: number
+  top?: number
+  bottom?: number
+  width: number
+  maxHeight: number
+  placement: 'above' | 'below'
+}
+
+/**
+ * Pure viewport-clamped `position: fixed` placement for the portaled `ModelSelectorPopover`.
+ * Aligns right edge with trigger when space allows, clamps strictly within viewport margins
+ * (preventing left-edge clipping in narrow sidebars), and flips `above`/`below` cleanly.
+ */
+export function computeModelPopoverPosition(
+  input: ComputeModelPopoverPositionInput,
+): ModelPopoverPosition {
+  const margin = input.margin ?? 8
+  const gap = input.gap ?? 6
+  const vw = Math.max(180, Math.round(input.viewportWidth || 1024))
+  const vh = Math.max(160, Math.round(input.viewportHeight || 768))
+  const preferredWidth = input.preferredWidth ?? 280
+  const preferredMaxHeight = input.preferredMaxHeight ?? 360
+  const preferredPlacement = input.preferredPlacement ?? 'above'
+
+  const availW = Math.max(140, vw - margin * 2)
+  const width = Math.round(Math.min(preferredWidth, availW))
+  const preferredLeft = input.triggerRect.right - width
+  const maxLeft = Math.max(margin, vw - width - margin)
+  const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)))
+
+  const spaceAbove = input.triggerRect.top - margin - gap
+  const spaceBelow = vh - input.triggerRect.bottom - margin - gap
+  const flipThreshold = Math.min(200, preferredMaxHeight)
+
+  let placement: 'above' | 'below' = preferredPlacement
+  if (preferredPlacement === 'above' && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
+    placement = 'below'
+  } else if (
+    preferredPlacement === 'below' &&
+    spaceBelow < flipThreshold &&
+    spaceAbove > spaceBelow
+  ) {
+    placement = 'above'
+  }
+
+  const minComfortableHeight = Math.min(80, Math.max(48, vh - margin * 2))
+  if (placement === 'above') {
+    const rawBottom = Math.round(vh - input.triggerRect.top + gap)
+    const maxBottom = Math.max(margin, vh - margin - minComfortableHeight)
+    const bottom = Math.max(margin, Math.min(rawBottom, maxBottom))
+    const maxHeight = Math.round(
+      Math.min(preferredMaxHeight, Math.max(minComfortableHeight, vh - bottom - margin)),
+    )
+    return { left, bottom, width, maxHeight, placement }
+  }
+
+  const rawTop = Math.round(input.triggerRect.bottom + gap)
+  const maxTop = Math.max(margin, vh - margin - minComfortableHeight)
+  const top = Math.max(margin, Math.min(rawTop, maxTop))
+  const maxHeight = Math.round(
+    Math.min(preferredMaxHeight, Math.max(minComfortableHeight, vh - top - margin)),
+  )
+  return { left, top, width, maxHeight, placement }
+}
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
 export function ModelSelectorPopover({
   value,
   catalog: controlledCatalog,
@@ -371,11 +457,37 @@ export function ModelSelectorPopover({
   const [switching, setSwitching] = useState(false)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [popoverPos, setPopoverPos] = useState<ModelPopoverPosition | null>(null)
+  const [inheritedTheme, setInheritedTheme] = useState<string | undefined>(undefined)
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const popoverRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const autoSelectedRef = useRef(false)
+
+  const updatePopoverPosition = useCallback(() => {
+    if (typeof window === 'undefined') return
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const rect = trigger.getBoundingClientRect()
+    setPopoverPos(
+      computeModelPopoverPosition({
+        triggerRect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+        },
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        preferredPlacement: placement,
+      }),
+    )
+    const theme = rootRef.current?.closest('[data-theme]')?.getAttribute('data-theme') || undefined
+    setInheritedTheme(theme)
+  }, [placement])
 
   const catalog = controlledCatalog !== undefined ? controlledCatalog : loadedCatalog
 
@@ -415,12 +527,44 @@ export function ModelSelectorPopover({
     void fetchCatalog()
   }, [controlledCatalog, fetchCatalog, autoSelectDefault, value, onChange])
 
+  useIsomorphicLayoutEffect(() => {
+    if (!open) {
+      setPopoverPos(null)
+      return undefined
+    }
+    updatePopoverPosition()
+    const onReflow = (ev: Event) => {
+      if (
+        popoverRef.current &&
+        ev.target instanceof Node &&
+        popoverRef.current.contains(ev.target)
+      ) {
+        return
+      }
+      updatePopoverPosition()
+    }
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    let ro: ResizeObserver | null = null
+    if (triggerRef.current && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => updatePopoverPosition())
+      ro.observe(triggerRef.current)
+    }
+    return () => {
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+      ro?.disconnect()
+    }
+  }, [open, updatePopoverPosition])
+
   useEffect(() => {
     if (!open) return undefined
     const onMouseDown = (ev: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
-        setOpen(false)
-      }
+      const target = ev.target as Node | null
+      if (!target) return
+      if (rootRef.current?.contains(target)) return
+      if (popoverRef.current?.contains(target)) return
+      setOpen(false)
     }
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
@@ -510,6 +654,7 @@ export function ModelSelectorPopover({
             setOpen(false)
           } else {
             setQuery('')
+            updatePopoverPosition()
             setOpen(true)
             if (controlledCatalog === undefined) {
               void fetchCatalog()
@@ -531,112 +676,152 @@ export function ModelSelectorPopover({
         )}
       </button>
 
-      {open && (
-        <div
-          className="dui-model-popover"
-          data-placement={placement}
-          role="menu"
-          aria-label={locale === 'en' ? 'Select model' : '选择模型'}
-        >
-          {showSearch && (
-            <div className="dui-model-search-wrap">
-              <SearchIcon size={13} className="dui-model-search-icon" />
-              <input
-                ref={searchRef}
-                type="text"
-                className="dui-model-search"
-                value={query}
-                placeholder={locale === 'en' ? 'Filter models…' : '搜索模型…'}
-                aria-label={locale === 'en' ? 'Filter models' : '搜索模型'}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-          )}
+      {open &&
+        (() => {
+          const isPortaled = typeof document !== 'undefined' && Boolean(document.body)
+          const effectivePlacement = popoverPos?.placement ?? placement
+          const popoverStyle: React.CSSProperties | undefined = popoverPos
+            ? {
+                position: 'fixed',
+                left: `${popoverPos.left}px`,
+                right: 'auto',
+                top: popoverPos.top !== undefined ? `${popoverPos.top}px` : undefined,
+                bottom: popoverPos.bottom !== undefined ? `${popoverPos.bottom}px` : undefined,
+                width: `${popoverPos.width}px`,
+                maxHeight: `${popoverPos.maxHeight}px`,
+              }
+            : undefined
 
-          <div className="dui-model-list">
-            {filteredGroups.length === 0 ? (
-              <div className="dui-model-empty">
-                {locale === 'en' ? 'No matching models' : '未找到匹配的模型'}
-              </div>
-            ) : (
-              filteredGroups.map((group) => (
-                <div key={group.id} className="dui-model-group" role="group" aria-label={group.name}>
-                  <div className="dui-model-group-label">{group.name}</div>
-                  {group.models.map((m) => {
-                    const isSelected =
-                      display.selection?.provider === group.id &&
-                      display.selection?.model === m.id
-                    return (
-                      <button
-                        key={`${group.id}/${m.id}`}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={isSelected}
-                        data-selected={isSelected ? 'true' : undefined}
-                        className="dui-model-option"
-                        disabled={switching}
-                        onClick={() => {
-                          const next = buildNextModelSelection(m, group.id, display.selection)
-                          const keepOpenForEffort = Boolean(m.reasoning && m.reasoning.efforts.length > 0 && !isSelected)
-                          void commit(next, !keepOpenForEffort)
-                        }}
-                      >
-                        <span className="dui-model-option-main">
-                          <span className="dui-model-option-name">{m.name}</span>
-                          {m.description && (
-                            <span className="dui-model-option-desc">{m.description}</span>
-                          )}
-                        </span>
-                        {isSelected && (
-                          <span className="dui-model-option-check" aria-hidden="true">
-                            <CheckIcon size={13} />
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
+          const popoverEl = (
+            <div
+              ref={popoverRef}
+              className={
+                isPortaled
+                  ? 'dui-root dui-model-popover dui-model-popover-portaled'
+                  : 'dui-model-popover'
+              }
+              data-theme={isPortaled ? inheritedTheme : undefined}
+              data-placement={effectivePlacement}
+              style={popoverStyle}
+              role="menu"
+              aria-label={locale === 'en' ? 'Select model' : '选择模型'}
+            >
+              {showSearch && (
+                <div className="dui-model-search-wrap">
+                  <SearchIcon size={13} className="dui-model-search-icon" />
+                  <input
+                    ref={searchRef}
+                    type="text"
+                    className="dui-model-search"
+                    value={query}
+                    placeholder={locale === 'en' ? 'Filter models…' : '搜索模型…'}
+                    aria-label={locale === 'en' ? 'Filter models' : '搜索模型'}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
                 </div>
-              ))
-            )}
-          </div>
+              )}
 
-          {display.supportedEfforts.length > 0 && display.selection && (
-            <div className="dui-model-effort-section">
-              <span className="dui-model-effort-title">
-                {locale === 'en' ? 'Reasoning effort' : '推理强度'}
-              </span>
-              <div className="dui-model-effort-pills" role="group" aria-label={locale === 'en' ? 'Reasoning effort' : '推理强度'}>
-                {display.supportedEfforts.map((eff) => {
-                  const isActive = display.effortId === eff.id
-                  return (
-                    <button
-                      key={eff.id}
-                      type="button"
-                      className="dui-model-effort-pill"
-                      data-active={isActive ? 'true' : undefined}
-                      aria-pressed={isActive}
-                      disabled={switching}
-                      title={eff.description || eff.name}
-                      onClick={() => {
-                        void commit(
-                          {
-                            provider: display.selection!.provider,
-                            model: display.selection!.model,
-                            reasoningEffort: eff.id,
-                          },
-                          true,
-                        )
-                      }}
+              <div className="dui-model-list">
+                {filteredGroups.length === 0 ? (
+                  <div className="dui-model-empty">
+                    {locale === 'en' ? 'No matching models' : '未找到匹配的模型'}
+                  </div>
+                ) : (
+                  filteredGroups.map((group) => (
+                    <div
+                      key={group.id}
+                      className="dui-model-group"
+                      role="group"
+                      aria-label={group.name}
                     >
-                      {eff.name}
-                    </button>
-                  )
-                })}
+                      <div className="dui-model-group-label">{group.name}</div>
+                      {group.models.map((m) => {
+                        const isSelected =
+                          display.selection?.provider === group.id &&
+                          display.selection?.model === m.id
+                        return (
+                          <button
+                            key={`${group.id}/${m.id}`}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={isSelected}
+                            data-selected={isSelected ? 'true' : undefined}
+                            className="dui-model-option"
+                            disabled={switching}
+                            onClick={() => {
+                              const next = buildNextModelSelection(m, group.id, display.selection)
+                              const keepOpenForEffort = Boolean(
+                                m.reasoning && m.reasoning.efforts.length > 0 && !isSelected,
+                              )
+                              void commit(next, !keepOpenForEffort)
+                            }}
+                          >
+                            <span className="dui-model-option-main">
+                              <span className="dui-model-option-name">{m.name}</span>
+                              {m.description && (
+                                <span className="dui-model-option-desc">{m.description}</span>
+                              )}
+                            </span>
+                            {isSelected && (
+                              <span className="dui-model-option-check" aria-hidden="true">
+                                <CheckIcon size={13} />
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ))
+                )}
               </div>
+
+              {display.supportedEfforts.length > 0 && display.selection && (
+                <div className="dui-model-effort-section">
+                  <span className="dui-model-effort-title">
+                    {locale === 'en' ? 'Reasoning effort' : '推理强度'}
+                  </span>
+                  <div
+                    className="dui-model-effort-pills"
+                    role="group"
+                    aria-label={locale === 'en' ? 'Reasoning effort' : '推理强度'}
+                  >
+                    {display.supportedEfforts.map((eff) => {
+                      const isActive = display.effortId === eff.id
+                      return (
+                        <button
+                          key={eff.id}
+                          type="button"
+                          className="dui-model-effort-pill"
+                          data-active={isActive ? 'true' : undefined}
+                          aria-pressed={isActive}
+                          disabled={switching}
+                          title={eff.description || eff.name}
+                          onClick={() => {
+                            void commit(
+                              {
+                                provider: display.selection!.provider,
+                                model: display.selection!.model,
+                                reasoningEffort: eff.id,
+                              },
+                              true,
+                            )
+                          }}
+                        >
+                          {eff.name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          )
+
+          if (isPortaled) {
+            return createPortal(popoverEl, document.body)
+          }
+          return popoverEl
+        })()}
     </div>
   )
 }

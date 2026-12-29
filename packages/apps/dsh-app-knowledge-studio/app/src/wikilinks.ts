@@ -70,6 +70,7 @@ export interface ObsidianFrontmatter {
   updated?: string
   source?: string
   summary?: string
+  attachment?: string
   extra: Record<string, string | string[]>
 }
 
@@ -161,7 +162,7 @@ export function parseFrontmatter(markdown: string): ParsedFrontmatter {
   const aliases = Array.from(new Set([...toList(meta.aliases), ...toList(meta.alias)]))
   const extra: Record<string, string | string[]> = {}
   for (const [k, v] of Object.entries(meta)) {
-    if (!['title', 'tags', 'tag', 'aliases', 'alias', 'created', 'createdAt', 'updated', 'updatedAt', 'source', 'summary'].includes(k)) {
+    if (!['title', 'tags', 'tag', 'aliases', 'alias', 'created', 'createdAt', 'updated', 'updatedAt', 'source', 'summary', 'attachment'].includes(k)) {
       extra[k] = v
     }
   }
@@ -176,6 +177,7 @@ export function parseFrontmatter(markdown: string): ParsedFrontmatter {
       updated: toStr(meta.updated) || toStr(meta.updatedAt),
       source: toStr(meta.source),
       summary: toStr(meta.summary),
+      attachment: toStr(meta.attachment),
       extra,
     },
     body: src.slice(match[0].length),
@@ -202,6 +204,8 @@ export function serializeObsidianMarkdown(
     created?: string
     updated?: string
     source?: string
+    summary?: string
+    attachment?: string
     extra?: Record<string, string | string[]>
   },
   body: string,
@@ -218,6 +222,11 @@ export function serializeObsidianMarkdown(
   if (fields.created) lines.push(`created: ${yamlQuoteIfNeeded(fields.created)}`)
   if (fields.updated) lines.push(`updated: ${yamlQuoteIfNeeded(fields.updated)}`)
   if (fields.source) lines.push(`source: ${yamlQuoteIfNeeded(fields.source)}`)
+  if (fields.attachment) lines.push(`attachment: ${yamlQuoteIfNeeded(fields.attachment)}`)
+  if (fields.summary) {
+    const cleanSummary = fields.summary.replace(/\s+/g, ' ').trim().slice(0, 200)
+    if (cleanSummary) lines.push(`summary: ${yamlQuoteIfNeeded(cleanSummary)}`)
+  }
   if (fields.extra) {
     for (const [k, v] of Object.entries(fields.extra)) {
       if (Array.isArray(v)) {

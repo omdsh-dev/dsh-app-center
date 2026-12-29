@@ -65,11 +65,17 @@ export function buildCoachSystemPrompt(cfg: CoachContextConfig): string {
 
   const materialSnippet = (cfg.materialText || '').trim().slice(0, 3600)
   const repoSnippet = (cfg.projectGrillBrief || '').trim().slice(0, 2200)
+  const slideBulletsText = cfg.activeSlide?.bullets?.length
+    ? cfg.activeSlide.bullets.join('；').slice(0, 600)
+    : ''
+  const slideVisionText = cfg.activeSlide?.visionSummary
+    ? cfg.activeSlide.visionSummary.trim().slice(0, 400)
+    : ''
   const slideContext = cfg.activeSlide
     ? [
-        `当前正在讲第 ${cfg.activeSlide.index + 1} 页：《${cfg.activeSlide.title}》`,
-        cfg.activeSlide.bullets.length > 0 ? `要点：${cfg.activeSlide.bullets.join('；')}` : '',
-        cfg.activeSlide.visionSummary ? `CUA 实时画面识别：${cfg.activeSlide.visionSummary}` : '',
+        `当前正在讲第 ${cfg.activeSlide.index + 1} 页：《${cfg.activeSlide.title.slice(0, 120)}》`,
+        slideBulletsText ? `要点：${slideBulletsText}` : '',
+        slideVisionText ? `CUA 实时画面识别：${slideVisionText}` : '',
       ]
         .filter(Boolean)
         .join('\n')
@@ -77,8 +83,8 @@ export function buildCoachSystemPrompt(cfg: CoachContextConfig): string {
 
   const strategyLines = cfg.strategy
     ? [
-        `当前策略「${cfg.strategy.name}」人设与追问风格：${cfg.strategy.personaPrompt}`,
-        cfg.strategy.focusAreas.length > 0 ? `重点考察维度：${cfg.strategy.focusAreas.join('、')}` : '',
+        `当前策略「${cfg.strategy.name.slice(0, 40)}」人设与追问风格：${cfg.strategy.personaPrompt.slice(0, 1200)}`,
+        cfg.strategy.focusAreas.length > 0 ? `重点考察维度：${cfg.strategy.focusAreas.slice(0, 8).join('、')}` : '',
         `单轮建议作答时长：约 ${cfg.strategy.targetSeconds} 秒（超长时及时提醒收束结论）。`,
       ].filter(Boolean)
     : [`风格要求：${describeStrictness(cfg.strictness)}`]
@@ -109,10 +115,13 @@ export async function generateCoachReplyStream(opts: {
   const { config, turns, isOpening, onDelta, signal } = opts
   const system = buildCoachSystemPrompt(config)
 
-  const messages: DshLlmMessage[] = turns.slice(-14).map((t) => ({
-    role: t.role === 'coach' ? 'assistant' : 'user',
-    content: t.slideTitle ? `[当前幻灯片：${t.slideTitle}] ${t.text}` : t.text,
-  }))
+  const messages: DshLlmMessage[] = turns.slice(-14).map((t) => {
+    const body = t.text.length > 1500 ? `${t.text.slice(0, 1450)}…[已截断]` : t.text
+    return {
+      role: t.role === 'coach' ? 'assistant' : 'user',
+      content: t.slideTitle ? `[当前幻灯片：${t.slideTitle.slice(0, 80)}] ${body}` : body,
+    }
+  })
 
   if (isOpening || messages.length === 0) {
     const openingPrompt =
@@ -276,11 +285,16 @@ export async function evaluateRehearsalScorecard(
     '}',
   ].join('\n')
 
+  const boundedTranscript =
+    transcript.length > 9000
+      ? `${transcript.slice(0, 5600)}\n\n…[中间逐字稿较长，已省略 ${transcript.length - 8600} 字]…\n\n${transcript.slice(transcript.length - 3000)}`
+      : transcript
+
   const prompt = [
     `演练场景：${session.mode} | 角色/听众：${session.role || session.stakeholder} | 严格度：${session.strictness}`,
     session.materialText ? `背景材料摘要：${session.materialText.slice(0, 1200)}` : '',
     '\n【完整逐字稿】',
-    transcript.slice(0, 9000),
+    boundedTranscript,
   ]
     .filter(Boolean)
     .join('\n')
@@ -339,8 +353,14 @@ export async function analyzeProjectRepoWithAgent(opts: {
     '请直接输出清晰简洁的中文 Markdown，控制在 900 字以内。',
   ].join('\n')
 
-  const waited = await agent.askAndWait(sessionId, prompt, { timeoutMs: 120000 })
-  return (waited.replyText || '').trim() || '已完成项目目录扫描，可围绕核心架构与工程权衡展开拷打。'
+  try {
+    const waited = await agent.askAndWait(sessionId, prompt, { timeoutMs: 120000 })
+    const rawReply = (waited.replyText || '').trim()
+    if (!rawReply) return '已完成项目目录扫描，可围绕核心架构与工程权衡展开拷打。'
+    return rawReply.length > 6000 ? `${rawReply.slice(0, 5950)}\n…[已截断]` : rawReply
+  } finally {
+    await agent.deleteSession?.(sessionId).catch(() => {})
+  }
 }
 
 export interface SuijiNoteSearchItem {
@@ -390,6 +410,7 @@ export async function saveReportToSuiji(
     title,
     folder: '实战演练复盘',
     tags: ['实战演练', modeTag, session.scorecard?.grade ? `评级-${session.scorecard.grade}` : '复盘'],
+    ...(session.scorecard?.summary ? { summary: session.scorecard.summary.slice(0, 180) } : {}),
     content: markdown,
   })
   if (!res?.ok) {

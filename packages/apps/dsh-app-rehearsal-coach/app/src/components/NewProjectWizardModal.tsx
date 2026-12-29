@@ -51,6 +51,7 @@ export interface NewProjectWizardModalProps {
   open: boolean
   defaultScenario?: RehearsalMode
   importingFile: boolean
+  importStatus?: string
   onClose: () => void
   onPickLocalDocument: (mode: RehearsalMode) => Promise<ParsedImportedDocument | null>
   onParseDroppedFile: (file: File, mode: RehearsalMode) => Promise<ParsedImportedDocument | null>
@@ -74,6 +75,7 @@ export function NewProjectWizardModal({
   open,
   defaultScenario = 'presentation',
   importingFile,
+  importStatus,
   onClose,
   onPickLocalDocument,
   onParseDroppedFile,
@@ -122,10 +124,25 @@ export function NewProjectWizardModal({
     setSlideSyncDefault(defaultScenario === 'presentation')
     setProjectPath('')
     setValidationError('')
+    setDragActive(false)
     setSuijiOpen(false)
     setSuijiQuery('')
     setSuijiResults([])
   }, [open, defaultScenario])
+
+  // Always reset drag highlight on window dragend / drop / blur so it never sticks
+  useEffect(() => {
+    if (!dragActive) return undefined
+    const reset = () => setDragActive(false)
+    window.addEventListener('dragend', reset)
+    window.addEventListener('drop', reset)
+    window.addEventListener('blur', reset)
+    return () => {
+      window.removeEventListener('dragend', reset)
+      window.removeEventListener('drop', reset)
+      window.removeEventListener('blur', reset)
+    }
+  }, [dragActive])
 
   useEffect(() => {
     if (!open) return
@@ -620,6 +637,13 @@ export function NewProjectWizardModal({
                     {importingFile ? '解析中…' : '选择文件'}
                   </button>
                 </div>
+
+                {importingFile && importStatus && (
+                  <div className="rc-inline-notice" role="status" aria-live="polite">
+                    <SparkleIcon size={13} />
+                    <span>{importStatus}</span>
+                  </div>
+                )}
 
                 {materialText.trim() && (
                   <div className="rc-material-ready-bar">

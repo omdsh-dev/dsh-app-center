@@ -20,6 +20,8 @@ const LS_INDEX_KEY = 'dsh-paper-reader.index.v1'
 const LS_TRANS_PREFIX = 'dsh-paper-reader.trans.v1.'
 const LS_OCR_PREFIX = 'dsh-paper-reader.ocr.v1.'
 const LS_QA_PREFIX = 'dsh-paper-reader.qa.v1.'
+const MAX_LS_INDEX_CHARS = 256 * 1024
+const MAX_LS_CACHE_ITEM_CHARS = 512 * 1024
 const CURRENT_OCR_CACHE_VERSION = 1
 const IDB_NAME = 'dsh-paper-reader-pdfs'
 const IDB_STORE = 'pdfs'
@@ -211,7 +213,13 @@ export async function loadLibraryIndex(): Promise<PaperRecord[]> {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed)) {
         try {
-          localStorage.setItem(LS_INDEX_KEY, raw)
+          if (typeof localStorage !== 'undefined') {
+            if (raw.length <= MAX_LS_INDEX_CHARS) {
+              localStorage.setItem(LS_INDEX_KEY, raw)
+            } else {
+              localStorage.removeItem(LS_INDEX_KEY)
+            }
+          }
         } catch {
           // ignore
         }
@@ -222,7 +230,7 @@ export async function loadLibraryIndex(): Promise<PaperRecord[]> {
     }
   }
   try {
-    const cached = localStorage.getItem(LS_INDEX_KEY)
+    const cached = typeof localStorage !== 'undefined' ? localStorage.getItem(LS_INDEX_KEY) : null
     if (cached) {
       const parsed = JSON.parse(cached)
       if (Array.isArray(parsed)) return parsed as PaperRecord[]
@@ -235,12 +243,18 @@ export async function loadLibraryIndex(): Promise<PaperRecord[]> {
 
 export async function saveLibraryIndex(papers: PaperRecord[]): Promise<void> {
   const json = JSON.stringify(papers, null, 2) + '\n'
+  const written = await fsWriteUtf8(INDEX_REL, json)
   try {
-    localStorage.setItem(LS_INDEX_KEY, json)
+    if (typeof localStorage !== 'undefined') {
+      if (written && json.length > MAX_LS_INDEX_CHARS) {
+        localStorage.removeItem(LS_INDEX_KEY)
+      } else if (json.length <= MAX_LS_CACHE_ITEM_CHARS) {
+        localStorage.setItem(LS_INDEX_KEY, json)
+      }
+    }
   } catch {
     // ignore
   }
-  await fsWriteUtf8(INDEX_REL, json)
 }
 
 export async function savePaperPdf(paperId: string, bytes: Uint8Array, preEncodedBase64?: string): Promise<string> {
@@ -347,14 +361,19 @@ export async function saveOcrCache(store: PaperOcrCacheStore): Promise<void> {
   store.version = CURRENT_OCR_CACHE_VERSION
   store.updatedAt = new Date().toISOString()
   const json = JSON.stringify(store, null, 2) + '\n'
+  const written = await fsWriteUtf8(`library/${store.paperId}/ocr-cache.json`, json)
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(LS_OCR_PREFIX + store.paperId, json)
+      if (written) {
+        // Disk FS is authoritative — clear any stale localStorage mirror so 5 MiB quota stays free
+        localStorage.removeItem(LS_OCR_PREFIX + store.paperId)
+      } else if (json.length <= MAX_LS_CACHE_ITEM_CHARS) {
+        localStorage.setItem(LS_OCR_PREFIX + store.paperId, json)
+      }
     }
   } catch {
     // ignore quota errors
   }
-  await fsWriteUtf8(`library/${store.paperId}/ocr-cache.json`, json)
 }
 
 export async function resolvePaperPdfFilePath(paper: Pick<PaperRecord, 'id' | 'pdfRelPath'>): Promise<string | null> {
@@ -469,14 +488,19 @@ export async function saveTranslationStore(store: PaperTranslationStore): Promis
     }
   }
   const json = JSON.stringify(store, null, 2) + '\n'
+  const written = await fsWriteUtf8(`library/${store.paperId}/translations.json`, json)
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(LS_TRANS_PREFIX + store.paperId, json)
+      if (written) {
+        // Disk FS is authoritative — avoid duplicating large per-paper translation caches in localStorage
+        localStorage.removeItem(LS_TRANS_PREFIX + store.paperId)
+      } else if (json.length <= MAX_LS_CACHE_ITEM_CHARS) {
+        localStorage.setItem(LS_TRANS_PREFIX + store.paperId, json)
+      }
     }
   } catch {
     // ignore
   }
-  await fsWriteUtf8(`library/${store.paperId}/translations.json`, json)
 }
 
 export async function loadQaHistory(paperId: string): Promise<QaMessage[]> {
@@ -503,21 +527,37 @@ export async function loadQaHistory(paperId: string): Promise<QaMessage[]> {
 }
 
 export async function saveQaHistory(paperId: string, messages: QaMessage[]): Promise<void> {
-  // Keep last 40 messages and strip huge inline base64 thumbnails only if localStorage quota fails
+  // Keep last 40 messages; only mirror to localStorage when disk FS is unavailable
   const trimmed = messages.slice(-40)
   const json = JSON.stringify(trimmed, null, 2) + '\n'
-  await fsWriteUtf8(`library/${paperId}/qa.json`, json)
-  try {
-    localStorage.setItem(LS_QA_PREFIX + paperId, json)
-  } catch {
+  const written = await fsWriteUtf8(`library/${paperId}/qa.json`, json)
+  if (typeof localStorage === 'undefined') return
+  if (written) {
     try {
-      const lite = trimmed.map((m) =>
-        m.region ? { ...m, region: { ...m.region, dataUrl: '' } } : m,
-      )
-      localStorage.setItem(LS_QA_PREFIX + paperId, JSON.stringify(lite))
+      localStorage.removeItem(LS_QA_PREFIX + paperId)
     } catch {
       // ignore
     }
+    return
+  }
+  try {
+    if (json.length <= MAX_LS_CACHE_ITEM_CHARS) {
+      localStorage.setItem(LS_QA_PREFIX + paperId, json)
+      return
+    }
+  } catch {
+    // fall through to lite copy
+  }
+  try {
+    const lite = trimmed.map((m) =>
+      m.region ? { ...m, region: { ...m.region, dataUrl: '' } } : m,
+    )
+    const liteJson = JSON.stringify(lite)
+    if (liteJson.length <= MAX_LS_CACHE_ITEM_CHARS) {
+      localStorage.setItem(LS_QA_PREFIX + paperId, liteJson)
+    }
+  } catch {
+    // ignore
   }
 }
 

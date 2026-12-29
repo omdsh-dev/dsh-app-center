@@ -6,7 +6,8 @@
  * - Reusable React hook `useComposerTriggers` (IME-safe, keyboard-navigable, async-safe)
  *   + calm `/uiux-design` `ComposerTriggerPopover` built strictly on `--dui-*` tokens.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   FileTextIcon,
   LayersIcon,
@@ -299,6 +300,97 @@ function renderItemLeading(item: ComposerTriggerItem, char?: string): React.Reac
   return <SparklesIcon size={15} className="dui-trigger-item-icon" />
 }
 
+export interface ComputeTriggerPopoverPositionInput {
+  anchorRect: {
+    top: number
+    bottom: number
+    left: number
+    right: number
+    width?: number
+  }
+  viewportWidth: number
+  viewportHeight: number
+  preferredPlacement?: 'above' | 'below'
+  preferredMaxHeight?: number
+  minWidth?: number
+  maxWidth?: number
+  margin?: number
+  gap?: number
+}
+
+export interface TriggerPopoverPosition {
+  left: number
+  top?: number
+  bottom?: number
+  width: number
+  maxHeight: number
+  placement: 'above' | 'below'
+}
+
+/**
+ * Pure viewport-clamped `position: fixed` placement for portaled `ComposerTriggerPopover`.
+ * Escapes `overflow: hidden` / `container-type: inline-size` ancestors, matches the composer
+ * anchor width within viewport bounds, and flips `above`/`below` when vertical space is tight.
+ */
+export function computeTriggerPopoverPosition(
+  input: ComputeTriggerPopoverPositionInput,
+): TriggerPopoverPosition {
+  const margin = input.margin ?? 8
+  const gap = input.gap ?? 6
+  const vw = Math.max(180, Math.round(input.viewportWidth || 1024))
+  const vh = Math.max(160, Math.round(input.viewportHeight || 768))
+  const preferredMaxHeight = input.preferredMaxHeight ?? 320
+  const preferredPlacement = input.preferredPlacement ?? 'above'
+
+  const availW = Math.max(140, vw - margin * 2)
+  const anchorW =
+    typeof input.anchorRect.width === 'number' && input.anchorRect.width > 0
+      ? input.anchorRect.width
+      : Math.max(0, input.anchorRect.right - input.anchorRect.left)
+  const minW = Math.min(input.minWidth ?? 200, availW)
+  const maxW = Math.min(input.maxWidth ?? availW, availW)
+  const width = Math.round(Math.min(maxW, Math.max(minW, anchorW)))
+
+  const maxLeft = Math.max(margin, vw - width - margin)
+  const left = Math.round(Math.max(margin, Math.min(input.anchorRect.left, maxLeft)))
+
+  const spaceAbove = input.anchorRect.top - margin - gap
+  const spaceBelow = vh - input.anchorRect.bottom - margin - gap
+  const flipThreshold = Math.min(180, preferredMaxHeight)
+
+  let placement: 'above' | 'below' = preferredPlacement
+  if (preferredPlacement === 'above' && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
+    placement = 'below'
+  } else if (
+    preferredPlacement === 'below' &&
+    spaceBelow < flipThreshold &&
+    spaceAbove > spaceBelow
+  ) {
+    placement = 'above'
+  }
+
+  const minComfortableH = Math.min(80, Math.max(48, vh - margin * 2))
+  if (placement === 'above') {
+    const rawBottom = Math.round(vh - input.anchorRect.top + gap)
+    const maxBottom = Math.max(margin, vh - margin - minComfortableH)
+    const bottom = Math.max(margin, Math.min(rawBottom, maxBottom))
+    const maxHeight = Math.round(
+      Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - bottom - margin)),
+    )
+    return { left, bottom, width, maxHeight, placement }
+  }
+
+  const rawTop = Math.round(input.anchorRect.bottom + gap)
+  const maxTop = Math.max(margin, vh - margin - minComfortableH)
+  const top = Math.max(margin, Math.min(rawTop, maxTop))
+  const maxHeight = Math.round(
+    Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - top - margin)),
+  )
+  return { left, top, width, maxHeight, placement }
+}
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
 export interface ComposerTriggerPopoverProps {
   open: boolean
   char?: string
@@ -314,6 +406,10 @@ export interface ComposerTriggerPopoverProps {
   onHoverIndex?: (index: number) => void
   onSelectItem: (item: ComposerTriggerItem) => void
   popoverRef?: React.RefObject<HTMLDivElement | null>
+  /** Anchor element (e.g. composer card or textarea) used to compute portaled viewport coordinates. */
+  anchorRef?: React.RefObject<HTMLElement | null>
+  /** Portal to `document.body` when `anchorRef` is provided. Default: `true`. */
+  portal?: boolean
 }
 
 export function ComposerTriggerPopover({
@@ -331,9 +427,80 @@ export function ComposerTriggerPopover({
   onHoverIndex,
   onSelectItem,
   popoverRef,
+  anchorRef,
+  portal = true,
 }: ComposerTriggerPopoverProps) {
   const listRef = useRef<HTMLDivElement | null>(null)
+  const localPopoverRef = useRef<HTMLDivElement | null>(null)
+  const [popoverPos, setPopoverPos] = useState<TriggerPopoverPosition | null>(null)
+  const [inheritedTheme, setInheritedTheme] = useState<string | undefined>(undefined)
   const grouped = useMemo(() => groupComposerTriggerItems(items), [items])
+
+  const setPopoverEl = useCallback(
+    (el: HTMLDivElement | null) => {
+      localPopoverRef.current = el
+      if (popoverRef && 'current' in popoverRef) {
+        ;(popoverRef as React.MutableRefObject<HTMLDivElement | null>).current = el
+      }
+    },
+    [popoverRef],
+  )
+
+  const shouldPortal =
+    portal && Boolean(anchorRef) && typeof document !== 'undefined' && Boolean(document.body)
+
+  const updatePopoverPosition = useCallback(() => {
+    if (!shouldPortal || typeof window === 'undefined') return
+    const anchor = anchorRef?.current
+    if (!anchor) return
+    const rect = anchor.getBoundingClientRect()
+    setPopoverPos(
+      computeTriggerPopoverPosition({
+        anchorRect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+        },
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        preferredPlacement: placement,
+      }),
+    )
+    const theme = anchor.closest('[data-theme]')?.getAttribute('data-theme') || undefined
+    setInheritedTheme(theme)
+  }, [anchorRef, placement, shouldPortal])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!open || !shouldPortal) {
+      setPopoverPos(null)
+      return undefined
+    }
+    updatePopoverPosition()
+    const onReflow = (ev: Event) => {
+      if (
+        localPopoverRef.current &&
+        ev.target instanceof Node &&
+        localPopoverRef.current.contains(ev.target)
+      ) {
+        return
+      }
+      updatePopoverPosition()
+    }
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    let ro: ResizeObserver | null = null
+    if (anchorRef?.current && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => updatePopoverPosition())
+      ro.observe(anchorRef.current)
+    }
+    return () => {
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+      ro?.disconnect()
+    }
+  }, [open, shouldPortal, updatePopoverPosition, anchorRef])
 
   useEffect(() => {
     if (!open || !listRef.current) return
@@ -351,12 +518,33 @@ export function ComposerTriggerPopover({
   const clampedActive = totalCount > 0 ? Math.max(0, Math.min(activeIndex, totalCount - 1)) : -1
   const showHeader = !grouped.hasGroups || Boolean(query && query.trim().length > 0)
 
-  return (
+  const usePortaledLayout = shouldPortal && popoverPos !== null
+  const effectivePlacement = usePortaledLayout ? popoverPos.placement : placement
+  const popoverStyle: React.CSSProperties | undefined = usePortaledLayout
+    ? {
+        position: 'fixed',
+        left: `${popoverPos.left}px`,
+        right: 'auto',
+        top: popoverPos.top !== undefined ? `${popoverPos.top}px` : undefined,
+        bottom: popoverPos.bottom !== undefined ? `${popoverPos.bottom}px` : undefined,
+        width: `${popoverPos.width}px`,
+        maxHeight: `${popoverPos.maxHeight}px`,
+      }
+    : undefined
+
+  const popoverEl = (
     <div
-      ref={popoverRef}
-      className={['dui-trigger-popover', className || ''].filter(Boolean).join(' ')}
-      data-placement={placement}
+      ref={setPopoverEl}
+      className={[
+        shouldPortal ? 'dui-root dui-trigger-popover dui-trigger-popover-portaled' : 'dui-trigger-popover',
+        className || '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      data-theme={shouldPortal ? inheritedTheme : undefined}
+      data-placement={effectivePlacement}
       data-grouped={grouped.hasGroups ? 'true' : undefined}
+      style={popoverStyle}
       role="listbox"
       aria-label={resolvedTitle}
     >
@@ -447,12 +635,21 @@ export function ComposerTriggerPopover({
       </div>
     </div>
   )
+
+  if (shouldPortal) {
+    return createPortal(popoverEl, document.body)
+  }
+  return popoverEl
 }
 
 export interface UseComposerTriggersOptions {
   value: string
   onChange: (nextValue: string) => void
   textareaRef: React.RefObject<HTMLTextAreaElement | null>
+  /** Optional anchor element for portaled popover positioning (defaults to `textareaRef`). */
+  anchorRef?: React.RefObject<HTMLElement | null>
+  /** Portal popover to `document.body` to escape `overflow: hidden` ancestors. Default: `true`. */
+  portal?: boolean
   triggers?: ComposerTriggerConfig[]
   disabled?: boolean
   placement?: 'above' | 'below'
@@ -480,6 +677,8 @@ export function useComposerTriggers({
   value,
   onChange,
   textareaRef,
+  anchorRef,
+  portal = true,
   triggers,
   disabled = false,
   placement = 'above',
@@ -728,6 +927,8 @@ export function useComposerTriggers({
 
   const isOpen = Boolean(activeTrigger)
 
+  const resolvedAnchorRef = (anchorRef ?? textareaRef) as React.RefObject<HTMLElement | null>
+
   const popoverProps: ComposerTriggerPopoverProps = useMemo(
     () => ({
       open: isOpen,
@@ -743,8 +944,21 @@ export function useComposerTriggers({
       onHoverIndex: setActiveIndex,
       onSelectItem: selectItem,
       popoverRef,
+      anchorRef: resolvedAnchorRef,
+      portal,
     }),
-    [isOpen, activeTrigger, items, loading, activeIndex, placement, locale, selectItem],
+    [
+      isOpen,
+      activeTrigger,
+      items,
+      loading,
+      activeIndex,
+      placement,
+      locale,
+      selectItem,
+      resolvedAnchorRef,
+      portal,
+    ],
   )
 
   return {

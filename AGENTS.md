@@ -25,7 +25,7 @@
    - `templates/app/`、`skills/dsh-app-builder/{SKILL.md,references/01~05,scripts/init-app.mjs}` 与 `prompts/*.md` 沉淀全套单 Loop AI 铁律、新手友好冷静首屏、浮窗零双重描边与 6 大示范样本精确文件索引（`05-builtin-reference-samples.md`，指向 `packages/apps/dsh-app-<id>/app/`，主包仅打包其源码样本、不含 `ui/dist`）。
 6. **单一常驻 Helper、零 TCC 用户 `.app` 与两层快捷键**：`native/AppCenterHelper.swift`（`native/bin/dsh-app-helper` + `.sha256`）与 `src/host/helper-manager.ts` 管理唯一常驻 `~/.dsh/app-center/helper/DSH App Center Helper.app`（`LSUIElement = true`）；用户 `.app` `Info.plist` 严禁包含 `NSMicrophoneUsageDescription`（`npm run check` 静态守护）。
 7. **6 款独立 NPM 旗舰应用（唯一源码真源：`packages/apps/dsh-app-*`）**：
-   - `dsh-app-knowledge-studio`（「随记」v2.4.0）：原生 Obsidian Vault + TipTap + 独立图谱页 + 单 Loop 入库/`DSHApp.ocr`/headless `extractSource` & `saveNote` + `.docx`/`.pptx` + 悬浮胶囊 + `searchNotes`/`openNote`/`saveNote`；
+   - `dsh-app-knowledge-studio`（「随记」v2.4.0）：原生 Obsidian Vault + TipTap（静默防抖保存）+ 独立图谱页 + 保原文入库（100% 完整 MD + `attachments/` 原件保留 + 3,000 字/`maxTokens: 300` 打标护栏 + `IngestQueueCard` 分步进度）+ `DSHApp.ocr`/headless `extractSource` & `saveNote` + `.docx`/`.pptx` + 悬浮胶囊 + `searchNotes`/`openNote`/`saveNote`；
    - `dsh-app-paper-reader`（「论文阅读」v2.6.0）：书架 + 纯直连翻译 + `DSHApp.ocr` + 双栏框选语义问答（增量上下文保 Prefix Cache）+ DSH 委派研究 + `addPaper`；
    - `dsh-app-live-island`（「执行悬浮窗」v1.2.0，`displayMode: "floating"`）：三态灵动悬浮窗 + 多会话 Timeline 任务树 + DSH 快捷指令栏；
    - `dsh-app-snap-pilot`（「智能截图」v1.3.0，`displayMode: "floating"`，`cuaPolicy: "allow_always"`）：声明式 `preCapture` 零闪屏区域锚定截屏 + Canvas 标注多贴图 + Apple Vision → DeepSeek 两阶段 OCR + 开放截图快捷动作栏 + 临时 AI 转存 DSH 主会话；
@@ -48,8 +48,9 @@
 - **仅 macOS、仅 DSH Desktop。** `package.json` 的 `dsh.bundle.platforms` 必须是 `["darwin"]`；Host 在 `process.platform !== 'darwin'` 时直接返回；客户端在 `document.documentElement.dataset.platform !== 'darwin'` 时不注册入口。
 - **零 TCC 用户 `.app` 铁律**：用户打包的 `.app` `Info.plist` **严禁**添加 `NSMicrophoneUsageDescription` 或在 `dsh-app-shell` 放开 WebView 媒体采集权限；所有系统麦克风录音、自适应 VAD 自动监听、全局快捷键与悬浮窗统一走单一常驻 `DSH App Center Helper.app`。
 - **原生 Typert 与隔离执行铁律**：禁止回退引入旧 `/app-center` Connection RPC 通道、3 秒轮询或 `window.CustomEvent` 事件总线；所有写操作 `@Remote` 端点在远程调用时必须校验 `owner` 主体；Per-APP `headless` 能力脚本严禁 `import()` 进 Host 进程，必须在 `realpath` 围栏内的隔离 Node 子进程中执行。
-- **单 Loop + 严格两层 AI 分流与委派主会话铁律**：
-  - 无状态任务必须严格调用 `DSHApp.llm.complete/stream`（零会话创建，严禁降级 `createSession`）；文档/图片识别优先 `DSHApp.ocr.recognize`；联网搜索用 `DSHApp.search.web`。
+- **单 Loop + 严格两层 AI 分流、保原文入库、Token 护栏与委派主会话铁律**：
+  - 无状态任务必须严格调用 `DSHApp.llm.complete/stream`（零会话创建，严禁降级 `createSession`）；辅助打标/分类/元信息等调用必须截断输入（首尾采样 ≤ 3,000 字）并显式设 `maxTokens`（300–450），无需调用时跳过（0 费用）；文档/图片识别优先 `DSHApp.ocr.recognize`；联网搜索用 `DSHApp.search.web`。
+  - 知识/笔记类入库必须 100% 保留转换后的 Markdown 原文（AI 摘要仅放 metadata/frontmatter），非 MD 原件存 `attachments/` 并关联；后台 `headless` 入库脚本只向 Agent 返回短回执与首尾摘录（严禁灌全文进上下文）。
   - 应用内多轮交互（常规 Q&A 用 `preset: 'standard'`，工具/代码才用 `'ptc'`）使用 `hidden: true` 隐藏标签会话并经 `appCenterBuilds/listHiddenSessionIds` 过滤于 DSH 主侧栏之外；严禁在能力处理器内嵌套第二个 Agent Loop。
   - 经 `POST /v1/dsh/delegate-session` / `delegate_to_dsh` 委派的重度研究/复现任务创建**可见 DSH 主会话（`hidden: false`、`delegated: true`）**，绝不进入 `listHiddenSessionIds()`。
 - **Skill 化能力暴露与动态侧栏**：APP 能力统一通过动态 Skill `dsh-app-<appId>` + 单一通用工具 `app_center_call` 渐进暴露，禁止退回每动作全局工具注册；仅当应用 `hasMainView !== false` 且 `displayMode` 为 `'sidebar'` 或 `'both'` 时，才动态注册侧栏槽位（`app-center-app:<appId>`），卸载或切换为 `'app'`/`'floating'` 时彻底 dispose 清理。
@@ -64,7 +65,7 @@
 - **远程语音默认配置（STT / TTS）**：`cordis.patch.yml` 将 `speech-to-text` 默认设为 `deepseek-asr`、`text-to-speech` 默认设为 `deepseek-tts`；`src/host/voice-setup.ts` 启动自动同步。
 - **视觉原型 Ask 仅走本地 HTML 文件引用**：`ask_user_question` 仅允许附加本地 `.html` / `.htm` 文件路径（`visualPath`、`visualLayout?: 'grid' | 'split' | 'tabs'`、`allowTextOnly?: boolean`），Host 做扩展名、`realpath` 防穿越与 256 KiB 限制。
 - **统一数据与产物路径**：
-  - APP 源码目录与清单：`~/.dsh/app-center/apps/<appId>/`（可用 `DSH_APP_CENTER_DIR` 覆盖）；用户持久化业务数据放 `<appDir>/data/`（被 `.gitignore` 忽略）。
+  - APP 源码目录与清单：`~/.dsh/app-center/apps/<appId>/`（可用 `DSH_APP_CENTER_DIR` 覆盖）；用户持久化业务数据放 `<appDir>/data/`（被 `.gitignore` 忽略，小体量用版本化 `*.json`，**大数据量/日志/历史/全文索引/分块优先用 Node 22+ `node:sqlite` `DatabaseSync` + WAL 存 `data/<name>.db`**，严禁塞大 JSON/TXT/CSV 或 `localStorage`）。
   - Helper 与运行态凭据：`~/.dsh/app-center/helper/DSH App Center Helper.app`、`helper-runtime.json`（`0600`）、`runtime.json`（`0600`）、`tokens.json`（`0600`，`timingSafeEqual`）、`state.json`、`app-sessions.json`、`.icon-cache/`。
   - 打包产物：`~/Applications/<Name>.app`（可用 `DSH_APP_CENTER_APPLICATIONS_DIR` 覆盖）。
 - **能力声明与分级权限模型**：`app.json` 声明最小 `capabilities`；高风险 `cua` 叠加全局 `defaultCuaPolicy`（`ask` / `deny`）与单应用 `permissions.cuaPolicy`（`ask` / `allow_always` / `deny`），默认 `ask` 并在 60 秒内审批。

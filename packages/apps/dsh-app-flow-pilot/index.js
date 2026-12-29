@@ -4,7 +4,7 @@ const plugin = defineAppPluginHost({
   packageName: "dsh-app-flow-pilot",
   appId: "flow-pilot",
   appDir: new URL('./app', import.meta.url),
-  version: "1.2.1",
+  version: "1.2.2",
   name: "智流",
 })
 

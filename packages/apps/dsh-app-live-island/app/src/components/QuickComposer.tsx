@@ -16,7 +16,11 @@ import {
   VoiceButton,
   type DuiModelSelection,
 } from 'dsh-app-center-ui'
-import { resolveComposerDispatch } from '../island-state'
+import {
+  MAX_CLIPBOARD_ATTACHMENT_CHARS,
+  MAX_COMPOSER_ATTACHMENTS,
+  resolveComposerDispatch,
+} from '../island-state'
 import type {
   ComposerAttachment,
   ComposerDispatchMode,
@@ -86,7 +90,7 @@ export function QuickComposer({
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
   const [sending, setSending] = useState(false)
-  const [capturing, setCapturing] = useState(false)
+  const [capturing, setCapturing] = useState<'none' | 'screen' | 'clipboard'>('none')
   const [toast, setToast] = useState<DispatchToast | null>(null)
   const [openPicker, setOpenPicker] = useState<'none' | 'model' | 'workspace'>('none')
 
@@ -122,13 +126,17 @@ export function QuickComposer({
   }, [text])
 
   const handleCaptureScreen = useCallback(async () => {
-    if (capturing) return
+    if (capturing !== 'none') return
+    if (attachments.length >= MAX_COMPOSER_ATTACHMENTS) {
+      showToast({ kind: 'error', message: `最多附带 ${MAX_COMPOSER_ATTACHMENTS} 项上下文` })
+      return
+    }
     const fn = window.DSHApp?.capture?.screen
     if (!fn) {
       showToast({ kind: 'error', message: '暂不支持截屏接口' })
       return
     }
-    setCapturing(true)
+    setCapturing('screen')
     try {
       const res = await fn({ mode: 'region', maxDimension: 1600, save: true })
       if (res.cancelled) return
@@ -137,7 +145,7 @@ export function QuickComposer({
         return
       }
       setAttachments((prev) => [
-        ...prev,
+        ...prev.slice(-(MAX_COMPOSER_ATTACHMENTS - 1)),
         {
           id: nextAttId(),
           kind: 'screenshot',
@@ -152,18 +160,22 @@ export function QuickComposer({
     } catch (err) {
       showToast({ kind: 'error', message: err instanceof Error ? err.message : '截屏失败' })
     } finally {
-      setCapturing(false)
+      setCapturing('none')
     }
-  }, [capturing, showToast])
+  }, [attachments.length, capturing, showToast])
 
   const handleAttachClipboard = useCallback(async () => {
-    if (capturing) return
+    if (capturing !== 'none') return
+    if (attachments.length >= MAX_COMPOSER_ATTACHMENTS) {
+      showToast({ kind: 'error', message: `最多附带 ${MAX_COMPOSER_ATTACHMENTS} 项上下文` })
+      return
+    }
     const fn = window.DSHApp?.capture?.clipboard
     if (!fn) {
       showToast({ kind: 'error', message: '暂不支持剪贴板接口' })
       return
     }
-    setCapturing(true)
+    setCapturing('clipboard')
     try {
       const res = await fn()
       if (!res.ok) {
@@ -172,28 +184,32 @@ export function QuickComposer({
       }
       if (res.imageDataUrl) {
         setAttachments((prev) => [
-          ...prev,
+          ...prev.slice(-(MAX_COMPOSER_ATTACHMENTS - 1)),
           { id: nextAttId(), kind: 'clipboard-image', label: '剪贴板图片', dataUrl: res.imageDataUrl },
         ])
         return
       }
       const clipText = (res.text || '').trim()
       if (clipText) {
+        const bounded =
+          clipText.length > MAX_CLIPBOARD_ATTACHMENT_CHARS
+            ? `${clipText.slice(0, MAX_CLIPBOARD_ATTACHMENT_CHARS)}\n…（已截断，原长 ${clipText.length} 字符）`
+            : clipText
         const preview = clipText.replace(/\s+/g, ' ').slice(0, 20)
         setAttachments((prev) => [
-          ...prev,
+          ...prev.slice(-(MAX_COMPOSER_ATTACHMENTS - 1)),
           {
             id: nextAttId(),
             kind: 'clipboard-text',
             label: preview.length < clipText.length ? `剪贴板：${preview}…` : `剪贴板：${preview}`,
-            text: clipText,
+            text: bounded,
           },
         ])
         return
       }
       if (Array.isArray(res.files) && res.files.length > 0) {
         setAttachments((prev) => [
-          ...prev,
+          ...prev.slice(-(MAX_COMPOSER_ATTACHMENTS - 1)),
           { id: nextAttId(), kind: 'clipboard-text', label: `文件 (${res.files!.length})`, text: res.files!.join('\n') },
         ])
         return
@@ -202,9 +218,9 @@ export function QuickComposer({
     } catch (err) {
       showToast({ kind: 'error', message: err instanceof Error ? err.message : '读取剪贴板失败' })
     } finally {
-      setCapturing(false)
+      setCapturing('none')
     }
-  }, [capturing, showToast])
+  }, [attachments.length, capturing, showToast])
 
   const setDispatchMode = useCallback(
     (mode: ComposerDispatchMode) => {
@@ -434,22 +450,22 @@ export function QuickComposer({
           <button
             type="button"
             className="li-icon-sm"
-            disabled={capturing || sending}
+            disabled={capturing !== 'none' || sending}
             onClick={() => void handleCaptureScreen()}
-            title="附带区域截屏"
+            title={capturing === 'screen' ? '正在截屏…' : '附带区域截屏'}
             aria-label="附带区域截屏"
           >
-            <ScreenCropIcon size={13} />
+            {capturing === 'screen' ? <QuietSpinner size={12} /> : <ScreenCropIcon size={13} />}
           </button>
           <button
             type="button"
             className="li-icon-sm"
-            disabled={capturing || sending}
+            disabled={capturing !== 'none' || sending}
             onClick={() => void handleAttachClipboard()}
-            title="附带剪贴板"
+            title={capturing === 'clipboard' ? '正在读取剪贴板…' : '附带剪贴板'}
             aria-label="附带剪贴板"
           >
-            <ClipboardIcon size={13} />
+            {capturing === 'clipboard' ? <QuietSpinner size={12} /> : <ClipboardIcon size={13} />}
           </button>
           <VoiceButton
             onTranscript={handleTranscript}

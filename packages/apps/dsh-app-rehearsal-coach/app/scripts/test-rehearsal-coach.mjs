@@ -31,7 +31,7 @@ import {
   splitFillerHighlights,
   updateCoveredTalkingPoints,
 } from '../src/analytics.ts'
-import { buildCoachSystemPrompt } from '../src/coach-engine.ts'
+import { analyzeProjectRepoWithAgent, buildCoachSystemPrompt } from '../src/coach-engine.ts'
 import {
   ocrPagesToSlides,
   parseDocxBytes,
@@ -40,6 +40,7 @@ import {
 } from '../src/pptx-parser.ts'
 import {
   normalizeCoachAppSettings,
+  serializeSessionsForLocalCache,
   speechThresholdFromSensitivity,
 } from '../src/storage.ts'
 import {
@@ -741,4 +742,132 @@ test('normalizeCoachAppSettings parses app.json defaults, silenceMs select strin
 
   assert.ok(speechThresholdFromSensitivity('high') < speechThresholdFromSensitivity('medium'))
   assert.ok(speechThresholdFromSensitivity('medium') < speechThresholdFromSensitivity('low'))
+})
+
+test('coach-engine, storage local cache & list-reports enforce strict context bounds and clean up temp sessions', async () => {
+  // 1. buildCoachSystemPrompt bounds huge custom strategy & slide vision text
+  const hugePrompt = buildCoachSystemPrompt({
+    mode: 'presentation',
+    role: '讲师',
+    strictness: 'pressure',
+    strategy: {
+      id: 'huge',
+      name: '超长策略'.repeat(30),
+      baseLevel: 'pressure',
+      personaPrompt: 'P'.repeat(5000),
+      focusAreas: Array.from({ length: 20 }, (_, i) => `维度${i}`),
+      targetSeconds: 60,
+      isBuiltin: false,
+    },
+    language: 'zh',
+    stakeholder: '听众',
+    materialText: 'M'.repeat(10_000),
+    projectGrillBrief: 'R'.repeat(10_000),
+    activeSlide: {
+      index: 0,
+      title: 'T'.repeat(400),
+      bullets: ['B'.repeat(2000)],
+      notes: '',
+      targetSec: 60,
+      spentSec: 10,
+      visionSummary: 'V'.repeat(2000),
+    },
+  })
+  assert.ok(hugePrompt.length < 9500, `system prompt must stay strictly bounded, got ${hugePrompt.length}`)
+
+  // 2. serializeSessionsForLocalCache caps count to 20 and trims huge materialText
+  const manySessions = Array.from({ length: 25 }, (_, i) => ({
+    id: `s_${i}`,
+    title: `演练 ${i}`,
+    mode: 'interview',
+    role: '工程师',
+    strictness: 'senior',
+    language: 'zh',
+    stakeholder: '面试官',
+    materialTitle: '简历.pdf',
+    materialText: 'X'.repeat(12_000),
+    slides: [],
+    talkingPoints: [],
+    turns: [],
+    durationSec: 60,
+    createdAt: new Date(2026, 0, i + 1).toISOString(),
+    updatedAt: new Date(2026, 0, i + 1).toISOString(),
+    scorecard: null,
+  }))
+  const localParsed = JSON.parse(serializeSessionsForLocalCache(manySessions))
+  assert.equal(localParsed.sessions.length, 20)
+  assert.ok(localParsed.sessions[0].materialText.length <= 4002)
+
+  // 3. analyzeProjectRepoWithAgent deletes hidden session in finally & caps huge output
+  const prevWindow = globalThis.window
+  const deleted = []
+  try {
+    globalThis.window = {
+      DSHApp: {
+        agent: {
+          async createSession() {
+            return { sessionId: 'temp-repo-sess' }
+          },
+          async askAndWait() {
+            return { replyText: 'G'.repeat(9000) }
+          },
+          async deleteSession(sid) {
+            deleted.push(sid)
+          },
+        },
+      },
+    }
+    const brief = await analyzeProjectRepoWithAgent({ projectPath: '/tmp/repo', role: '架构师' })
+    assert.deepEqual(deleted, ['temp-repo-sess'])
+    assert.ok(brief.length <= 6010)
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+
+  // 4. handlers/list-reports.mjs caps includeTurns count & turn text length
+  const tempDir = mkdtempSync(join(tmpdir(), 'rc-cap-test-'))
+  try {
+    mkdirSync(join(tempDir, 'data'), { recursive: true })
+    writeFileSync(
+      join(tempDir, 'data', 'sessions.json'),
+      JSON.stringify({
+        version: 1,
+        sessions: [
+          {
+            id: 'r_big',
+            title: '长对话演练',
+            mode: 'interview',
+            createdAt: '2026-12-27T10:00:00.000Z',
+            updatedAt: '2026-12-27T10:06:00.000Z',
+            turns: Array.from({ length: 30 }, (_, idx) => ({
+              id: `t_${idx}`,
+              role: idx % 2 === 0 ? 'coach' : 'user',
+              text: '字'.repeat(2000),
+            })),
+            scorecard: { overallScore: 85, grade: 'A', summary: '评'.repeat(1000) },
+          },
+        ],
+      }),
+      'utf8',
+    )
+    const res = spawnSync(process.execPath, [HANDLER_PATH], {
+      input: JSON.stringify({
+        appId: 'rehearsal-coach',
+        appDir: tempDir,
+        action: 'listReports',
+        input: { includeTurns: true },
+      }),
+      encoding: 'utf8',
+    })
+    assert.equal(res.status, 0, res.stderr)
+    const out = JSON.parse(res.stdout)
+    assert.equal(out.ok, true)
+    assert.equal(out.result.reports[0].turns.length, 20)
+    assert.equal(out.result.reports[0].turnsTruncated, true)
+    assert.ok(out.result.reports[0].turns[0].text.length <= 600)
+    assert.ok(out.result.reports[0].summary.length <= 400)
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true })
+  }
 })

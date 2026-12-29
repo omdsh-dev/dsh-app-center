@@ -213,8 +213,8 @@ async function main() {
   if (!source) {
     throw new Error('extractSource requires a non-empty `source` URL or local file path.')
   }
-  const rawMax = typeof input.maxChars === 'number' && Number.isFinite(input.maxChars) ? Math.floor(input.maxChars) : 24000
-  const maxChars = Math.max(1000, Math.min(60000, rawMax))
+  const rawMax = typeof input.maxChars === 'number' && Number.isFinite(input.maxChars) ? Math.floor(input.maxChars) : 8000
+  const maxChars = Math.max(1000, Math.min(24000, rawMax))
 
   // 1. URL extraction
   if (/^https?:\/\/\S+$/i.test(source)) {

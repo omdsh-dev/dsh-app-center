@@ -6,6 +6,11 @@
  *   - `qa`:   asking a question / searching the vault / drafting a report -> expands Q&A via hidden-tag session
  */
 import type { CapsuleIntentResult } from './types'
+import {
+  METADATA_MAX_OUTPUT_TOKENS,
+  METADATA_SAMPLE_MAX_CHARS,
+  sampleTextForMetadata,
+} from './ingest'
 
 const QUESTION_PATTERNS = [
   /[?？]\s*$/,
@@ -142,20 +147,19 @@ export async function classifyCapsuleIntent(
   const titleSample = existingTitles.slice(0, 40).join('、') || '（暂无已有笔记）'
   const topicSample = existingTopics.slice(0, 12).join('、') || '未分类、产品方案、行业研究、技术文档'
 
-  const system = `你是「随记」桌面悬浮胶囊的意图分流器。
-根据用户的语音或文字输入，判断其真实意图是：
-1. "note"（记录 / 转录）：想法、灵感、会议备忘、摘录、待办记录、资料摘要等需要整理入库的内容。
+  const system = `你是「随记」桌面悬浮胶囊的轻量意图分流器。
+根据用户输入的首尾节选，判断其真实意图是：
+1. "note"（记录 / 转录）：想法、灵感、会议备忘、摘录、待办记录、长文粘贴等需要原文入库的内容。
 2. "qa"（问答 / 检索）：向知识库提问、查找资料、对比观点、总结已有笔记、要求写 Word 报告或 PPT。
 
-请严格只输出一个 JSON 对象，不要附加解释：
+请严格只输出一个紧凑 JSON 对象，**禁止输出或改写正文**：
 当 intent 为 "note" 时：
 {
   "intent": "note",
-  "title": "精炼中文标题（不超过24字）",
+  "title": "精炼中文或原语言标题（不超过24字）",
   "topic": "最匹配的文件夹主题",
   "tags": ["标签1", "标签2"],
-  "summary": "一句话核心摘要",
-  "cleanedMarkdown": "整理清晰、口语去冗余后的 Markdown 正文，适当内联 [[已有笔记标题]]",
+  "summary": "60字以内一句话摘要（仅写入 frontmatter，不替代原文）",
   "suggestedLinks": ["与该记录高度相关的已有笔记标题（仅从已有列表选择，可为空数组）"]
 }
 当 intent 为 "qa" 时：
@@ -164,11 +168,12 @@ export async function classifyCapsuleIntent(
   "refinedQuestion": "清洗口语冗余后的清晰问题"
 }`
 
+  const sampledInput = sampleTextForMetadata(trimmed, METADATA_SAMPLE_MAX_CHARS)
   const prompt = `已有笔记标题列表：${titleSample}
 已有主题目录：${topicSample}
 
-用户输入：
-${trimmed}`
+用户输入（已限长采样）：
+${sampledInput}`
 
   try {
     const res = await llm.complete({
@@ -176,6 +181,7 @@ ${trimmed}`
       system,
       prompt,
       json: true,
+      maxTokens: METADATA_MAX_OUTPUT_TOKENS,
       temperature: 0.2,
     })
     return parseCapsuleIntentJson(res?.text || '', trimmed, existingTitles, {

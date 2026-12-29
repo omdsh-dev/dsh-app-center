@@ -14,6 +14,7 @@
  *     - Always includes quiet ghost-border-free text fallback input
  */
 import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { UiSelect, UiSwitch, type UiSelectOption } from 'dsh-app-center-ui'
 import { formatSecondsMmSs, splitFillerHighlights } from '../analytics.ts'
 import {
@@ -135,8 +136,10 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
 
   const [draftText, setDraftText] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsPos, setSettingsPos] = useState<{ top: number; left: number } | null>(null)
   const feedRef = useRef<HTMLDivElement | null>(null)
   const settingsRef = useRef<HTMLDivElement | null>(null)
+  const settingsPopoverRef = useRef<HTMLDivElement | null>(null)
   const spaceHoldActiveRef = useRef(false)
 
   useEffect(() => {
@@ -145,20 +148,45 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
     el.scrollTop = el.scrollHeight
   }, [turns.length, streamingCoachText, isThinking])
 
-  // Close compact settings popover on outside click / Esc
+  // Viewport-clamped fixed positioning + outside-click / Esc handling for portaled Settings Popover
   useEffect(() => {
-    if (!settingsOpen) return
+    if (!settingsOpen) {
+      setSettingsPos(null)
+      return undefined
+    }
+    const updatePos = () => {
+      const rect = settingsRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const popW = Math.min(288, window.innerWidth - 16)
+      const popH = 380
+      const margin = 8
+      const left = Math.max(margin, Math.min(rect.right - popW, window.innerWidth - popW - margin))
+      const top =
+        rect.bottom + 6 + Math.min(popH, window.innerHeight - margin * 2) <= window.innerHeight - margin
+          ? rect.bottom + 6
+          : Math.max(margin, Math.min(rect.bottom + 6, window.innerHeight - popH - margin))
+      setSettingsPos({ top, left })
+    }
+    updatePos()
     const onDown = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
-        setSettingsOpen(false)
-      }
+      const target = e.target as HTMLElement | null
+      if (!target) return
+      if (settingsRef.current?.contains(target)) return
+      if (settingsPopoverRef.current?.contains(target)) return
+      // Keep popover open when interacting with portaled UiSelect menu inside it
+      if (target.closest('.dui-ui-select-menu')) return
+      setSettingsOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSettingsOpen(false)
     }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
@@ -318,133 +346,143 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
             <SlidersIcon size={15} />
           </button>
 
-          {settingsOpen && (
-            <div className="rc-popover-menu rc-coach-settings-popover" role="dialog" aria-label="教练语音与提词设置">
-              <div className="rc-popover-row">
-                <div className="rc-popover-row-copy">
-                  <span className="rc-popover-row-title">自动语音识别（免手动点按）</span>
-                  <span className="rc-popover-row-sub">开口自动收音，停顿后自动发送</span>
-                </div>
-                <UiSwitch
-                  checked={autoVoice}
-                  ariaLabel="自动语音识别（免手动点按）"
-                  onChange={onToggleAutoVoice}
-                />
-              </div>
-
-              <div className="rc-popover-row">
-                <div className="rc-popover-row-copy">
-                  <span className="rc-popover-row-title">耳机模式（开口随时打断 AI）</span>
-                  <span className="rc-popover-row-sub">外放请保持关闭以防扬声器回声</span>
-                </div>
-                <UiSwitch
-                  checked={headphoneBargeIn}
-                  disabled={!autoVoice}
-                  ariaLabel="耳机模式（开口随时打断 AI）"
-                  onChange={onToggleHeadphoneBargeIn}
-                />
-              </div>
-
-              {autoVoice && (
-                <div className="rc-popover-block">
-                  <div className="rc-popover-row-title">停顿自动发送时长</div>
-                  <UiSelect
-                    size="sm"
-                    fullWidth
-                    align="right"
-                    ariaLabel="停顿自动发送时长"
-                    value={String(silenceMs)}
-                    options={SILENCE_OPTIONS}
-                    onChange={(val) => {
-                      const num = Number(val)
-                      if (num === 1000 || num === 1500 || num === 2200) {
-                        onChangeSilenceMs(num)
-                      }
-                    }}
+          {settingsOpen &&
+            settingsPos &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                ref={settingsPopoverRef}
+                className="rc-popover-menu rc-coach-settings-popover"
+                role="dialog"
+                aria-label="教练语音与提词设置"
+                style={{ top: `${settingsPos.top}px`, left: `${settingsPos.left}px` }}
+              >
+                <div className="rc-popover-row">
+                  <div className="rc-popover-row-copy">
+                    <span className="rc-popover-row-title">自动语音识别（免手动点按）</span>
+                    <span className="rc-popover-row-sub">开口自动收音，停顿后自动发送</span>
+                  </div>
+                  <UiSwitch
+                    checked={autoVoice}
+                    ariaLabel="自动语音识别（免手动点按）"
+                    onChange={onToggleAutoVoice}
                   />
                 </div>
-              )}
 
-              <div className="rc-popover-divider" />
-
-              <div className="rc-popover-row">
-                <div className="rc-popover-row-copy">
-                  <span className="rc-popover-row-title">教练自动语音朗读</span>
-                  <span className="rc-popover-row-sub">按空格或点击可随时打断播放</span>
+                <div className="rc-popover-row">
+                  <div className="rc-popover-row-copy">
+                    <span className="rc-popover-row-title">耳机模式（开口随时打断 AI）</span>
+                    <span className="rc-popover-row-sub">外放请保持关闭以防扬声器回声</span>
+                  </div>
+                  <UiSwitch
+                    checked={headphoneBargeIn}
+                    disabled={!autoVoice}
+                    ariaLabel="耳机模式（开口随时打断 AI）"
+                    onChange={onToggleHeadphoneBargeIn}
+                  />
                 </div>
-                <UiSwitch
-                  checked={autoSpeak}
-                  ariaLabel="教练自动语音朗读"
-                  onChange={onToggleAutoSpeak}
-                />
-              </div>
 
-              <div className="rc-popover-block">
-                <div className="rc-popover-row-title">朗读语速</div>
-                <div className="rc-segmented rc-segmented-sm rc-popover-seg" role="radiogroup" aria-label="朗读语速">
-                  {TTS_RATES.map((r) => (
+                {autoVoice && (
+                  <div className="rc-popover-block">
+                    <div className="rc-popover-row-title">停顿自动发送时长</div>
+                    <UiSelect
+                      size="sm"
+                      fullWidth
+                      align="right"
+                      ariaLabel="停顿自动发送时长"
+                      value={String(silenceMs)}
+                      options={SILENCE_OPTIONS}
+                      onChange={(val) => {
+                        const num = Number(val)
+                        if (num === 1000 || num === 1500 || num === 2200) {
+                          onChangeSilenceMs(num)
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="rc-popover-divider" />
+
+                <div className="rc-popover-row">
+                  <div className="rc-popover-row-copy">
+                    <span className="rc-popover-row-title">教练自动语音朗读</span>
+                    <span className="rc-popover-row-sub">按空格或点击可随时打断播放</span>
+                  </div>
+                  <UiSwitch
+                    checked={autoSpeak}
+                    ariaLabel="教练自动语音朗读"
+                    onChange={onToggleAutoSpeak}
+                  />
+                </div>
+
+                <div className="rc-popover-block">
+                  <div className="rc-popover-row-title">朗读语速</div>
+                  <div className="rc-segmented rc-segmented-sm rc-popover-seg" role="radiogroup" aria-label="朗读语速">
+                    {TTS_RATES.map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        role="radio"
+                        aria-checked={ttsRate === r}
+                        className={`rc-seg-btn dsh-num ${ttsRate === r ? 'is-active' : ''}`}
+                        onClick={() => onChangeTtsRate(r)}
+                      >
+                        {r.toFixed(r === 1.15 ? 2 : 1)}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rc-popover-divider" />
+
+                <div className="rc-popover-block">
+                  <div className="rc-label-row">
+                    <span className="rc-popover-row-title">追问策略</span>
                     <button
-                      key={r}
                       type="button"
-                      role="radio"
-                      aria-checked={ttsRate === r}
-                      className={`rc-seg-btn dsh-num ${ttsRate === r ? 'is-active' : ''}`}
-                      onClick={() => onChangeTtsRate(r)}
+                      className="rc-link-btn"
+                      onClick={() => {
+                        setSettingsOpen(false)
+                        onOpenStrategyEditor()
+                      }}
                     >
-                      {r.toFixed(r === 1.15 ? 2 : 1)}x
+                      自定义
                     </button>
-                  ))}
+                  </div>
+                  <div className="rc-segmented rc-segmented-sm rc-popover-seg" role="radiogroup" aria-label="追问策略">
+                    {strategies.slice(0, 4).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={activeStrategy.id === s.id}
+                        className={`rc-seg-btn ${activeStrategy.id === s.id ? 'is-active' : ''}`}
+                        onClick={() => onSelectStrategy(s.id)}
+                      >
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              <div className="rc-popover-divider" />
+                <div className="rc-popover-divider" />
 
-              <div className="rc-popover-block">
-                <div className="rc-label-row">
-                  <span className="rc-popover-row-title">追问策略</span>
-                  <button
-                    type="button"
-                    className="rc-link-btn"
-                    onClick={() => {
-                      setSettingsOpen(false)
-                      onOpenStrategyEditor()
-                    }}
-                  >
-                    自定义
-                  </button>
-                </div>
-                <div className="rc-segmented rc-segmented-sm rc-popover-seg" role="radiogroup" aria-label="追问策略">
-                  {strategies.slice(0, 4).map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={activeStrategy.id === s.id}
-                      className={`rc-seg-btn ${activeStrategy.id === s.id ? 'is-active' : ''}`}
-                      onClick={() => onSelectStrategy(s.id)}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rc-popover-divider" />
-
-              <button
-                type="button"
-                className="rc-popover-action-btn"
-                onClick={() => {
-                  setSettingsOpen(false)
-                  onOpenFloatingHud()
-                }}
-              >
-                <FloatingPillIcon size={14} />
-                <span>打开桌面悬浮提词条</span>
-                <span className="rc-kbd-hint">⌥⇧R</span>
-              </button>
-            </div>
-          )}
+                <button
+                  type="button"
+                  className="rc-popover-action-btn"
+                  onClick={() => {
+                    setSettingsOpen(false)
+                    onOpenFloatingHud()
+                  }}
+                >
+                  <FloatingPillIcon size={14} />
+                  <span>打开桌面悬浮提词条</span>
+                  <span className="rc-kbd-hint">⌥⇧R</span>
+                </button>
+              </div>,
+              document.body,
+            )}
         </div>
       </div>
 

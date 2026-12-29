@@ -4,7 +4,7 @@ const plugin = defineAppPluginHost({
   packageName: "dsh-app-snap-pilot",
   appId: "snap-pilot",
   appDir: new URL('./app', import.meta.url),
-  version: "1.3.1",
+  version: "1.3.2",
   name: "智能截图",
 })
 

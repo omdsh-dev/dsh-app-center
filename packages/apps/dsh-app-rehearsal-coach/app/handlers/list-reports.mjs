@@ -27,6 +27,16 @@ function toFiniteNumber(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback
 }
 
+const MAX_SUMMARY_CHARS = 400
+const MAX_TURNS_PER_REPORT = 20
+const MAX_TURN_TEXT_CHARS = 600
+
+function clipText(raw, maxChars) {
+  const s = String(raw || '').trim()
+  if (s.length <= maxChars) return s
+  return `${s.slice(0, maxChars - 1)}…`
+}
+
 function summarizeSession(session, includeTurns) {
   const scorecard = session && typeof session.scorecard === 'object' && session.scorecard !== null ? session.scorecard : null
   const turns = Array.isArray(session?.turns) ? session.turns : []
@@ -56,7 +66,10 @@ function summarizeSession(session, includeTurns) {
     : undefined
 
   const weaknesses = Array.isArray(scorecard?.weaknesses)
-    ? scorecard.weaknesses.filter((x) => typeof x === 'string' && x.trim()).slice(0, 6)
+    ? scorecard.weaknesses
+        .filter((x) => typeof x === 'string' && x.trim())
+        .slice(0, 6)
+        .map((x) => clipText(x, 160))
     : []
 
   const report = {
@@ -69,7 +82,7 @@ function summarizeSession(session, includeTurns) {
     turnCount: userTurns.length,
     overallScore: scorecard ? Math.round(toFiniteNumber(scorecard.overallScore, 0)) : undefined,
     grade: scorecard && typeof scorecard.grade === 'string' ? scorecard.grade : undefined,
-    summary: scorecard && typeof scorecard.summary === 'string' ? scorecard.summary : '',
+    summary: scorecard && typeof scorecard.summary === 'string' ? clipText(scorecard.summary, MAX_SUMMARY_CHARS) : '',
     avgWpm,
     totalFillers,
     dimensions: normalizedDims,
@@ -77,15 +90,28 @@ function summarizeSession(session, includeTurns) {
   }
 
   if (includeTurns) {
-    report.turns = turns.map((t) => ({
+    const slicedTurns = turns.slice(-MAX_TURNS_PER_REPORT)
+    if (turns.length > MAX_TURNS_PER_REPORT) {
+      report.turnsTruncated = true
+    }
+    report.turns = slicedTurns.map((t) => ({
       id: String(t?.id || ''),
       role: String(t?.role || 'user'),
-      text: String(t?.text || ''),
+      text: clipText(t?.text || '', MAX_TURN_TEXT_CHARS),
       timestamp: String(t?.timestamp || ''),
       wpm: t?.metrics ? toFiniteNumber(t.metrics.wpm, 0) : undefined,
       fillerCount: t?.metrics ? toFiniteNumber(t.metrics.fillerCount, 0) : undefined,
       slideIndex: typeof t?.slideIndex === 'number' ? t.slideIndex : undefined,
-      coaching: t?.coaching || undefined,
+      coaching:
+        t?.coaching && typeof t.coaching === 'object'
+          ? {
+              ...t.coaching,
+              upgradedAnswer:
+                typeof t.coaching.upgradedAnswer === 'string'
+                  ? clipText(t.coaching.upgradedAnswer, MAX_TURN_TEXT_CHARS)
+                  : undefined,
+            }
+          : undefined,
     }))
   }
 

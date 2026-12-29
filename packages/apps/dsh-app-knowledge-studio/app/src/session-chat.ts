@@ -55,13 +55,12 @@ export function buildUnifiedSuijiAgentRules(opts?: SuijiAgentRulesOptions): stri
    - 如需展示结构图、流程图、数据对比图或交互卡片，请使用 \`\`\`dsh-ui 代码块输出合法 GenUI JSON Spec（如 diagram / mermaid / echart / table / card / kpi 等组件）。
    - 严禁编造知识库中不存在的数据；内容不足时诚实说明。
 2. **纯记录 / 想法 / 灵感 / 会议备忘 / 摘录**（或用户以 \`/记为笔记\` 开头）：
-   - 立即调用无头工具 \`suiji_exit_and_ingest({ content, title?, folder?, tags?, links?, vaultPath? })\` **一次**，将内容整理为规范 Obsidian Markdown 笔记写入当前工作区；${tagHint}${vaultHint}
+   - 立即调用无头工具 \`suiji_exit_and_ingest({ content, title?, folder?, tags?, summary?, links?, vaultPath? })\` **一次**，**完整保留用户原文**写入当前工作区（严禁把原文删减成纯总结）；${tagHint}${vaultHint}
    - 收到 \`saved: true\` 后，仅用 1-2 句简洁确认已保存的 \`[[笔记标题]]\`、所属目录与标签，直接结束本轮回复，不要长篇展开。
 3. **URL 链接或本地文件（PDF / DOCX / PPTX / 图片 / 音频 / 文本等）入库或复合问答**：
-   - 先调用确定性提取工具 \`suiji_extract_source({ source })\`（快速网页抓取 / DeepSeek OCR / 本地读取，内部零嵌套 LLM），或直接使用你自己的内置工具读取目标内容；
-   - 若 \`suiji_extract_source\` 返回 \`extracted: false\`（例如动态渲染网页或 \`.xlsx\`/\`.zip\` 等格式），在同一轮内直接使用你的内置网页/脚本工具读取；
-   - 获取原文后，在同一轮内整理成规范 Markdown 并调用 \`suiji_exit_and_ingest({ content, title?, folder?, tags?, links?, source, vaultPath? })\` **仅一次**入库；
-   - 若用户只需保存：简洁确认 \`[[笔记标题]]\` 及核心要点即可结束；若用户同时提出了问题/总结/对比：紧接着在同轮完成详尽作答并用 \`[[笔记标题]]\` 标注出处。`
+   - **优先一步保原文入库**：直接调用 \`suiji_exit_and_ingest({ source, title?, folder?, tags?, summary?, links?, vaultPath? })\`（**不要传 \`content\`**，也不要先把几万字全文读进对话上下文再改写！）。该工具会在后台确定性转换为完整 Markdown、自动把非 MD 原件拷贝到 \`attachments/\` 并在顶部关联，同时只返回简短回执与首尾摘录，既保留 100% 原文又省 token；
+   - 仅当来源是动态网页抓取失败或 \`.xlsx\`/\`.zip\` 等特殊格式时，才使用 \`suiji_extract_source({ source })\` 或内置工具提取完整内容后再调用 \`suiji_exit_and_ingest({ content, source, ... })\` 保原文入库；
+   - 若用户只需入库：简洁确认 \`[[笔记标题]]\`（及附件路径）即可结束；若用户同时提出了问题/总结/对比：基于回执摘录或按需读取该笔记，在同轮完成详尽作答并用 \`[[笔记标题]]\` 标注出处。`
 }
 
 export function normalizeAgentMessages(records: AgentMessageRecord[]): ChatMessage[] {
@@ -718,6 +717,7 @@ export class SuijiSessionManager {
   ]
 }`,
       json: true,
+      maxTokens: 4096,
     })
 
     const raw = (res?.text || '').trim()
@@ -766,6 +766,7 @@ export class SuijiSessionManager {
   ]
 }`,
       json: true,
+      maxTokens: 4096,
     })
 
     const raw = (res?.text || '').trim()

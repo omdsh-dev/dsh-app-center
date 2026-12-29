@@ -36,6 +36,7 @@ describe('dsh-app-center-ui exports & build artifacts', () => {
       'ChatComposer',
       'resolveChatComposerActionState',
       'ModelSelectorPopover',
+      'computeModelPopoverPosition',
       'normalizeModelCatalogPayload',
       'fetchGlobalModelCatalog',
       'countCatalogModels',
@@ -46,6 +47,7 @@ describe('dsh-app-center-ui exports & build artifacts', () => {
       'SessionHistoryPanel',
       'CompactChatDock',
       'ComposerTriggerPopover',
+      'computeTriggerPopoverPosition',
       'groupComposerTriggerItems',
       'useComposerTriggers',
       'detectComposerTrigger',
@@ -155,6 +157,8 @@ describe('dsh-app-center-ui exports & build artifacts', () => {
     assert.equal(typeof api.createVersionedAppStore, 'function')
     assert.equal(typeof api.scopedStorageKey, 'function')
     assert.equal(typeof api.computeUiSelectMenuPosition, 'function')
+    assert.equal(typeof api.computeModelPopoverPosition, 'function')
+    assert.equal(typeof api.computeTriggerPopoverPosition, 'function')
     assert.equal(typeof api.extractVisualFences, 'function')
     assert.equal(typeof api.extractCitations, 'function')
     assert.equal(typeof api.buildSelectionQuoteChip, 'function')
@@ -1238,6 +1242,29 @@ describe('React component SSR rendering', () => {
     assert.match(html, /已完成/)
   })
 
+  it('computes viewport-clamped history drawer coordinates without left-edge clipping in narrow sidebars', () => {
+    // Narrow 360px panel in a 1280px window where trigger sits near x=1060..1140
+    const wide = ui.computeHistoryDrawerPosition({
+      triggerRect: { left: 1050, right: 1140, top: 8, bottom: 36 },
+      viewportWidth: 1280,
+      viewportHeight: 800,
+    })
+    assert.equal(wide.width, 340)
+    assert.equal(wide.left, 800)
+    assert.equal(wide.top, 42)
+    assert.ok(wide.left >= 8 && wide.left + wide.width <= 1280 - 8)
+
+    // Trigger close to left edge of a tight 340px window -> clamps cleanly to margin (never negative!)
+    const tight = ui.computeHistoryDrawerPosition({
+      triggerRect: { left: 120, right: 200, top: 8, bottom: 36 },
+      viewportWidth: 340,
+      viewportHeight: 600,
+    })
+    assert.equal(tight.width, 324)
+    assert.equal(tight.left, 8)
+    assert.ok(tight.maxHeight <= 460 && tight.maxHeight >= 180)
+  })
+
   it('renders AgentOutputView in build mode with live TextShimmer process header, timeline, and completion card', () => {
     const html = renderToStaticMarkup(
       React.createElement(ui.AgentOutputView, {
@@ -1609,8 +1636,10 @@ describe('/uiux-design CSS static guardrails', () => {
     assert.match(css, /\.dui-tray-inner\s*\{/)
     assert.match(css, /\.dui-compact-dock-rect\s+\.dui-dock-shell[\s\S]*?box-shadow:\s*none/)
     assert.match(css, /\.dui-trigger-popover\s*\{/)
+    assert.match(css, /\.dui-trigger-popover-portaled\s*\{/)
     assert.match(css, /\.dui-trigger-group-label\s*\{/)
     assert.match(css, /\.dui-model-popover\s*\{/)
+    assert.match(css, /\.dui-model-popover-portaled\s*\{/)
     assert.match(css, /\.dui-composer-queue-btn\s*\{/)
     assert.match(css, /\.dui-composer-queued-pill\s*\{/)
     assert.match(css, /\.dui-history-live-badge\s*\{/)
@@ -1619,6 +1648,7 @@ describe('/uiux-design CSS static guardrails', () => {
     assert.match(css, /\.dui-selection-popover\s*\{/)
     assert.match(css, /\.dui-selection-popover-btn\s*\{/)
     assert.match(css, /\.dui-ui-select-menu\s*\{/)
+    assert.match(css, /\.dui-ui-select-menu-portaled\s*\{/)
     assert.match(css, /\.dui-ui-switch\s*\{/)
     assert.match(css, /\.dui-ui-input-wrap:focus-within\s*\{/)
     assert.match(css, /\.dui-ui-input-wrap\s+:is\(input,\s*textarea\):focus/)
@@ -2546,6 +2576,175 @@ describe('Unified Custom Form Controls (UiSelect, UiSwitch, UiInput, UiNumberInp
     assert.equal(below.top, 84)
     assert.equal(below.bottom, undefined)
     assert.equal(below.left, 16)
+    assert.ok(below.maxWidth >= below.minWidth && below.left + below.maxWidth <= 800 - 8)
+
+    // Narrow panel right-edge long-label protection: left + maxWidth never exceeds viewportWidth - margin
+    const narrowRight = ui.computeUiSelectMenuPosition({
+      triggerRect: { top: 100, bottom: 132, left: 200, right: 344, width: 144 },
+      viewportWidth: 360,
+      viewportHeight: 500,
+      optionCount: 4,
+    })
+    assert.ok(narrowRight.left >= 8)
+    assert.ok(narrowRight.left + narrowRight.maxWidth <= 360 - 8)
+  })
+})
+
+describe('Portaled Popover Viewport-Clamped Placement & SSR Fallbacks (ModelSelectorPopover, ComposerTriggerPopover)', () => {
+  it('computeModelPopoverPosition clamps inside narrow panels, aligns right when roomy, and flips vertically cleanly', () => {
+    // Normal wide window, trigger near bottom-right -> aligns right edge and opens above
+    const above = ui.computeModelPopoverPosition({
+      triggerRect: { top: 680, bottom: 708, left: 1020, right: 1180, width: 160 },
+      viewportWidth: 1280,
+      viewportHeight: 760,
+      preferredPlacement: 'above',
+    })
+    assert.equal(above.placement, 'above')
+    assert.equal(above.width, 280)
+    assert.equal(above.left, 900) // 1180 - 280
+    assert.equal(above.bottom, 760 - 680 + 6)
+    assert.equal(above.top, undefined)
+    assert.ok(above.left >= 8 && above.left + above.width <= 1280 - 8)
+    assert.ok(above.maxHeight <= 360 && above.bottom + above.maxHeight <= 760 - 8)
+
+    // Narrow sidebar where trigger.right < 280 -> MUST clamp left to margin (never negative!)
+    const narrowLeft = ui.computeModelPopoverPosition({
+      triggerRect: { top: 420, bottom: 448, left: 80, right: 200, width: 120 },
+      viewportWidth: 320,
+      viewportHeight: 600,
+      preferredPlacement: 'above',
+    })
+    assert.equal(narrowLeft.left, 8)
+    assert.equal(narrowLeft.width, 280)
+    assert.ok(narrowLeft.left + narrowLeft.width <= 320 - 8)
+
+    // Ultra-narrow 240px viewport -> shrinks width to fit cleanly within margins
+    const ultraNarrow = ui.computeModelPopoverPosition({
+      triggerRect: { top: 300, bottom: 328, left: 40, right: 200, width: 160 },
+      viewportWidth: 240,
+      viewportHeight: 500,
+      preferredPlacement: 'above',
+    })
+    assert.equal(ultraNarrow.width, 224)
+    assert.equal(ultraNarrow.left, 8)
+    assert.ok(ultraNarrow.left + ultraNarrow.width <= 240 - 8)
+
+    // Preferred above but trigger near top edge -> flips below cleanly
+    const flippedBelow = ui.computeModelPopoverPosition({
+      triggerRect: { top: 52, bottom: 80, left: 20, right: 180, width: 160 },
+      viewportWidth: 400,
+      viewportHeight: 600,
+      preferredPlacement: 'above',
+    })
+    assert.equal(flippedBelow.placement, 'below')
+    assert.equal(flippedBelow.top, 86)
+    assert.equal(flippedBelow.bottom, undefined)
+    assert.ok(flippedBelow.top + flippedBelow.maxHeight <= 600 - 8)
+
+    // Preferred below but trigger near bottom edge -> flips above cleanly
+    const flippedAbove = ui.computeModelPopoverPosition({
+      triggerRect: { top: 520, bottom: 548, left: 20, right: 180, width: 160 },
+      viewportWidth: 400,
+      viewportHeight: 600,
+      preferredPlacement: 'below',
+    })
+    assert.equal(flippedAbove.placement, 'above')
+    assert.equal(flippedAbove.bottom, 600 - 520 + 6)
+    assert.equal(flippedAbove.top, undefined)
+    assert.ok(flippedAbove.bottom + flippedAbove.maxHeight <= 600 - 8)
+  })
+
+  it('computeTriggerPopoverPosition matches anchor width, clamps inside narrow viewports, and flips above/below cleanly', () => {
+    // Normal composer card near bottom -> opens above matching anchor width
+    const above = ui.computeTriggerPopoverPosition({
+      anchorRect: { top: 620, bottom: 710, left: 840, right: 1220, width: 380 },
+      viewportWidth: 1280,
+      viewportHeight: 760,
+      preferredPlacement: 'above',
+    })
+    assert.equal(above.placement, 'above')
+    assert.equal(above.left, 840)
+    assert.equal(above.width, 380)
+    assert.equal(above.bottom, 760 - 620 + 6)
+    assert.equal(above.top, undefined)
+    assert.ok(above.left >= 8 && above.left + above.width <= 1280 - 8)
+    assert.ok(above.bottom + above.maxHeight <= 760 - 8)
+
+    // Preferred above but anchor near top edge (e.g. HomeHub or scrolled top) -> flips below!
+    const flippedBelow = ui.computeTriggerPopoverPosition({
+      anchorRect: { top: 64, bottom: 140, left: 20, right: 320, width: 300 },
+      viewportWidth: 360,
+      viewportHeight: 600,
+      preferredPlacement: 'above',
+    })
+    assert.equal(flippedBelow.placement, 'below')
+    assert.equal(flippedBelow.top, 146)
+    assert.equal(flippedBelow.bottom, undefined)
+    assert.equal(flippedBelow.left, 20)
+    assert.equal(flippedBelow.width, 300)
+    assert.ok(flippedBelow.top + flippedBelow.maxHeight <= 600 - 8)
+
+    // Preferred below but anchor near bottom edge -> flips above!
+    const flippedAbove = ui.computeTriggerPopoverPosition({
+      anchorRect: { top: 500, bottom: 560, left: 16, right: 344, width: 328 },
+      viewportWidth: 360,
+      viewportHeight: 600,
+      preferredPlacement: 'below',
+    })
+    assert.equal(flippedAbove.placement, 'above')
+    assert.equal(flippedAbove.bottom, 600 - 500 + 6)
+    assert.equal(flippedAbove.top, undefined)
+    assert.ok(flippedAbove.bottom + flippedAbove.maxHeight <= 600 - 8)
+
+    // Anchor overflowing right edge or ultra-narrow 220px viewport -> strictly clamped within margins
+    const clampedRight = ui.computeTriggerPopoverPosition({
+      anchorRect: { top: 300, bottom: 360, left: 190, right: 350, width: 160 },
+      viewportWidth: 260,
+      viewportHeight: 500,
+      preferredPlacement: 'above',
+    })
+    assert.ok(clampedRight.left >= 8)
+    assert.ok(clampedRight.left + clampedRight.width <= 260 - 8)
+  })
+
+  it('SSR renders ComposerTriggerPopover safely with anchorRef, without anchorRef, and with portal=false', () => {
+    const dummyAnchorRef = { current: null }
+    const items = [
+      { id: 'n1', label: 'Daily Note', kind: 'note' },
+      { id: 'n2', label: 'Project Plan', kind: 'note' },
+    ]
+
+    // SSR with anchorRef (typeof document === 'undefined') falls back to inline markup without throwing
+    const ssrWithAnchor = renderToStaticMarkup(
+      React.createElement(ui.ComposerTriggerPopover, {
+        open: true,
+        char: '@',
+        items,
+        activeIndex: 0,
+        anchorRef: dummyAnchorRef,
+        onSelectItem: () => {},
+      }),
+    )
+    assert.match(ssrWithAnchor, /dui-trigger-popover/)
+    assert.doesNotMatch(ssrWithAnchor, /dui-trigger-popover-portaled/)
+    assert.match(ssrWithAnchor, /Daily Note/)
+
+    // SSR with explicit portal=false renders inline cleanly (compact-rect below flow)
+    const ssrInline = renderToStaticMarkup(
+      React.createElement(ui.ComposerTriggerPopover, {
+        open: true,
+        char: '#',
+        items,
+        activeIndex: 1,
+        placement: 'below',
+        anchorRef: dummyAnchorRef,
+        portal: false,
+        onSelectItem: () => {},
+      }),
+    )
+    assert.match(ssrInline, /data-placement="below"/)
+    assert.doesNotMatch(ssrInline, /dui-trigger-popover-portaled/)
+    assert.match(ssrInline, /Project Plan/)
   })
 })
 

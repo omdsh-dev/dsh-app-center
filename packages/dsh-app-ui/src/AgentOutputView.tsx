@@ -18,7 +18,8 @@
  * (with full LaTeX & streaming-safe GenUI), inline `askNode`/`approvalNode`, optional
  * build completion card, and docked composer with Context Chips & Voice input.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChatComposer } from './ChatComposer'
 import {
   activityOf,
@@ -86,6 +87,51 @@ import type {
 import type { VoiceButtonProps } from './VoiceButton'
 
 export { formatSessionTitle }
+
+export interface ComputeHistoryDrawerPositionInput {
+  triggerRect: { left: number; right: number; top: number; bottom: number }
+  viewportWidth: number
+  viewportHeight: number
+  preferredWidth?: number
+  maxHeight?: number
+  margin?: number
+  gap?: number
+}
+
+export interface HistoryDrawerPosition {
+  left: number
+  top: number
+  width: number
+  maxHeight: number
+}
+
+/**
+ * Pure viewport-clamped placement for the portaled `SessionHistoryPanel` drawer.
+ * Prevents left-edge clipping when `AgentOutputView` sits inside a narrow right sidebar
+ * with `--dsh-host-right-inset` padding.
+ */
+export function computeHistoryDrawerPosition(
+  input: ComputeHistoryDrawerPositionInput,
+): HistoryDrawerPosition {
+  const margin = input.margin ?? 8
+  const gap = input.gap ?? 6
+  const vw = Math.max(200, input.viewportWidth || 1024)
+  const vh = Math.max(240, input.viewportHeight || 768)
+  const preferredWidth = input.preferredWidth ?? 340
+  const maxDrawerHeight = input.maxHeight ?? 460
+
+  const width = Math.min(preferredWidth, Math.max(220, vw - margin * 2))
+  // Align right edge with trigger right edge first, then clamp strictly within [margin, vw - width - margin]
+  const preferredLeft = input.triggerRect.right - width
+  const maxLeft = Math.max(margin, vw - width - margin)
+  const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)))
+
+  const top = Math.round(Math.max(margin, input.triggerRect.bottom + gap))
+  const availableHeight = Math.max(180, vh - top - margin)
+  const maxHeight = Math.round(Math.min(maxDrawerHeight, Math.floor(vh * 0.72), availableHeight))
+
+  return { left, top, width: Math.round(width), maxHeight }
+}
 
 /* -------------------------------------------------------------------------- *
  * Selection-to-Chat Pure Helpers
@@ -2491,6 +2537,7 @@ export function AgentOutputView({
       : Boolean(showComposer || onAddContextChip)
 
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyDrawerStyle, setHistoryDrawerStyle] = useState<React.CSSProperties | null>(null)
   const [userScrolledUp, setUserScrolledUp] = useState(false)
   const [internalQuoteChips, setInternalQuoteChips] = useState<ContextChipItem[]>([])
   const [selectionPopover, setSelectionPopover] = useState<ActiveSelectionPopoverState | null>(null)
@@ -2501,6 +2548,7 @@ export function AgentOutputView({
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const composerTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const historyMenuRef = useRef<HTMLDivElement | null>(null)
+  const historyDrawerRef = useRef<HTMLDivElement | null>(null)
   const hadAskRef = useRef(false)
   const pointerDownInStreamRef = useRef(false)
   const quoteSeqRef = useRef(0)
@@ -2550,13 +2598,53 @@ export function AgentOutputView({
     }
   }, [msgTailKey, userScrolledUp])
 
-  // Close history popover on outside click
+  const updateHistoryDrawerPosition = useCallback(() => {
+    if (typeof window === 'undefined') return
+    const anchor = historyMenuRef.current
+    if (!anchor) return
+    const rect = anchor.getBoundingClientRect()
+    const pos = computeHistoryDrawerPosition({
+      triggerRect: {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      },
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+    })
+    setHistoryDrawerStyle({
+      position: 'fixed',
+      top: `${pos.top}px`,
+      left: `${pos.left}px`,
+      width: `${pos.width}px`,
+      maxHeight: `${pos.maxHeight}px`,
+    })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!historyOpen) {
+      setHistoryDrawerStyle(null)
+      return undefined
+    }
+    updateHistoryDrawerPosition()
+    const onReflow = () => updateHistoryDrawerPosition()
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    return () => {
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+    }
+  }, [historyOpen, updateHistoryDrawerPosition])
+
+  // Close history popover on outside click (checking both trigger anchor and portaled drawer)
   useEffect(() => {
     if (!historyOpen) return undefined
     const onPointerDown = (ev: MouseEvent) => {
-      if (historyMenuRef.current && !historyMenuRef.current.contains(ev.target as Node)) {
-        setHistoryOpen(false)
-      }
+      const target = ev.target as Node | null
+      if (historyMenuRef.current && target && historyMenuRef.current.contains(target)) return
+      if (historyDrawerRef.current && target && historyDrawerRef.current.contains(target)) return
+      setHistoryOpen(false)
     }
     document.addEventListener('mousedown', onPointerDown)
     return () => {
@@ -3030,24 +3118,39 @@ export function AgentOutputView({
                   <ChevronDownIcon size={11} />
                 </button>
 
-                {historyOpen && (
-                  <div className="dui-history-drawer">
-                    <SessionHistoryPanel
-                      sessions={sessions ?? []}
-                      activeSessionId={activeSessionId}
-                      locale={locale}
-                      scopeFilters={historyScopeFilters}
-                      activeScopeFilter={activeHistoryScopeFilter}
-                      onScopeFilterChange={onHistoryScopeFilterChange}
-                      onSelectSession={onSelectSession}
-                      onNewSession={onNewSession}
-                      onDeleteSession={onDeleteSession}
-                      onRenameSession={onRenameSession}
-                      onTogglePinSession={onTogglePinSession}
-                      onClose={() => setHistoryOpen(false)}
-                    />
-                  </div>
-                )}
+                {historyOpen &&
+                  (() => {
+                    const drawerEl = (
+                      <div
+                        ref={historyDrawerRef}
+                        className={
+                          historyDrawerStyle
+                            ? 'dui-root dui-history-drawer dui-history-drawer-portaled'
+                            : 'dui-history-drawer'
+                        }
+                        style={historyDrawerStyle ?? undefined}
+                      >
+                        <SessionHistoryPanel
+                          sessions={sessions ?? []}
+                          activeSessionId={activeSessionId}
+                          locale={locale}
+                          scopeFilters={historyScopeFilters}
+                          activeScopeFilter={activeHistoryScopeFilter}
+                          onScopeFilterChange={onHistoryScopeFilterChange}
+                          onSelectSession={onSelectSession}
+                          onNewSession={onNewSession}
+                          onDeleteSession={onDeleteSession}
+                          onRenameSession={onRenameSession}
+                          onTogglePinSession={onTogglePinSession}
+                          onClose={() => setHistoryOpen(false)}
+                        />
+                      </div>
+                    )
+                    if (typeof document !== 'undefined' && document.body) {
+                      return createPortal(drawerEl, document.body)
+                    }
+                    return drawerEl
+                  })()}
               </div>
             )}
 

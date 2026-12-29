@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-paper-reader",
-  "version": "2.6.1",
+  "version": "2.6.2",
   "type": "module",
   "description": "arXiv、Hugging Face 与本地 PDF 论文的全屏书架、保留排版双语翻译与双侧框选语义问答工作台，支持一键委派 DSH 深度研究。",
   "license": "MIT",

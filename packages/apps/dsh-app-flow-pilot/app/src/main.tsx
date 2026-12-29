@@ -1,5 +1,6 @@
 import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
   WorkflowDagCanvas,
@@ -212,6 +213,11 @@ function FlowPilotApp() {
   const [monitorOpen, setMonitorOpen] = useState(false)
   const [monitorTab, setMonitorTab] = useState<'live' | 'history'>('live')
   const [addStepMenuOpen, setAddStepMenuOpen] = useState(false)
+  const [stepMenuPos, setStepMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const [cuaPopoverPos, setCuaPopoverPos] = useState<{ top: number; left: number } | null>(null)
+  const addStepBtnRef = useRef<HTMLButtonElement | null>(null)
+  const cuaBtnRef = useRef<HTMLButtonElement | null>(null)
+  const cuaPopoverRef = useRef<HTMLDivElement | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -348,6 +354,83 @@ function FlowPilotApp() {
     setAddStepMenuOpen(false)
     setShowCuaTip(false)
   }, [])
+
+  // Viewport-clamped fixed positioning for portaled Step Menu & CUA Popover
+  useEffect(() => {
+    if (!addStepMenuOpen) {
+      setStepMenuPos(null)
+      return undefined
+    }
+    const updatePos = () => {
+      const rect = addStepBtnRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const menuW = 236
+      const menuH = 224
+      const margin = 8
+      const left = Math.max(margin, Math.min(rect.right - menuW, window.innerWidth - menuW - margin))
+      const top =
+        rect.bottom + 6 + menuH <= window.innerHeight - margin
+          ? rect.bottom + 6
+          : Math.max(margin, rect.top - menuH - 6)
+      setStepMenuPos({ top, left })
+    }
+    updatePos()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAddStepMenuOpen(false)
+    }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [addStepMenuOpen])
+
+  useEffect(() => {
+    if (!showCuaTip) {
+      setCuaPopoverPos(null)
+      return undefined
+    }
+    const updatePos = () => {
+      const rect = cuaBtnRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const popW = 264
+      const popH = 110
+      const margin = 8
+      const left = Math.max(margin, Math.min(rect.right - popW, window.innerWidth - popW - margin))
+      const top =
+        rect.bottom + 6 + popH <= window.innerHeight - margin
+          ? rect.bottom + 6
+          : Math.max(margin, rect.top - popH - 6)
+      setCuaPopoverPos({ top, left })
+    }
+    updatePos()
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node | null
+      if (
+        target &&
+        !cuaBtnRef.current?.contains(target) &&
+        !cuaPopoverRef.current?.contains(target)
+      ) {
+        setShowCuaTip(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCuaTip(false)
+    }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [showCuaTip])
 
   // Auto-fit wide parallel DAG graphs into the viewport when switching workflows
   useEffect(() => {
@@ -1344,6 +1427,7 @@ function FlowPilotApp() {
               <div className="fp-mode-tabs">
                 <div className="fp-add-step-wrap">
                   <button
+                    ref={addStepBtnRef}
                     type="button"
                     className={`fp-mode-tab ${addStepMenuOpen ? 'is-open' : ''}`}
                     onClick={() => setAddStepMenuOpen((v) => !v)}
@@ -1351,61 +1435,70 @@ function FlowPilotApp() {
                     <PlusIcon size={12} />
                     <span>添加步骤</span>
                   </button>
-                  {addStepMenuOpen && (
-                    <>
-                      <div className="fp-menu-backdrop" onClick={() => setAddStepMenuOpen(false)} />
-                      <div className="fp-step-menu" role="menu" aria-label="选择要添加的步骤类型">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="fp-step-menu-item"
-                          onClick={() => handleAppendStep('agent')}
+                  {addStepMenuOpen &&
+                    stepMenuPos &&
+                    typeof document !== 'undefined' &&
+                    createPortal(
+                      <>
+                        <div className="fp-menu-backdrop" onClick={() => setAddStepMenuOpen(false)} />
+                        <div
+                          className="fp-step-menu"
+                          role="menu"
+                          aria-label="选择要添加的步骤类型"
+                          style={{ top: `${stepMenuPos.top}px`, left: `${stepMenuPos.left}px` }}
                         >
-                          <SparkleIcon size={13} />
-                          <div>
-                            <div className="fp-step-menu-title">AI 处理</div>
-                            <div className="fp-step-menu-desc">分析、总结、写文案或处理文件</div>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="fp-step-menu-item"
-                          onClick={() => handleAppendStep('cua')}
-                        >
-                          <MonitorIcon size={13} />
-                          <div>
-                            <div className="fp-step-menu-title">操作桌面应用</div>
-                            <div className="fp-step-menu-desc">自动操作浏览器、飞书或表格</div>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="fp-step-menu-item"
-                          onClick={() => handleAppendStep('app-action')}
-                        >
-                          <PlugIcon size={13} />
-                          <div>
-                            <div className="fp-step-menu-title">调用已装应用</div>
-                            <div className="fp-step-menu-desc">存入随记、查找论文等内置联动</div>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="fp-step-menu-item"
-                          onClick={() => handleAppendStep('confirm')}
-                        >
-                          <ShieldCheckIcon size={13} />
-                          <div>
-                            <div className="fp-step-menu-title">人工确认</div>
-                            <div className="fp-step-menu-desc">关键步骤前暂停，确认后再继续</div>
-                          </div>
-                        </button>
-                      </div>
-                    </>
-                  )}
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="fp-step-menu-item"
+                            onClick={() => handleAppendStep('agent')}
+                          >
+                            <SparkleIcon size={13} />
+                            <div>
+                              <div className="fp-step-menu-title">AI 处理</div>
+                              <div className="fp-step-menu-desc">分析、总结、写文案或处理文件</div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="fp-step-menu-item"
+                            onClick={() => handleAppendStep('cua')}
+                          >
+                            <MonitorIcon size={13} />
+                            <div>
+                              <div className="fp-step-menu-title">操作桌面应用</div>
+                              <div className="fp-step-menu-desc">自动操作浏览器、飞书或表格</div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="fp-step-menu-item"
+                            onClick={() => handleAppendStep('app-action')}
+                          >
+                            <PlugIcon size={13} />
+                            <div>
+                              <div className="fp-step-menu-title">调用已装应用</div>
+                              <div className="fp-step-menu-desc">存入随记、查找论文等内置联动</div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="fp-step-menu-item"
+                            onClick={() => handleAppendStep('confirm')}
+                          >
+                            <ShieldCheckIcon size={13} />
+                            <div>
+                              <div className="fp-step-menu-title">人工确认</div>
+                              <div className="fp-step-menu-desc">关键步骤前暂停，确认后再继续</div>
+                            </div>
+                          </button>
+                        </div>
+                      </>,
+                      document.body,
+                    )}
                 </div>
 
                 <button
@@ -1442,6 +1535,7 @@ function FlowPilotApp() {
                 {hasDesktopControlStep && cuaStatus.checked && !cuaStatus.available && (
                   <div className="fp-cua-status-wrap">
                     <button
+                      ref={cuaBtnRef}
                       type="button"
                       className="fp-cua-trigger is-warn"
                       onClick={() => setShowCuaTip((v) => !v)}
@@ -1450,12 +1544,21 @@ function FlowPilotApp() {
                       <span className="fp-cua-dot" aria-hidden="true" />
                       <span>需授权桌面操作</span>
                     </button>
-                    {showCuaTip && (
-                      <div className="fp-cua-popover" role="status">
-                        <div className="fp-cua-popover-title">桌面操作暂未就绪</div>
-                        <p className="fp-cua-popover-body">{cuaStatus.detail}</p>
-                      </div>
-                    )}
+                    {showCuaTip &&
+                      cuaPopoverPos &&
+                      typeof document !== 'undefined' &&
+                      createPortal(
+                        <div
+                          ref={cuaPopoverRef}
+                          className="fp-cua-popover"
+                          role="status"
+                          style={{ top: `${cuaPopoverPos.top}px`, left: `${cuaPopoverPos.left}px` }}
+                        >
+                          <div className="fp-cua-popover-title">桌面操作暂未就绪</div>
+                          <p className="fp-cua-popover-body">{cuaStatus.detail}</p>
+                        </div>,
+                        document.body,
+                      )}
                   </div>
                 )}
 

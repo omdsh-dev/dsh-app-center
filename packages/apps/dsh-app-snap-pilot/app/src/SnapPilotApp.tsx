@@ -365,12 +365,17 @@ function IndependentPinSticker({
         closeOwnSticker()
       }
     }
+    const onBeforeUnload = () => {
+      void window.DSHApp?.system?.deleteFile?.({ path: `data/pins/${pinId}.png` }).catch(() => {})
+    }
     window.addEventListener('resize', onResize)
     window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('beforeunload', onBeforeUnload)
     return () => {
       alive = false
       window.removeEventListener('resize', onResize)
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('beforeunload', onBeforeUnload)
     }
   }, [pinId, initialWidth, initialHeight, closeOwnSticker])
 
@@ -918,6 +923,20 @@ function SnapPilotStudio() {
     return () => unsub?.()
   }, [handleScreenCapture, loadNewImage, snapWindowToCapture])
 
+  // Always reset drag-drop overlay highlight on window dragend / drop / blur so it never sticks
+  useEffect(() => {
+    if (!dragOver) return undefined
+    const reset = () => setDragOver(false)
+    window.addEventListener('dragend', reset)
+    window.addEventListener('drop', reset)
+    window.addEventListener('blur', reset)
+    return () => {
+      window.removeEventListener('dragend', reset)
+      window.removeEventListener('drop', reset)
+      window.removeEventListener('blur', reset)
+    }
+  }, [dragOver])
+
   // Native drag-drop file paths
   useEffect(() => {
     const unsub = window.dshFloating?.onFilesDropped?.((paths) => {
@@ -1284,7 +1303,13 @@ function SnapPilotStudio() {
           ocrRunTokenRef.current !== token || captureRef.current?.id !== captureId
 
         setBusyKey('builtin:ocr')
-        setResult(createInitialOcrResult(resId, def.label))
+        const initPromptLabel =
+          strategy === 'deepseek-only' || !canUseLocal
+            ? '正在使用 DeepSeek OCR 深度识别版面与文字…'
+            : strategy === 'apple-only'
+              ? '正在使用 Apple 本地极速识别文字…'
+              : '正在并行识别：Apple 本地极速识别 + DeepSeek 深度精校…'
+        setResult(createInitialOcrResult(resId, def.label, initPromptLabel))
 
         if (strategy === 'deepseek-only' || !canUseLocal) {
           try {
@@ -1447,11 +1472,15 @@ function SnapPilotStudio() {
       })
 
       try {
+        const activeResultText =
+          result && result.status === 'done' && result.kind !== 'plugin'
+            ? getActiveOcrText(result).trim()
+            : ''
         const payload = buildScreenshotActionInvokePayload({
           imagePath: prepared.imagePath,
           imageDataUrl: prepared.pngDataUrl,
           prompt: promptValue.trim() || undefined,
-          ocrText: prepared.capture.ocrText,
+          ocrText: activeResultText || prepared.capture.ocrText,
           width: prepared.width,
           height: prepared.height,
         })
@@ -1484,7 +1513,7 @@ function SnapPilotStudio() {
         setBusyKey(null)
       }
     },
-    [prepareImageForHandoff, promptValue, showToast],
+    [prepareImageForHandoff, promptValue, result, showToast],
   )
 
   const handleSaveToDsh = useCallback(async () => {

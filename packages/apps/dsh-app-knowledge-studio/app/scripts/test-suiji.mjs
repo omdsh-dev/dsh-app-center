@@ -208,6 +208,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const diskDirs = new Set(['/obs-vault', '/obs-vault/设计', '/mock/app/vault'])
   const fsOps = { mkdirs: [], renames: [], deletes: [] }
   let llmCompleteCalls = 0
+  const llmCompleteRequests = []
   const createdSessions = []
   const lsStore = new Map()
 
@@ -314,15 +315,16 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
         },
       },
       llm: {
-        complete: async () => {
+        complete: async (req) => {
           llmCompleteCalls += 1
+          llmCompleteRequests.push(req || {})
           const structured = {
             title: '纯文本笔记',
             topic: '技术文档',
             tags: ['测试'],
             summary: '摘要',
             links: ['项目总览'],
-            markdown: '## 核心要点\n- 测试条目',
+            markdown: '## 仅AI总结（不应覆盖原文）',
           }
           return {
             ok: true,
@@ -526,14 +528,50 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   }
 
   const testIngest = new ingestMod.IngestPipeline(obsVault)
+  // Verify pure metadata sampling cap (head + tail strictly <= 3000 chars) & HTML->MD fidelity
+  const giantDoc = `HEADER_MARKER ${'甲乙丙丁'.repeat(5000)} TAIL_MARKER`
+  const sampled = ingestMod.sampleTextForMetadata(giantDoc, 3000)
+  assert.ok(sampled.length <= 3000, `sampleTextForMetadata must stay <= 3000 chars, got ${sampled.length}`)
+  assert.ok(sampled.includes('HEADER_MARKER') && sampled.includes('TAIL_MARKER'))
+  const convertedHtml = ingestMod.htmlToMarkdown(
+    '<html><head><title>架构设计</title></head><body><article><h1>核心原理</h1><p>查看 <a href="https://example.com">官网</a></p><pre><code class="language-ts">const x = 1</code></pre></article></body></html>',
+  )
+  assert.equal(convertedHtml.title, '架构设计')
+  assert.ok(convertedHtml.markdown.includes('# 核心原理'))
+  assert.ok(convertedHtml.markdown.includes('[官网](https://example.com)'))
+  assert.ok(convertedHtml.markdown.includes('```ts'))
+
   const writePathsBeforeIngest = new Set(diskFiles.keys())
+  const txtStages = []
+  const longOriginalBody = `原文开头标记\n${'完整保留段落内容。'.repeat(600)}\n原文结尾标记`
   const txtRes = await testIngest.ingestBrowserFile(
-    { name: 'memo.txt', type: 'text/plain', text: async () => '端侧大模型部署笔记内容' },
+    { name: 'memo.txt', type: 'text/plain', text: async () => longOriginalBody },
     '',
-    { onUpdate: () => {} },
+    {
+      onUpdate: () => {},
+      onProgress: (p) => txtStages.push(p.stage),
+    },
   )
   assert.equal(txtRes.status, 'ready')
-  assert.equal(llmCompleteCalls, 1, 'Preset text file must call stateless DSHApp.llm.complete')
+  assert.equal(llmCompleteCalls, 1, 'Preset text file must call stateless DSHApp.llm.complete for metadata')
+  assert.equal(
+    llmCompleteRequests[0]?.maxTokens,
+    ingestMod.METADATA_MAX_OUTPUT_TOKENS,
+    'Metadata tagging call must enforce maxTokens cap',
+  )
+  assert.ok(
+    String(llmCompleteRequests[0]?.prompt || '').length < 4000,
+    'Metadata tagging prompt must be strictly capped even for long docs',
+  )
+  // Full original content MUST be preserved verbatim (NEVER replaced with LLM summary!), plus original attachment saved!
+  const writtenTxtNote = diskFiles.get(`/obs-vault/${txtRes.notePath}`) || ''
+  assert.ok(writtenTxtNote.includes('原文开头标记') && writtenTxtNote.includes('原文结尾标记'))
+  assert.equal(writtenTxtNote.includes('不应覆盖原文'), false, 'LLM summary must NEVER replace original body')
+  assert.ok(txtRes.attachmentPath && txtRes.attachmentPath.startsWith('attachments/memo'))
+  assert.ok(diskFiles.has(`/obs-vault/${txtRes.attachmentPath}`), 'Original non-MD file must be saved under attachments/')
+  assert.ok(writtenTxtNote.includes(`attachment: ${txtRes.attachmentPath}`))
+  assert.ok(writtenTxtNote.includes(`[[${txtRes.attachmentPath}]]`))
+  assert.deepEqual(txtStages, ['extracting', 'saving-attachment', 'tagging', 'writing', 'done'])
   assert.equal(createdSessions.length, 0, 'ingest.ts must NEVER create nested Agent sessions')
   // Verify NO placeholder files (正在整理中 / 正在入库) were written to disk
   assert.equal(
@@ -541,6 +579,36 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
     false,
     'ingest.ts must write atomically ONCE without placeholder files',
   )
+
+  // Native .md file that ALREADY has frontmatter tags -> 0 LLM cost AND no duplicate in attachments/
+  const llmBeforeMd = llmCompleteCalls
+  const mdRes = await testIngest.ingestBrowserFile(
+    {
+      name: 'already-tagged.md',
+      type: 'text/markdown',
+      text: async () => '---\ntags: [已有标签]\n---\n\n# 原始标题\n\n这是完整的原生 Markdown 正文。',
+    },
+    '',
+    { onUpdate: () => {} },
+  )
+  assert.equal(mdRes.status, 'ready')
+  assert.equal(llmCompleteCalls, llmBeforeMd, 'Markdown file with existing frontmatter tags must skip LLM (0 tokens)')
+  assert.equal(mdRes.attachmentPath, undefined, 'Native .md file must NOT be duplicated into attachments/')
+  assert.deepEqual(mdRes.tags, ['已有标签'])
+  assert.ok((diskFiles.get(`/obs-vault/${mdRes.notePath}`) || '').includes('这是完整的原生 Markdown 正文。'))
+
+  // autoTag = false -> 0 LLM cost while still keeping full original + attachment
+  testIngest.setAutoTag(false)
+  const llmBeforeNoTag = llmCompleteCalls
+  const noTagRes = await testIngest.ingestBrowserFile(
+    { name: 'raw-log.txt', type: 'text/plain', text: async () => '纯本地零费用入库原文' },
+    '',
+    { onUpdate: () => {} },
+  )
+  assert.equal(noTagRes.status, 'ready')
+  assert.equal(llmCompleteCalls, llmBeforeNoTag, 'autoTag=false must skip LLM completely (0 tokens)')
+  assert.ok(noTagRes.attachmentPath && noTagRes.attachmentPath.startsWith('attachments/raw-log'))
+  testIngest.setAutoTag(true)
 
   // PDF / DOCX / PPTX / Images -> deterministic DeepSeek OCR (`DSHApp.ocr.recognize`), ZERO nested Agent session!
   const pdfUpdates = []
@@ -555,6 +623,8 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   )
   assert.equal(pdfRes.status, 'ready')
   assert.deepEqual(pdfUpdates, ['processing', 'ready'])
+  assert.ok(pdfRes.attachmentPath && pdfRes.attachmentPath.startsWith('attachments/architecture'))
+  assert.ok(diskFiles.has(`/obs-vault/${pdfRes.attachmentPath}`), 'Original PDF must be preserved in attachments/')
   assert.equal(createdSessions.length, 0, 'PDF OCR ingest must create ZERO nested Agent sessions')
 
   // Audio .wav -> deterministic STT, ZERO nested Agent session
@@ -647,7 +717,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.id, 'knowledge-studio')
   assert.equal(manifest.name, '随记')
-  assert.equal(manifest.version, '2.4.1')
+  assert.equal(manifest.version, '2.5.0')
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
   assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')
@@ -1174,6 +1244,24 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(sExit.body.result.saved, true)
   assert.equal(sExit.body.result.shouldExit, true)
   assert.equal(sExit.body.result.path, '设计/单循环无头入库.md')
+
+  // Test headless `exitAndIngestNote` with non-MD `source` -> copies original to attachments/, preserves full body & returns compact excerpt
+  const sampleHtmlSrc = join(workDir, 'guide.html')
+  writeFileSync(
+    sampleHtmlSrc,
+    `<html><head><title>原生保留测试</title></head><body><h1>第一章</h1><p>${'完整正文测试。'.repeat(200)}</p></body></html>`,
+    'utf8',
+  )
+  const sExitSrc = runExitSave(tempAppDir, { source: sampleHtmlSrc, tags: ['测试'] })
+  assert.equal(sExitSrc.status, 0, sExitSrc.stderr)
+  assert.equal(sExitSrc.body.ok, true)
+  assert.equal(sExitSrc.body.result.saved, true)
+  assert.ok(sExitSrc.body.result.attachmentPath && sExitSrc.body.result.attachmentPath.startsWith('attachments/guide'))
+  assert.ok(existsSync(join(tempAppDir, 'vault', sExitSrc.body.result.attachmentPath)))
+  assert.ok(sExitSrc.body.result.excerpt.length <= 520, 'Headless receipt excerpt must stay compact')
+  const savedHtmlNoteText = readFileSync(sExitSrc.body.result.absPath, 'utf8')
+  assert.ok(savedHtmlNoteText.includes('# 第一章'))
+  assert.ok(savedHtmlNoteText.includes(`[[${sExitSrc.body.result.attachmentPath}]]`))
 
   // Test headless settings.json vaultPath + autoTag=false support
   const customVaultAppDir = join(workDir, 'custom-vault-app')

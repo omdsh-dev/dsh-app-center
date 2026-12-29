@@ -426,6 +426,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
               title: '截图素材流转记录',
               folder: '截图流转',
               tags: ['智能截图', '素材流转', '智流'],
+              source: '{{imagePath}}',
               content:
                 '## 来源说明\n- 截图：`{{imagePath}}`\n- 补充指令：{{input}}\n\n## 提取与流转结果\n{{prev}}',
             },
@@ -961,6 +962,7 @@ export async function generateWorkflowFromPrompt(
 ): Promise<WorkflowDefinition> {
   const trimmed = idea.trim()
   if (!trimmed) throw new Error('请输入想自动化的任务描述')
+  const boundedIdea = trimmed.length > 4000 ? `${trimmed.slice(0, 3900)}\n…[已截断]` : trimmed
 
   const llm = window.DSHApp?.llm
   if (!llm?.complete) {
@@ -969,7 +971,10 @@ export async function generateWorkflowFromPrompt(
 
   const capList = availableCapabilities
     .slice(0, 20)
-    .map((c) => `- ${c.appId}.${c.action} (${c.title || c.action}): ${c.description}`)
+    .map((c) => {
+      const desc = String(c.description || '').replace(/\s+/g, ' ').trim().slice(0, 140)
+      return `- ${c.appId}.${c.action} (${c.title || c.action}): ${desc}`
+    })
     .join('\n')
 
   const system = `你是 macOS「智流 (Flow Pilot)」的并行 DAG 自动化工作流架构师。
@@ -1008,7 +1013,7 @@ ${capList || '- knowledge-studio.saveNote (静默入库): 保存 Markdown 笔记
   const res = await llm.complete({
     role: 'primary',
     system,
-    prompt: `请为以下自动化需求生成完整可执行的「智流」DAG 工作流 JSON：\n\n${trimmed}`,
+    prompt: `请为以下自动化需求生成完整可执行的「智流」DAG 工作流 JSON：\n\n${boundedIdea}`,
     json: true,
     temperature: 0.25,
     maxTokens: 2800,

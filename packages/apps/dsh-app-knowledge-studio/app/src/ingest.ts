@@ -1,24 +1,72 @@
 /**
- * Deterministic Preprocessing & Single-Atomic-Write Ingestion Pipeline (`src/ingest.ts`).
+ * Faithful Conversion, Original-Attachment & Cost-Guarded Ingestion Pipeline (`src/ingest.ts`).
  *
- * Wave 2 Architecture — ZERO nested Agent sessions, ZERO placeholder `.md` rename storms!
- *   1. Plain text / Markdown / code / HTML / JSON / CSV: read directly.
- *   2. PDF / DOCX / PPTX / Images (`png`/`jpg`/`jpeg`/`webp`/`gif`/`bmp`/`tiff`/`heic`):
- *      Uses standardized `DSHApp.ocr.recognize({ filePath / base64, purpose: 'rich_layout_recognition' })`.
- *   3. Audio (`wav`, etc.): uses `DSHApp.stt.transcribe(...)` cleanly, surfacing clear errors
- *      for unsupported audio formats instead of spawning a nested Agent session.
- *   4. URLs: uses `DSHApp.net.fetch(...)`; if HTML text is empty/short, fails cleanly with guidance
- *      to send the URL to the single outer AI chat loop.
- *   5. Structuring: calls pure stateless `DSHApp.llm.complete({ role: 'auxiliary', json: true })`
- *      reading `res.parsedJson` directly (ZERO nested Agent sessions!).
- *   6. Single Atomic Write: emits in-memory `processing` progress to `callbacks.onUpdate` and writes
- *      the final Obsidian `.md` file to disk ONCE on completion via `vault.createNote(...)`.
+ * Core Principles:
+ *   1. ZERO body rewriting: ingestion faithfully converts every source into complete Markdown
+ *      and preserves 100% of the original content (never replacing the note with an AI summary).
+ *   2. Original Attachment Preservation: every non-Markdown file (PDF / DOCX / PPTX / Image /
+ *      Audio / HTML / TXT / Code / JSON / CSV) is also saved verbatim into `<vault>/attachments/`
+ *      and linked/embedded at the top of the `.md` note + recorded in YAML frontmatter `attachment`.
+ *      Native `.md` / `.markdown` files are imported directly without duplicating into `attachments/`.
+ *   3. Strict Token & Cost Guard: the `auxiliary` LLM is ONLY called for lightweight metadata
+ *      (`title`, `topic`, `tags`, `summary`, `links`) on a head+tail sample strictly capped at
+ *      `METADATA_SAMPLE_MAX_CHARS = 3000` chars and `maxTokens = 300`.
+ *      Zero-cost skip: when `autoTag === false` OR an imported `.md` already has frontmatter `tags`,
+ *      the LLM call is skipped completely (0 tokens).
+ *   4. Granular Real-Time Progress: emits `onProgress(IngestTaskProgress)` at every stage
+ *      (`saving-attachment` -> `extracting` -> `tagging` -> `writing` -> `done` / `error`)
+ *      while keeping single atomic `.md` write (ZERO placeholder files).
  */
-import type { KnowledgeItem, SourceType } from './types'
+import type {
+  IngestRetryPayload,
+  IngestStage,
+  IngestTaskProgress,
+  KnowledgeItem,
+  SourceType,
+} from './types'
 import { KnowledgeVault, countWords, createId, extractExcerpt, sanitizeNoteFileName } from './vault'
-import { appendWikilinksSection } from './wikilinks'
+import { appendWikilinksSection, parseFrontmatter } from './wikilinks'
 
 export type FileIngestStrategy = 'preset-text' | 'preset-ocr' | 'preset-audio' | 'unsupported'
+
+export const METADATA_SAMPLE_MAX_CHARS = 3000
+export const METADATA_MAX_OUTPUT_TOKENS = 300
+
+const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown'])
+
+const IMAGE_EXTENSIONS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
+  'tiff',
+  'tif',
+  'heic',
+])
+
+const CODE_FENCE_LANG_BY_EXT: Record<string, string> = {
+  json: 'json',
+  csv: 'csv',
+  tsv: 'tsv',
+  xml: 'xml',
+  yaml: 'yaml',
+  yml: 'yaml',
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  ts: 'typescript',
+  tsx: 'tsx',
+  jsx: 'jsx',
+  py: 'python',
+  swift: 'swift',
+  go: 'go',
+  rs: 'rust',
+  sql: 'sql',
+  sh: 'bash',
+  css: 'css',
+}
 
 const PRESET_TEXT_EXTENSIONS = new Set([
   'md',
@@ -71,6 +119,14 @@ export function getExt(filename: string): string {
   return m ? m[1].toLowerCase() : ''
 }
 
+export function isMarkdownExtension(ext: string): boolean {
+  return MARKDOWN_EXTENSIONS.has(ext.toLowerCase())
+}
+
+export function isImageExtension(ext: string): boolean {
+  return IMAGE_EXTENSIONS.has(ext.toLowerCase())
+}
+
 export function classifyFileIngestStrategy(filename: string, mimeType = ''): FileIngestStrategy {
   const ext = getExt(filename)
   if (PRESET_TEXT_EXTENSIONS.has(ext) || mimeType.startsWith('text/')) return 'preset-text'
@@ -90,58 +146,259 @@ export function isLikelyUrl(text: string): boolean {
   return /^https?:\/\/\S+$/i.test(t)
 }
 
-export function extractReadableTextFromHtml(html: string): { title: string; text: string } {
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)
-  const rawTitle = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : ''
-
-  const cleaned = html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
-    .replace(/<(nav|footer|aside|header)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<\/(p|div|h1|h2|h3|h4|h5|h6|li|tr|blockquote|section|article|br)>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
+function decodeHtmlEntities(input: string): string {
+  return String(input || '')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number(dec)
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : ''
+    })
+}
+
+/**
+ * Deterministic HTML -> clean Markdown converter that preserves headings, lists,
+ * blockquotes, links, images, inline/fenced code, and paragraph structure without
+ * discarding original content.
+ */
+export function htmlToMarkdown(html: string): { title: string; markdown: string } {
+  const src = String(html || '')
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(src)
+  const rawTitle = titleMatch ? decodeHtmlEntities(titleMatch[1]).replace(/\s+/g, ' ').trim() : ''
+
+  let body = src
+  const articleMatch = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(src)
+  const mainMatch = !articleMatch ? /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(src) : null
+  const bodyMatch = !articleMatch && !mainMatch ? /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(src) : null
+  if (articleMatch && articleMatch[1].trim().length >= 120) {
+    body = articleMatch[1]
+  } else if (mainMatch && mainMatch[1].trim().length >= 120) {
+    body = mainMatch[1]
+  } else if (bodyMatch) {
+    body = bodyMatch[1]
+  }
+
+  // Strip non-content boilerplate
+  body = body
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '\n')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '\n')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '\n')
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, '\n')
+    .replace(/<(nav|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, '\n')
+
+  // Protect fenced code blocks first
+  const codeBlocks: string[] = []
+  body = body.replace(
+    /<pre\b[^>]*>\s*(?:<code\b([^>]*)>)?([\s\S]*?)(?:<\/code>)?\s*<\/pre>/gi,
+    (_m, codeAttrs = '', inner = '') => {
+      const langMatch = /class=["'][^"']*language-([a-zA-Z0-9_+-]+)/i.exec(String(codeAttrs))
+      const lang = langMatch ? langMatch[1] : ''
+      const cleanCode = decodeHtmlEntities(String(inner).replace(/<[^>]+>/g, '')).replace(/^\n+|\n+$/g, '')
+      const idx = codeBlocks.length
+      codeBlocks.push(`\n\n\`\`\`${lang}\n${cleanCode}\n\`\`\`\n\n`)
+      return `__SUIJI_CODE_BLOCK_${idx}__`
+    },
+  )
+
+  // Headings
+  body = body.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, level, inner) => {
+    const text = decodeHtmlEntities(String(inner).replace(/<[^>]+>/g, ' '))
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!text) return '\n'
+    return `\n\n${'#'.repeat(Number(level))} ${text}\n\n`
+  })
+
+  // Images & links
+  body = body.replace(
+    /<img\b[^>]*src=["']([^"']+)["'][^>]*>/gi,
+    (tag, srcUrl) => {
+      const altMatch = /alt=["']([^"']*)["']/i.exec(tag)
+      const alt = altMatch ? decodeHtmlEntities(altMatch[1]).trim() : ''
+      return `![${alt}](${srcUrl})`
+    },
+  )
+  body = body.replace(
+    /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+    (_m, href, inner) => {
+      const label = decodeHtmlEntities(String(inner).replace(/<[^>]+>/g, ' '))
+        .replace(/\s+/g, ' ')
+        .trim()
+      if (!label) return ''
+      if (/^(?:javascript:|#)/i.test(String(href).trim())) return label
+      return `[${label}](${href})`
+    },
+  )
+
+  // Inline formatting
+  body = body
+    .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_m, inner) => {
+      const code = decodeHtmlEntities(String(inner).replace(/<[^>]+>/g, '')).trim()
+      return code ? `\`${code}\`` : ''
+    })
+    .replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_m, _t, inner) => {
+      const text = String(inner).replace(/<[^>]+>/g, '').trim()
+      return text ? `**${text}**` : ''
+    })
+    .replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_m, _t, inner) => {
+      const text = String(inner).replace(/<[^>]+>/g, '').trim()
+      return text ? `*${text}*` : ''
+    })
+
+  // Blockquotes & list items & hr
+  body = body
+    .replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_m, inner) => {
+      const text = decodeHtmlEntities(String(inner).replace(/<[^>]+>/g, ' '))
+        .replace(/\s+/g, ' ')
+        .trim()
+      return text ? `\n\n> ${text}\n\n` : '\n'
+    })
+    .replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_m, inner) => {
+      const text = String(inner).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+      return text ? `\n- ${text}` : ''
+    })
+    .replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|section|article|ul|ol|table|header)>/gi, '\n\n')
+    .replace(/<[^>]+>/g, ' ')
+
+  body = decodeHtmlEntities(body)
     .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
-  return { title: rawTitle, text: cleaned }
+  // Restore fenced code blocks
+  body = body.replace(/__SUIJI_CODE_BLOCK_(\d+)__/g, (_m, idxStr) => codeBlocks[Number(idxStr)] || '')
+  body = body.replace(/\n{3,}/g, '\n\n').trim()
+
+  return { title: rawTitle, markdown: body }
 }
 
-function buildIngestSystemPrompt(autoTag: boolean): string {
-  return `你是「随记」Obsidian 双向链接知识库的知识转写专家。
-将输入材料转写、提炼为一篇结构清晰、可直接沉淀的中文 Obsidian Markdown 笔记。
+export function extractReadableTextFromHtml(html: string): { title: string; text: string } {
+  const { title, markdown } = htmlToMarkdown(html)
+  return { title, text: markdown }
+}
+
+/**
+ * Sample head + tail of an arbitrarily long document strictly within `maxChars` (default 3,000)
+ * so metadata/tagging LLM calls NEVER blow up token costs on long documents.
+ */
+export function sampleTextForMetadata(text: string, maxChars = METADATA_SAMPLE_MAX_CHARS): string {
+  const clean = String(text || '').trim()
+  const limit = Math.max(200, Math.floor(maxChars))
+  if (clean.length <= limit) return clean
+
+  const marker = `\n\n…（中间省略 ${clean.length - limit} 字）…\n\n`
+  const budget = Math.max(120, limit - marker.length)
+  const headLen = Math.floor(budget * 0.68)
+  const tailLen = Math.max(0, budget - headLen)
+  const head = clean.slice(0, headLen).trimEnd()
+  const tail = tailLen > 0 ? clean.slice(clean.length - tailLen).trimStart() : ''
+  const combined = tail ? `${head}${marker}${tail}` : head
+  return combined.length <= limit ? combined : combined.slice(0, limit)
+}
+
+/**
+ * Build faithful full Markdown body for any ingested source, prepending Obsidian-native
+ * attachment link/embed (for non-MD files) and source URL reference without truncating or
+ * rewriting the original content.
+ */
+export function formatSourceToMarkdown(opts: {
+  rawText: string
+  ext?: string
+  fileName?: string
+  attachmentRelPath?: string
+  sourceUrl?: string
+}): string {
+  const ext = (opts.ext || '').toLowerCase()
+  const headerLines: string[] = []
+
+  if (opts.attachmentRelPath) {
+    if (isImageExtension(ext)) {
+      headerLines.push(`![[${opts.attachmentRelPath}]]`)
+    } else {
+      headerLines.push(`> 原始附件：[[${opts.attachmentRelPath}]]`)
+    }
+  }
+  if (opts.sourceUrl) {
+    headerLines.push(`> 原文链接：[${opts.sourceUrl}](${opts.sourceUrl})`)
+  }
+
+  let body = String(opts.rawText || '').replace(/\r\n/g, '\n').trim()
+  const codeLang = CODE_FENCE_LANG_BY_EXT[ext]
+  if (codeLang) {
+    const fence = body.includes('```') ? '~~~~' : '```'
+    body = `${fence}${codeLang}\n${body}\n${fence}`
+  }
+
+  const parts: string[] = []
+  if (headerLines.length > 0) parts.push(headerLines.join('\n'))
+  if (body) parts.push(body)
+  const joined = parts.join('\n\n')
+  return joined.endsWith('\n') ? joined : `${joined}\n`
+}
+
+function buildMetadataSystemPrompt(autoTag: boolean): string {
+  return `你是「随记」Obsidian 知识库的轻量元信息标注助手。
+只负责根据材料首尾节选提取简洁元信息，**禁止输出或改写正文**。
 请严格只输出一个合法 JSON 对象，字段如下：
 {
-  "title": "精炼中文标题（不超过36字）",
+  "title": "精炼中文或原语言标题（不超过36字）",
   "topic": "最匹配的已有目录名（留空表示根目录）",
   "tags": ${autoTag ? '["标签1", "标签2"]' : '[]'},
-  "summary": "60字以内摘要",
-  "links": ${autoTag ? '["关联的已有笔记标题（仅从已有列表选择，可为空数组）"]' : '[]'},
-  "markdown": "结构化 Markdown 正文（无需重复一级标题，包含 ## 核心要点 与 ## 详细内容拆解，忠实于原始材料不编造数据）"
+  "summary": "60字以内一句话摘要（仅写入 frontmatter，不替代正文）",
+  "links": ${autoTag ? '["关联的已有笔记标题（仅从已有列表选择，可为空数组）"]' : '[]'}
 }`
+}
+
+function buildMetadataUserPrompt(opts: {
+  sourceKind: string
+  sourceLabel: string
+  sampledContent: string
+  existingTopics: string[]
+  existingTitles: string[]
+  autoTag: boolean
+}): string {
+  const topicHint = opts.existingTopics.join('、') || '根目录（留空）'
+  const titleHint = opts.autoTag
+    ? opts.existingTitles.slice(0, 35).join('、') || '（暂无）'
+    : '（已关闭自动标签与双链推荐）'
+  return `请根据下方材料首尾节选提取结构化元信息 JSON（严禁输出正文）：
+
+来源类型：${opts.sourceKind}
+来源标识：${opts.sourceLabel}
+可选既有目录（优先归入已有目录，或留空放在根目录）：${topicHint}
+已有知识库笔记标题：${titleHint}
+
+【材料首尾节选（已限长）】
+${opts.sampledContent}`
 }
 
 export interface IngestCallbacks {
   onUpdate: (item: KnowledgeItem) => void
+  onProgress?: (progress: IngestTaskProgress) => void
   onComplete?: (item: KnowledgeItem, markdown: string) => void
   onError?: (item: KnowledgeItem, err: Error) => void
 }
 
-export interface ParsedIngestOutput {
+export interface ParsedIngestMetadata {
   title: string
   topic: string
   tags: string[]
   summary: string
   links: string[]
+}
+
+/** Legacy alias kept for compatibility with external callers/tests. */
+export interface ParsedIngestOutput extends ParsedIngestMetadata {
   markdown: string
 }
 
@@ -189,28 +446,26 @@ function extractJsonObject(rawReply: string, parsedJson?: unknown): Record<strin
   return null
 }
 
-export function parseIngestResponse(
+export function parseIngestMetadataResponse(
   rawReply: string,
   fallbackTitle: string,
   defaultTopic: string,
-  opts?: { parsedJson?: unknown; autoTag?: boolean },
-): ParsedIngestOutput {
+  rawBodyForExcerpt: string,
+  opts?: { parsedJson?: unknown; autoTag?: boolean; defaultTags?: string[] },
+): ParsedIngestMetadata {
   const autoTag = opts?.autoTag !== false
-  const reply = String(rawReply || '').trim()
-  const obj = extractJsonObject(reply, opts?.parsedJson)
+  const obj = extractJsonObject(String(rawReply || ''), opts?.parsedJson)
 
   let title = ''
   let rawTopic: string | undefined
   let tags: string[] = []
   let links: string[] = []
   let summary = ''
-  let markdown = ''
 
   if (obj) {
-    if (typeof obj.title === 'string') title = obj.title.trim()
+    if (typeof obj.title === 'string') title = obj.title.trim().slice(0, 60)
     if (typeof obj.topic === 'string') rawTopic = obj.topic.trim()
-    if (typeof obj.summary === 'string') summary = obj.summary.trim()
-    if (typeof obj.markdown === 'string') markdown = obj.markdown.trim()
+    if (typeof obj.summary === 'string') summary = obj.summary.trim().slice(0, 200)
     if (autoTag && Array.isArray(obj.tags)) {
       tags = obj.tags
         .map((t) => String(t).trim().replace(/^#+/, '').trim())
@@ -223,34 +478,14 @@ export function parseIngestResponse(
         .filter(Boolean)
         .slice(0, 6)
     }
-
-    // Legacy compatibility: if JSON was followed by trailing markdown outside the fence
-    if (!markdown && reply) {
-      const fence = /```(?:json)?\s*[\s\S]*?```/i.exec(reply)
-      if (fence) {
-        markdown = (reply.slice(0, fence.index) + reply.slice(fence.index + fence[0].length)).trim()
-      }
-    }
-  } else {
-    markdown = reply
-  }
-
-  if (!markdown) markdown = summary || reply
-  if (!title) {
-    const h1 = /^#\s+(.+)$/m.exec(markdown)
-    title = h1 ? h1[1].trim() : fallbackTitle
   }
 
   const finalTitle = title || fallbackTitle
   const chosenTopic = rawTopic !== undefined ? rawTopic : defaultTopic
   const topic = chosenTopic === '全部' || chosenTopic === '未分类' || chosenTopic === '根目录' ? '' : chosenTopic
-  const finalTags = autoTag ? (tags.length > 0 ? tags : topic ? [topic] : ['随记']) : []
-  const finalSummary = summary || extractExcerpt(markdown, 120)
-
-  let finalMarkdown = markdown.replace(/^#\s+[^\n]+\n+/, '').trim() || finalSummary
-  if (autoTag && links.length > 0) {
-    finalMarkdown = appendWikilinksSection(finalMarkdown, links)
-  }
+  const fallbackTags = opts?.defaultTags?.filter(Boolean) || (topic ? [topic] : ['随记'])
+  const finalTags = autoTag ? (tags.length > 0 ? tags : fallbackTags) : []
+  const finalSummary = summary || extractExcerpt(rawBodyForExcerpt, 110)
 
   return {
     title: finalTitle,
@@ -258,29 +493,35 @@ export function parseIngestResponse(
     tags: finalTags,
     summary: finalSummary,
     links: autoTag ? links : [],
-    markdown: finalMarkdown,
   }
 }
 
-function buildStructurePrompt(opts: {
-  sourceKind: string
-  sourceLabel: string
-  rawContent: string
-  existingTopics: string[]
-  existingTitles: string[]
-  autoTag: boolean
-}): string {
-  const topicHint = opts.existingTopics.join('、') || '根目录（留空）'
-  const titleHint = opts.autoTag ? opts.existingTitles.slice(0, 35).join('、') || '（暂无）' : '（已关闭自动标签与双链推荐）'
-  return `请将下方材料整理为结构化中文 Obsidian Markdown 笔记，仅输出合法 JSON 对象。
-
-来源类型：${opts.sourceKind}
-来源标识：${opts.sourceLabel}
-可选既有目录（优先归入已有目录，或留空放在根目录）：${topicHint}
-已有知识库笔记标题：${titleHint}
-
-【原始材料内容】
-${opts.rawContent.slice(0, 26000)}`
+/**
+ * Compatibility helper kept for callers expecting `parseIngestResponse`:
+ * parses metadata JSON while keeping `markdown` intact when provided.
+ */
+export function parseIngestResponse(
+  rawReply: string,
+  fallbackTitle: string,
+  defaultTopic: string,
+  opts?: { parsedJson?: unknown; autoTag?: boolean; originalMarkdown?: string },
+): ParsedIngestOutput {
+  const obj = extractJsonObject(String(rawReply || ''), opts?.parsedJson)
+  const rawMd =
+    opts?.originalMarkdown !== undefined
+      ? opts.originalMarkdown
+      : typeof obj?.markdown === 'string' && obj.markdown.trim()
+        ? obj.markdown.trim()
+        : String(rawReply || '').trim()
+  const meta = parseIngestMetadataResponse(rawReply, fallbackTitle, defaultTopic, rawMd, opts)
+  let finalMarkdown = rawMd || meta.summary
+  if (opts?.autoTag !== false && meta.links.length > 0) {
+    finalMarkdown = appendWikilinksSection(finalMarkdown, meta.links)
+  }
+  return {
+    ...meta,
+    markdown: finalMarkdown,
+  }
 }
 
 function guessMimeType(ext: string, fallback = ''): string {
@@ -315,39 +556,66 @@ export class IngestPipeline {
     return this.autoTag
   }
 
-  private async structureWithAuxiliaryLlm(opts: {
+  /**
+   * Lightweight, strictly token-capped metadata extraction via `auxiliary` LLM.
+   * NEVER rewrites note body; samples head+tail strictly <= 3,000 chars with `maxTokens: 300`.
+   * Returns fallback metadata cleanly if `autoTag` is off, `skipLlm` is true, or LLM fails.
+   */
+  private async extractMetadataWithCap(opts: {
     sourceKind: string
     sourceLabel: string
     rawContent: string
     fallbackTitle: string
     defaultTopic: string
-  }): Promise<ParsedIngestOutput> {
+    defaultTags?: string[]
+    skipLlm?: boolean
+  }): Promise<ParsedIngestMetadata> {
+    const fallbackMeta: ParsedIngestMetadata = {
+      title: opts.fallbackTitle,
+      topic: opts.defaultTopic,
+      tags: this.autoTag ? opts.defaultTags?.filter(Boolean) || (opts.defaultTopic ? [opts.defaultTopic] : ['随记']) : [],
+      summary: extractExcerpt(opts.rawContent, 110),
+      links: [],
+    }
+
+    if (!this.autoTag || opts.skipLlm) {
+      return fallbackMeta
+    }
+
     const api = window.DSHApp
     if (!api?.llm?.complete) {
-      throw new Error('当前宿主未启用直连 LLM 接口（DSHApp.llm.complete）。')
+      return fallbackMeta
     }
-    const prompt = buildStructurePrompt({
+
+    const sampledContent = sampleTextForMetadata(opts.rawContent, METADATA_SAMPLE_MAX_CHARS)
+    const prompt = buildMetadataUserPrompt({
       sourceKind: opts.sourceKind,
       sourceLabel: opts.sourceLabel,
-      rawContent: opts.rawContent,
+      sampledContent,
       existingTopics: this.vault.getTopics(),
       existingTitles: this.vault.getIndex().items.map((x) => x.title),
       autoTag: this.autoTag,
     })
-    const res = await api.llm.complete({
-      role: 'auxiliary',
-      system: buildIngestSystemPrompt(this.autoTag),
-      prompt,
-      json: true,
-    })
-    const text = (res?.text || '').trim()
-    if (!text && !res?.parsedJson) {
-      throw new Error('模型返回内容为空，请重试。')
+
+    try {
+      const res = await api.llm.complete({
+        role: 'auxiliary',
+        system: buildMetadataSystemPrompt(this.autoTag),
+        prompt,
+        json: true,
+        maxTokens: METADATA_MAX_OUTPUT_TOKENS,
+        temperature: 0.2,
+      })
+      const text = (res?.text || '').trim()
+      if (!text && !res?.parsedJson) return fallbackMeta
+      return parseIngestMetadataResponse(text, opts.fallbackTitle, opts.defaultTopic, opts.rawContent, {
+        parsedJson: res?.parsedJson,
+        autoTag: this.autoTag,
+        defaultTags: opts.defaultTags,
+      })
+    } catch {
+      return fallbackMeta
     }
-    return parseIngestResponse(text, opts.fallbackTitle, opts.defaultTopic, {
-      parsedJson: res?.parsedJson,
-      autoTag: this.autoTag,
-    })
   }
 
   private async runOcrExtract(opts: {
@@ -423,6 +691,40 @@ export class IngestPipeline {
     }
   }
 
+  private createProgressReporter(opts: {
+    label: string
+    sourceType: SourceType
+    sourceRef: string
+    totalSteps: number
+    retryPayload?: IngestRetryPayload
+    callbacks: IngestCallbacks
+  }) {
+    const taskId = createId('ingest-task')
+    const startedAt = Date.now()
+    const emit = (
+      stage: IngestStage,
+      stageLabel: string,
+      stepIndex: number,
+      extra?: Partial<IngestTaskProgress>,
+    ) => {
+      opts.callbacks.onProgress?.({
+        taskId,
+        label: opts.label,
+        sourceType: opts.sourceType,
+        sourceRef: opts.sourceRef,
+        stage,
+        stageLabel,
+        stepIndex,
+        totalSteps: opts.totalSteps,
+        startedAt,
+        updatedAt: Date.now(),
+        retryPayload: opts.retryPayload,
+        ...extra,
+      })
+    }
+    return { taskId, emit }
+  }
+
   async ingestQuickInput(
     rawInput: string,
     activeTopic: string,
@@ -449,10 +751,19 @@ export class IngestPipeline {
       // keep raw
     }
 
-    // In-memory progress ONLY — ZERO placeholder `.md` file written to disk!
+    const totalSteps = this.autoTag ? 3 : 2
+    const reporter = this.createProgressReporter({
+      label: hostLabel,
+      sourceType: 'url',
+      sourceRef: url,
+      totalSteps,
+      retryPayload: { kind: 'url', value: url, folder: defaultTopic },
+      callbacks,
+    })
+
     const progressItem = this.buildInMemoryProgressItem({
       title: `正在抓取：${hostLabel}`,
-      summary: '正在抓取网页正文并整理为 Obsidian 双链笔记…',
+      summary: '正在抓取网页并转换为完整 Markdown…',
       topic: defaultTopic,
       tags: this.autoTag ? ['网页', hostLabel] : [],
       sourceType: 'url',
@@ -460,10 +771,11 @@ export class IngestPipeline {
       excerpt: url,
     })
     callbacks.onUpdate(progressItem)
+    reporter.emit('extracting', '正在抓取网页并转换为 Markdown…', 1)
 
     try {
       let fetchedTitle = ''
-      let fetchedText = ''
+      let fetchedMarkdown = ''
       if (window.DSHApp?.net?.fetch) {
         const netRes = await window.DSHApp.net.fetch(url, {
           method: 'GET',
@@ -472,52 +784,57 @@ export class IngestPipeline {
         })
         if (netRes?.ok && netRes.body) {
           if (/html/i.test(netRes.contentType || '') || /<html|<body|<article/i.test(netRes.body.slice(0, 500))) {
-            const extracted = extractReadableTextFromHtml(netRes.body)
-            fetchedTitle = extracted.title
-            fetchedText = extracted.text
+            const converted = htmlToMarkdown(netRes.body)
+            fetchedTitle = converted.title
+            fetchedMarkdown = converted.markdown
           } else {
-            fetchedText = netRes.body.trim()
+            fetchedMarkdown = netRes.body.trim()
           }
         }
       }
 
-      if (fetchedText.length < 80) {
-        throw new Error('该网页正文过短或依赖动态渲染，请直接将链接发送给随记 AI 对话框，由单轮 Agent 抓取并入库。')
+      if (fetchedMarkdown.length < 80) {
+        throw new Error('该网页正文过短或依赖动态渲染，请在右侧 AI 对话框粘贴链接由 Agent 抓取入库。')
       }
 
-      let parsed: ParsedIngestOutput
-      try {
-        parsed = await this.structureWithAuxiliaryLlm({
-          sourceKind: '网页链接',
-          sourceLabel: url,
-          rawContent: `网页标题：${fetchedTitle || hostLabel}\n\n${fetchedText}`,
-          fallbackTitle: fetchedTitle || hostLabel,
-          defaultTopic,
-        })
-      } catch {
-        const fallbackTitle = fetchedTitle || hostLabel
-        parsed = {
-          title: fallbackTitle,
-          topic: defaultTopic,
-          tags: this.autoTag ? ['网页', hostLabel] : [],
-          summary: extractExcerpt(fetchedText, 110),
-          links: [],
-          markdown: `> 来源：[${url}](${url})\n\n${fetchedText.slice(0, 20000)}\n`,
-        }
+      const fallbackTitle = fetchedTitle || hostLabel
+      if (this.autoTag) {
+        reporter.emit('tagging', '正在生成标签与归类（限 3,000 字采样）…', 2)
+      }
+      const meta = await this.extractMetadataWithCap({
+        sourceKind: '网页链接',
+        sourceLabel: url,
+        rawContent: `网页标题：${fallbackTitle}\n\n${fetchedMarkdown}`,
+        fallbackTitle,
+        defaultTopic,
+        defaultTags: ['网页', hostLabel],
+      })
+
+      let finalMarkdown = formatSourceToMarkdown({
+        rawText: fetchedMarkdown,
+        sourceUrl: url,
+      })
+      if (this.autoTag && meta.links.length > 0) {
+        finalMarkdown = appendWikilinksSection(finalMarkdown, meta.links)
       }
 
-      // Single atomic write on completion!
+      reporter.emit('writing', '正在写入 Obsidian 工作区…', totalSteps)
       const { item: doneItem } = await this.vault.createNote({
-        title: parsed.title,
-        topic: parsed.topic,
-        tags: parsed.tags,
-        markdown: parsed.markdown,
+        title: meta.title,
+        topic: meta.topic,
+        tags: meta.tags,
+        markdown: finalMarkdown,
         sourceType: 'url',
         sourceRef: url,
-        summary: parsed.summary,
+        summary: meta.summary,
       })
+
       callbacks.onUpdate(doneItem)
-      callbacks.onComplete?.(doneItem, parsed.markdown)
+      reporter.emit('done', `已入库：${doneItem.title}`, totalSteps, {
+        noteId: doneItem.id,
+        noteTitle: doneItem.title,
+      })
+      callbacks.onComplete?.(doneItem, finalMarkdown)
       return doneItem
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err))
@@ -529,72 +846,98 @@ export class IngestPipeline {
         updatedAt: new Date().toISOString(),
       }
       callbacks.onUpdate(failedItem)
+      reporter.emit('error', error.message, 1, { errorMessage: error.message })
       callbacks.onError?.(failedItem, error)
       return failedItem
     }
   }
 
+  /**
+   * Faithful text / quick note ingestion:
+   * preserves 100% of the user's pasted/typed text verbatim (NEVER replaces it with a summary),
+   * using capped auxiliary LLM strictly for title/folder/tags/frontmatter summary/wikilinks.
+   */
   async ingestTopicOrText(
     text: string,
     activeTopic: string,
     callbacks: IngestCallbacks,
   ): Promise<KnowledgeItem> {
     const defaultTopic = activeTopic && activeTopic !== '全部' ? activeTopic : ''
-    const isShortTopic = text.length <= 140 && !text.includes('\n')
-    const previewTitle = text.slice(0, 40) + (text.length > 40 ? '…' : '')
+    const trimmed = text.trim()
+    const firstLine = trimmed.split(/\r?\n/)[0].replace(/^#+\s*/, '').trim()
+    const previewTitle = firstLine.slice(0, 40) + (firstLine.length > 40 ? '…' : '')
 
-    // In-memory progress ONLY — ZERO placeholder `.md` file written to disk!
+    // Check if pasted text already carries Obsidian YAML frontmatter with tags
+    const parsedFm = parseFrontmatter(trimmed)
+    const hasExistingTags = parsedFm.hasFrontmatter && parsedFm.obsidian.tags.length > 0
+    const bodyText = parsedFm.hasFrontmatter ? parsedFm.body.trim() : trimmed
+    const skipLlm = !this.autoTag || hasExistingTags
+
+    const totalSteps = skipLlm ? 2 : 3
+    const reporter = this.createProgressReporter({
+      label: previewTitle || '随手记',
+      sourceType: 'note',
+      sourceRef: '主页快速记录',
+      totalSteps,
+      retryPayload: { kind: 'text', value: trimmed, folder: defaultTopic },
+      callbacks,
+    })
+
     const progressItem = this.buildInMemoryProgressItem({
-      title: isShortTopic ? `主题调研：${previewTitle}` : `正在整理：${previewTitle}`,
-      summary: isShortTopic ? '辅助模型正在围绕主题梳理结构化知识笔记…' : '辅助模型正在提炼并结构化粘贴内容…',
+      title: `正在入库：${previewTitle || '随手记'}`,
+      summary: '正在保留原文并整理元信息…',
       topic: defaultTopic,
-      tags: this.autoTag ? [isShortTopic ? '主题调研' : '随手记'] : [],
-      sourceType: isShortTopic ? 'topic' : 'note',
-      sourceRef: isShortTopic ? `主题：${text}` : '主页快速记录',
-      excerpt: text.slice(0, 140),
-      wordCount: countWords(text),
+      tags: this.autoTag ? ['随手记'] : [],
+      sourceType: 'note',
+      sourceRef: '主页快速记录',
+      excerpt: bodyText.slice(0, 140),
+      wordCount: countWords(bodyText),
     })
     callbacks.onUpdate(progressItem)
 
     try {
-      let parsed: ParsedIngestOutput
-      try {
-        parsed = await this.structureWithAuxiliaryLlm({
-          sourceKind: isShortTopic ? '主题深度梳理' : '自由文本 / 随手记录',
-          sourceLabel: isShortTopic ? text : '用户输入内容',
-          rawContent: isShortTopic
-            ? `请围绕主题「${text}」撰写一份系统化、结构清晰的知识库笔记，涵盖背景定义、核心机制/框架、关键数据或代表案例、对比与趋势、实践建议。`
-            : text,
-          fallbackTitle: previewTitle,
-          defaultTopic,
-        })
-      } catch (llmErr) {
-        if (!isShortTopic) {
-          parsed = {
-            title: previewTitle,
-            topic: defaultTopic,
-            tags: this.autoTag ? ['随手记'] : [],
-            summary: extractExcerpt(text, 110),
-            links: [],
-            markdown: text.trim() + '\n',
-          }
-        } else {
-          throw llmErr
-        }
+      reporter.emit('extracting', '正在准备 Markdown 原文…', 1)
+      if (!skipLlm) {
+        reporter.emit('tagging', '正在生成标签与归类（限 3,000 字采样）…', 2)
       }
 
-      // Single atomic write on completion!
-      const { item: doneItem } = await this.vault.createNote({
-        title: parsed.title,
-        topic: parsed.topic,
-        tags: parsed.tags,
-        markdown: parsed.markdown,
-        sourceType: isShortTopic ? 'topic' : 'note',
-        sourceRef: isShortTopic ? `主题：${text}` : '主页快速记录',
-        summary: parsed.summary,
+      const meta = await this.extractMetadataWithCap({
+        sourceKind: '自由文本 / 随手记录',
+        sourceLabel: previewTitle || '用户输入内容',
+        rawContent: bodyText,
+        fallbackTitle: parsedFm.obsidian.title || previewTitle || '随手记',
+        defaultTopic,
+        defaultTags: ['随手记'],
+        skipLlm,
       })
+
+      let finalMarkdown = bodyText.endsWith('\n') ? bodyText : `${bodyText}\n`
+      if (this.autoTag && !skipLlm && meta.links.length > 0) {
+        finalMarkdown = appendWikilinksSection(finalMarkdown, meta.links)
+      }
+
+      const finalTags = hasExistingTags ? parsedFm.obsidian.tags : meta.tags
+      const finalSummary = parsedFm.obsidian.summary || meta.summary
+
+      reporter.emit('writing', '正在写入 Obsidian 工作区…', totalSteps)
+      const { item: doneItem } = await this.vault.createNote({
+        title: parsedFm.obsidian.title || meta.title,
+        topic: meta.topic,
+        tags: finalTags,
+        aliases: parsedFm.obsidian.aliases.length > 0 ? parsedFm.obsidian.aliases : undefined,
+        markdown: finalMarkdown,
+        sourceType: 'note',
+        sourceRef: parsedFm.obsidian.source || '主页快速记录',
+        summary: finalSummary,
+        extraFrontmatter: Object.keys(parsedFm.obsidian.extra).length > 0 ? parsedFm.obsidian.extra : undefined,
+      })
+
       callbacks.onUpdate(doneItem)
-      callbacks.onComplete?.(doneItem, parsed.markdown)
+      reporter.emit('done', `已入库：${doneItem.title}`, totalSteps, {
+        noteId: doneItem.id,
+        noteTitle: doneItem.title,
+      })
+      callbacks.onComplete?.(doneItem, finalMarkdown)
       return doneItem
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err))
@@ -605,6 +948,7 @@ export class IngestPipeline {
         updatedAt: new Date().toISOString(),
       }
       callbacks.onUpdate(failedItem)
+      reporter.emit('error', error.message, 1, { errorMessage: error.message })
       callbacks.onError?.(failedItem, error)
       return failedItem
     }
@@ -618,6 +962,20 @@ export class IngestPipeline {
     const strategy = classifyFileIngestStrategy(file.name, file.type)
     const ext = getExt(file.name)
     const maybeNativePath = (file as File & { path?: string }).path
+    let cachedBytes: Uint8Array | null = null
+    let cachedText: string | null = null
+
+    const readBytes = async (): Promise<Uint8Array> => {
+      if (cachedBytes) return cachedBytes
+      if (typeof file.arrayBuffer === 'function') {
+        cachedBytes = new Uint8Array(await file.arrayBuffer())
+        return cachedBytes
+      }
+      const txt = cachedText ?? (typeof file.text === 'function' ? await file.text() : '')
+      cachedText = txt
+      cachedBytes = new TextEncoder().encode(txt)
+      return cachedBytes
+    }
 
     return await this.runDeterministicFileIngest({
       fileName: file.name,
@@ -626,31 +984,53 @@ export class IngestPipeline {
       strategy,
       activeTopic,
       callbacks,
+      retryPayload: maybeNativePath
+        ? { kind: 'file-path', value: maybeNativePath, folder: activeTopic && activeTopic !== '全部' ? activeTopic : '' }
+        : undefined,
+      saveOriginalAttachment: async () => {
+        if (isMarkdownExtension(ext)) return null
+        if (maybeNativePath) {
+          const copied = await this.vault.copyLocalFileToAttachments(maybeNativePath, file.name)
+          if (copied) return copied
+        }
+        const bytes = await readBytes()
+        if (bytes.length === 0) return null
+        return await this.vault.saveAttachmentBytes(file.name, bytes)
+      },
       extractContent: async () => {
         if (strategy === 'preset-text') {
-          const raw = await file.text()
-          return ext === 'html' || ext === 'htm' ? extractReadableTextFromHtml(raw).text : raw
+          const raw = cachedText ?? (await file.text())
+          cachedText = raw
+          if (ext === 'html' || ext === 'htm') {
+            const converted = htmlToMarkdown(raw)
+            return { text: converted.markdown, detectedTitle: converted.title || undefined }
+          }
+          return { text: raw }
         }
         if (strategy === 'preset-ocr') {
           if (maybeNativePath) {
-            return await this.runOcrExtract({
-              filePath: maybeNativePath,
+            return {
+              text: await this.runOcrExtract({
+                filePath: maybeNativePath,
+                fileName: file.name,
+                mimeType: guessMimeType(ext, file.type),
+              }),
+            }
+          }
+          const buf = await readBytes()
+          const b64 = this.vault.bytesToBase64(buf)
+          return {
+            text: await this.runOcrExtract({
+              base64: b64,
               fileName: file.name,
               mimeType: guessMimeType(ext, file.type),
-            })
+            }),
           }
-          const buf = new Uint8Array(await file.arrayBuffer())
-          const b64 = this.vault.bytesToBase64(buf)
-          return await this.runOcrExtract({
-            base64: b64,
-            fileName: file.name,
-            mimeType: guessMimeType(ext, file.type),
-          })
         }
         if (strategy === 'preset-audio') {
-          const buf = new Uint8Array(await file.arrayBuffer())
+          const buf = await readBytes()
           const b64 = this.vault.bytesToBase64(buf)
-          return await this.runAudioTranscribe(ext, b64, file.name)
+          return { text: await this.runAudioTranscribe(ext, b64, file.name) }
         }
         throw new Error(
           `暂不支持直接拖拽解析 .${ext || '未知'} 文件，请将文件路径发给随记 AI 对话框，由单轮 Agent 工具解析并入库。`,
@@ -675,6 +1055,15 @@ export class IngestPipeline {
       strategy,
       activeTopic,
       callbacks,
+      retryPayload: {
+        kind: 'file-path',
+        value: filePath,
+        folder: activeTopic && activeTopic !== '全部' ? activeTopic : '',
+      },
+      saveOriginalAttachment: async () => {
+        if (isMarkdownExtension(ext)) return null
+        return await this.vault.copyLocalFileToAttachments(filePath, fileName)
+      },
       extractContent: async () => {
         if (strategy === 'preset-text') {
           if (!window.DSHApp?.system?.readFile) {
@@ -683,14 +1072,20 @@ export class IngestPipeline {
           const res = await window.DSHApp.system.readFile({ path: filePath, encoding: 'utf8' })
           const raw = typeof res?.content === 'string' ? res.content : ''
           if (!raw.trim()) throw new Error(`文件内容为空：${fileName}`)
-          return ext === 'html' || ext === 'htm' ? extractReadableTextFromHtml(raw).text : raw
+          if (ext === 'html' || ext === 'htm') {
+            const converted = htmlToMarkdown(raw)
+            return { text: converted.markdown, detectedTitle: converted.title || undefined }
+          }
+          return { text: raw }
         }
         if (strategy === 'preset-ocr') {
-          return await this.runOcrExtract({
-            filePath,
-            fileName,
-            mimeType: guessMimeType(ext),
-          })
+          return {
+            text: await this.runOcrExtract({
+              filePath,
+              fileName,
+              mimeType: guessMimeType(ext),
+            }),
+          }
         }
         if (strategy === 'preset-audio') {
           if (!window.DSHApp?.system?.readFile) {
@@ -703,7 +1098,7 @@ export class IngestPipeline {
           }
           const res = await window.DSHApp.system.readFile({ path: filePath, encoding: 'base64' })
           if (!res?.content) throw new Error(`无法读取音频文件：${fileName}`)
-          return await this.runAudioTranscribe(ext, res.content, fileName)
+          return { text: await this.runAudioTranscribe(ext, res.content, fileName) }
         }
         throw new Error(
           `暂不支持直接解析 .${ext || '未知'} 文件，请将路径「${filePath}」发给随记 AI 对话框，由单轮 Agent 工具解析并入库。`,
@@ -719,21 +1114,35 @@ export class IngestPipeline {
     strategy: FileIngestStrategy
     activeTopic: string
     callbacks: IngestCallbacks
-    extractContent: () => Promise<string>
+    retryPayload?: IngestRetryPayload
+    saveOriginalAttachment: () => Promise<string | null>
+    extractContent: () => Promise<{ text: string; detectedTitle?: string }>
   }): Promise<KnowledgeItem> {
     const cleanTitle = opts.fileName.replace(/\.[^.]+$/, '') || opts.fileName
     const defaultTopic = opts.activeTopic && opts.activeTopic !== '全部' ? opts.activeTopic : ''
-    const ext = getExt(opts.fileName).toUpperCase() || 'FILE'
+    const ext = getExt(opts.fileName)
+    const extUpper = ext.toUpperCase() || 'FILE'
+    const isMd = isMarkdownExtension(ext)
 
-    // In-memory progress ONLY — ZERO placeholder `.md` file written to disk!
+    const totalSteps = (isMd ? 0 : 1) + 1 + (this.autoTag ? 1 : 0) + 1
+    let stepCursor = 0
+    const reporter = this.createProgressReporter({
+      label: opts.fileName,
+      sourceType: opts.sourceType,
+      sourceRef: opts.sourcePath,
+      totalSteps,
+      retryPayload: opts.retryPayload,
+      callbacks: opts.callbacks,
+    })
+
     const progressItem = this.buildInMemoryProgressItem({
       title: opts.strategy === 'preset-ocr' ? `OCR 识别中：${cleanTitle}` : `正在入库：${cleanTitle}`,
       summary:
         opts.strategy === 'preset-ocr'
-          ? `正在通过 DeepSeek OCR 识别 ${opts.fileName}…`
-          : `正在提取 ${opts.fileName} 并整理为双链笔记…`,
+          ? `正在通过 DeepSeek OCR 转换 ${opts.fileName} 为 Markdown…`
+          : `正在读取 ${opts.fileName} 并保留完整内容…`,
       topic: defaultTopic,
-      tags: this.autoTag ? [ext] : [],
+      tags: this.autoTag ? [extUpper] : [],
       sourceType: opts.sourceType,
       sourceRef: opts.sourcePath,
       sourceFileName: opts.fileName,
@@ -742,59 +1151,137 @@ export class IngestPipeline {
     opts.callbacks.onUpdate(progressItem)
 
     try {
-      const rawText = (await opts.extractContent()).trim()
+      // Reject unsupported files early BEFORE writing any attachment to disk
+      if (opts.strategy === 'unsupported') {
+        await opts.extractContent()
+      }
+
+      // Step 1: Extract full original content (OCR / STT / HTML->MD / direct text)
+      stepCursor += 1
+      reporter.emit(
+        'extracting',
+        opts.strategy === 'preset-ocr'
+          ? `正在识别文档并转为 Markdown…`
+          : opts.sourceType === 'audio'
+            ? `正在转写音频内容…`
+            : isMd
+              ? `正在读取 Markdown 原文…`
+              : `正在转换为 Markdown…`,
+        stepCursor,
+      )
+      const extracted = await opts.extractContent()
+      const rawText = (extracted.text || '').trim()
       if (!rawText) {
         throw new Error(`未能从「${opts.fileName}」提取出有效文本。`)
       }
 
-      let parsed: ParsedIngestOutput
-      try {
-        parsed = await this.structureWithAuxiliaryLlm({
-          sourceKind:
-            opts.strategy === 'preset-ocr'
-              ? `文档/图片 OCR 识别 (${ext})`
-              : opts.sourceType === 'audio'
-                ? `音频转写 (${ext})`
-                : `本地文本文件 (${ext})`,
-          sourceLabel: opts.fileName,
-          rawContent: rawText,
-          fallbackTitle: cleanTitle,
-          defaultTopic,
-        })
-      } catch {
-        parsed = {
-          title: cleanTitle,
-          topic: defaultTopic,
-          tags: this.autoTag ? [ext] : [],
-          summary: extractExcerpt(rawText, 110),
-          links: [],
-          markdown: rawText.replace(/^#\s+[^\n]+\n+/, '').trim() + '\n',
-        }
+      // Step 2: Save original non-MD file into `<vault>/attachments/`
+      let attachmentRelPath: string | undefined
+      if (!isMd) {
+        stepCursor += 1
+        reporter.emit('saving-attachment', `正在保存原件至 attachments/…`, stepCursor)
+        const savedAtt = await opts.saveOriginalAttachment().catch(() => null)
+        if (savedAtt) attachmentRelPath = savedAtt
       }
 
-      // Single atomic write on completion!
-      const { item: doneItem } = await this.vault.createNote({
-        title: parsed.title,
-        topic: parsed.topic,
-        tags: parsed.tags,
-        markdown: parsed.markdown,
-        sourceType: opts.sourceType,
-        sourceRef: opts.sourcePath,
-        summary: parsed.summary,
+      // Handle native Markdown frontmatter preservation + 0-cost skip when tags already exist
+      const parsedMd = isMd ? parseFrontmatter(rawText) : null
+      const bodyRaw = parsedMd?.hasFrontmatter ? parsedMd.body.trim() : rawText
+      const hasExistingMdTags = Boolean(parsedMd?.hasFrontmatter && parsedMd.obsidian.tags.length > 0)
+      const skipLlm = !this.autoTag || hasExistingMdTags
+
+      // Step 3: Lightweight capped metadata extraction (<= 3,000 chars, maxTokens: 300)
+      if (!skipLlm) {
+        stepCursor += 1
+        reporter.emit('tagging', '正在生成标签与归类（限 3,000 字采样）…', stepCursor, {
+          attachmentPath: attachmentRelPath,
+        })
+      }
+
+      const fallbackTitle = parsedMd?.obsidian.title || extracted.detectedTitle || cleanTitle
+      const meta = await this.extractMetadataWithCap({
+        sourceKind:
+          opts.strategy === 'preset-ocr'
+            ? `文档/图片 OCR 识别 (${extUpper})`
+            : opts.sourceType === 'audio'
+              ? `音频转写 (${extUpper})`
+              : `本地文件 (${extUpper})`,
+        sourceLabel: opts.fileName,
+        rawContent: bodyRaw,
+        fallbackTitle,
+        defaultTopic,
+        defaultTags: isMd ? ['随记'] : [extUpper],
+        skipLlm,
       })
+
+      let finalMarkdown = isMd
+        ? bodyRaw.endsWith('\n')
+          ? bodyRaw
+          : `${bodyRaw}\n`
+        : formatSourceToMarkdown({
+            rawText: bodyRaw,
+            ext,
+            fileName: opts.fileName,
+            attachmentRelPath,
+          })
+
+      if (this.autoTag && !skipLlm && meta.links.length > 0) {
+        finalMarkdown = appendWikilinksSection(finalMarkdown, meta.links)
+      }
+
+      const finalTags = hasExistingMdTags ? parsedMd!.obsidian.tags : meta.tags
+      const finalSummary = parsedMd?.obsidian.summary || meta.summary
+      const finalTitle = parsedMd?.obsidian.title || (isMd ? cleanTitle : meta.title)
+
+      // Step 4: Single atomic write on completion
+      stepCursor = Math.min(totalSteps, stepCursor + 1)
+      reporter.emit('writing', '正在写入 Obsidian 工作区…', totalSteps, {
+        attachmentPath: attachmentRelPath,
+      })
+
+      const { item: doneItem } = await this.vault.createNote({
+        title: finalTitle,
+        topic: meta.topic,
+        tags: finalTags,
+        aliases: parsedMd?.obsidian.aliases.length ? parsedMd.obsidian.aliases : undefined,
+        markdown: finalMarkdown,
+        sourceType: opts.sourceType,
+        sourceRef: parsedMd?.obsidian.source || opts.sourcePath,
+        summary: finalSummary,
+        attachmentPath: attachmentRelPath,
+        extraFrontmatter:
+          parsedMd && Object.keys(parsedMd.obsidian.extra).length > 0
+            ? parsedMd.obsidian.extra
+            : undefined,
+      })
+      doneItem.sourceFileName = opts.fileName
+
       opts.callbacks.onUpdate(doneItem)
-      opts.callbacks.onComplete?.(doneItem, parsed.markdown)
+      reporter.emit(
+        'done',
+        attachmentRelPath ? `已入库（附原件 ${attachmentRelPath}）` : `已入库：${doneItem.title}`,
+        totalSteps,
+        {
+          noteId: doneItem.id,
+          noteTitle: doneItem.title,
+          attachmentPath: attachmentRelPath,
+        },
+      )
+      opts.callbacks.onComplete?.(doneItem, finalMarkdown)
       return doneItem
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err))
       const failedItem: KnowledgeItem = {
         ...progressItem,
-        title: `转写失败：${cleanTitle}`,
+        title: `入库失败：${cleanTitle}`,
         status: 'error',
         errorMessage: error.message,
         updatedAt: new Date().toISOString(),
       }
       opts.callbacks.onUpdate(failedItem)
+      reporter.emit('error', error.message, Math.max(1, stepCursor), {
+        errorMessage: error.message,
+      })
       opts.callbacks.onError?.(failedItem, error)
       return failedItem
     }

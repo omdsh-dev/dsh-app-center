@@ -18,8 +18,9 @@
 
 - **开箱即用工作目录**：草稿目录已预置严格 TypeScript（`strict: true`）+ esbuild + Git + 单行 `44px` 融合顶栏 + `data/` 版本化存储骨架 + 声明式 `settings` 示例（默认 `displayMode: "sidebar"`、`hasMainView: true`）。工作台直接改 `src/*.ts` 跑 `npm run check` 即在 DSH 侧栏生效；仅切换非工作台形态时按需跑 `init-app.mjs`。
 - **按需查阅积木与示范样本**：首回合勿盲目全读参考文件；遇专项形态/组件/AI 能力时按需读 `dsh-app-builder/references/01~04`，做同类应用时先查 `references/05-builtin-reference-samples.md` 参考 6 大内置旗舰样本。
-- **单 Loop + 严格两层 AI + 官方工具 API**：
-  - **无状态任务**（翻译、摘要、标签、分类、提取、单次 JSON）→ 严格用 `DSHApp.llm.complete` / `stream`（零会话创建，严禁降级 `createSession`）；文档/PDF/Office/图片识别直接用 `DSHApp.ocr.recognize`；联网搜索用 `DSHApp.search.web`。
+- **单 Loop + 严格两层 AI + 保原文入库与 Token 护栏**：
+  - **无状态任务**（翻译、摘要、标签、分类、提取、单次 JSON）→ 严格用 `DSHApp.llm.complete` / `stream`（零会话创建，严禁降级 `createSession`）；辅助打标/分类/元信息**截断输入 ≤ 3,000 字**并设 **`maxTokens: 300–450`**（不需要时跳过，0 费用）；文档/PDF/Office/图片识别直接用 `DSHApp.ocr.recognize`；联网搜索用 `DSHApp.search.web`。
+  - **入库保原文**：导入文档/网页时 100% 保留完整 Markdown 原文（摘要仅写元数据），非 MD 原件存 `attachments/` 并关联；后台 `headless` 入库脚本只返回短回执与摘录，禁灌全文进 Agent 上下文。
   - **多轮对话 / 工具型 Agent** → 使用隐藏标签会话 `DSHApp.agent.createSession({ hidden: true, scopeKey, preset })`（常规问答用 `'standard'`，仅需文件/代码/工具才用 `'ptc'`）；**严禁在能力处理器内嵌套第二个 Agent Loop**、严禁在已提取全文后暴露本地物理路径诱发二次解析、严禁每轮重复塞入整段静态上下文破坏 Prefix Cache。
   - **零 TCC 语音与悬浮窗（统一走 Helper）**：按住/点按录音用 `DSHApp.stt.record*`，免手动连续对话用 `DSHApp.stt.{start,pause,resume,stop}AutoListen`（TTS 播报前 pause、播报后 resume 防回声）；悬浮窗用 `DSHApp.floating.*`，全局快捷键（含声明式 `preCapture`）声明在 `runtime.hotkeys`。
   - **Skill 渐进式能力暴露**：对外能力声明在 `provides.actions`（写盘优先 `headless`），自动以动态 Skill `dsh-app-<appId>` + 通用工具 `app_center_call` 暴露。
@@ -27,8 +28,8 @@
 ## 3. 新手优先 UI/UX 与工程铁律
 
 - **新手友好冷静首屏**：右侧 AI/检查器抽屉默认收起、每视图仅 1 个实心主 CTA、主页零双竞争输入框、用自然语言替代内部黑话（`CUA`/`DAG`/`Playbook`/`/hf`）。
-- **统一 `44px` 顶栏 & 干净控件**：主视图唯一 `44px` `.dsh-topbar`（适配 `--dsh-host-right-inset` 与 `--dsh-safe-top-left`/`--dsh-safe-top-right`）；浮窗内层填满 `100% × 100%`、`border-radius: 10px; border: 0; box-shadow: none` 并每态留 `×` 与 `Esc`；**零原生 `<select>`**（用 `UiSelect`）、零输入框内层焦点环（仅外层 `:focus-within`）、交互控件加 `user-select: none`、图标用 `lucide-react`（描边 SVG 必写 `fill="none"`）；严禁左侧彩条、弹簧过冲或「已连接 DSH」状态条。
-- **优先复用 `dsh-app-center-ui` 积木**：流式监听用 `createBridgeStreamTracker`（严禁手写 WS 解析）、持久存储用 `createVersionedAppStore` + `scopedStorageKey`、分栏用无上限 `ResizablePanel`、对话用 `ChatComposer` + `AgentOutputView`。
+- **统一 `44px` 顶栏 & 干净控件**：主视图唯一 `44px` `.dsh-topbar`（适配 `--dsh-host-right-inset` 与 `--dsh-safe-top-left`/`--dsh-safe-top-right`）；浮窗内层填满 `100% × 100%`、`border-radius: 10px; border: 0; box-shadow: none` 并每态留 `×` 与 `Esc`；**零原生 `<select>`**（用 `UiSelect`）、零输入框内层焦点环（仅外层 `:focus-within`）、交互控件加 `user-select: none`、图标用 `lucide-react`（描边 SVG 必写 `fill="none"`）；严禁左侧彩条、弹簧过冲或「已连接 DSH」状态条；异步任务展示逐项分步进度，自动保存静默落盘（仅失败弹 toast），拖拽遮罩在 `drop`/`dragend`/`blur` 必复位，窄栏下拉/弹层用 `createPortal` + `fixed` 视口夹紧。
+- **复用积木 & 大数据优先 SQLite**：流式监听用 `createBridgeStreamTracker`（严禁手写 WS 解析）；小数据用 `createVersionedAppStore`（`<appDir>/data/*.json`）+ `scopedStorageKey`，**大数据量/日志/历史/全文索引优先用 Node 内置 `node:sqlite` `DatabaseSync` + WAL 存 `<appDir>/data/<name>.db`**（禁塞大 JSON/TXT/CSV 或 `localStorage`）；分栏用无上限 `ResizablePanel`，对话用 `ChatComposer` + `AgentOutputView`。
 - **强制 TypeScript + Git & 权限**：业务全写 `src/*.ts`（`npm run check` 编译至 `ui/dist/*.js` 并 `git commit`）；在 `app.json` 声明最小 `capabilities`（确认需 `cua` 写 `cuaPolicy: "allow_always"`）；维护 4–6 步通俗 `todo` 里程碑，独立任务并行派发 `subagent`。
 
 ## 4. 交付方式

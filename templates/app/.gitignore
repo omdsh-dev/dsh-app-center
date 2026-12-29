@@ -1,6 +1,8 @@
 node_modules/
 ui/dist/
 data/
+*.db-wal
+*.db-shm
 .dsh-feedback/
 prototypes/
 .DS_Store

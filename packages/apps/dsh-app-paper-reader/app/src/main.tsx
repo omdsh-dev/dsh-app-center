@@ -37,6 +37,18 @@ import {
   type PaperSlashActionId,
 } from './composer-triggers.ts'
 import {
+  clearFinishedImportTasks,
+  computeImportStepProgress,
+  dismissImportTask,
+  formatImportStageLabel,
+  getActiveImportCount,
+  isImportTaskActive,
+  patchImportTask,
+  patchImportTaskByPaperId,
+  upsertImportTask,
+  type ImportTaskProgress,
+} from './import-progress.ts'
+import {
   deletePaperAssets,
   loadLibraryIndex,
   loadPaperPdf,
@@ -114,7 +126,7 @@ interface ToastState {
 }
 
 function PaperReaderApp() {
-  const topbarState = readUnifiedTopbarState(44)
+  const [topbarState, setTopbarState] = useState(() => readUnifiedTopbarState(44))
   const embedded = topbarState.embedded
   const showBrandInTopbar = !topbarState.embedded || topbarState.unifiedTopbar
   const [papers, setPapers] = useState<PaperRecord[]>([])
@@ -130,6 +142,8 @@ function PaperReaderApp() {
   const [interactionMode, setInteractionMode] = useState<InteractionMode>('box')
   const [importing, setImporting] = useState<boolean>(false)
   const [importStatus, setImportStatus] = useState<string | null>(null)
+  const [importTasks, setImportTasks] = useState<ImportTaskProgress[]>([])
+  const [importQueueCollapsed, setImportQueueCollapsed] = useState<boolean>(false)
   const [dropActive, setDropActive] = useState<boolean>(false)
   const [selectedModel, setSelectedModel] = useState<DuiModelSelection | null>(() =>
     loadSavedPaperModel(),
@@ -169,6 +183,35 @@ function PaperReaderApp() {
   const pendingJumpPageRef = useRef<{ paperId: string; page: number } | null>(null)
   const metadataRunningIdsRef = useRef<Set<string>>(new Set())
   const actionNonceRef = useRef<number>(1)
+
+  const activeImportCount = useMemo(() => getActiveImportCount(importTasks), [importTasks])
+
+  // Keep embedded / unified topbar state live if host updates insets or mode via postMessage
+  useEffect(() => {
+    const st = initUnifiedTopbar({
+      height: 44,
+      onChange: (next) => {
+        document.body?.classList.toggle('pr-embedded', next.embedded)
+        setTopbarState(next)
+      },
+    })
+    document.body?.classList.toggle('pr-embedded', st.embedded)
+    setTopbarState(st)
+  }, [])
+
+  // Reset full-window file drag overlay if drag is cancelled outside the window or focus blurs
+  useEffect(() => {
+    const resetDropOverlay = () => {
+      dragDepthRef.current = 0
+      setDropActive(false)
+    }
+    window.addEventListener('dragend', resetDropOverlay)
+    window.addEventListener('blur', resetDropOverlay)
+    return () => {
+      window.removeEventListener('dragend', resetDropOverlay)
+      window.removeEventListener('blur', resetDropOverlay)
+    }
+  }, [])
 
   const showToast = useCallback((message: string, tone: 'info' | 'success' | 'error' = 'info') => {
     const clean = String(message || '').trim()
@@ -245,12 +288,26 @@ function PaperReaderApp() {
               : p,
           ),
         )
+        setImportTasks((prev) =>
+          patchImportTaskByPaperId(prev, paper.id, {
+            stage: 'done',
+            label: meta.zhTitle || paper.title,
+            detail: '已入库并生成中文摘要与标签',
+          }),
+        )
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         mutatePapers((prev) =>
           prev.map((p) =>
             p.id === paper.id ? { ...p, metaStatus: 'error', metaError: msg } : p,
           ),
+        )
+        setImportTasks((prev) =>
+          patchImportTaskByPaperId(prev, paper.id, {
+            stage: 'done',
+            detail: 'PDF 已入库（摘要稍后可在书架卡片重试）',
+            warning: msg,
+          }),
         )
       } finally {
         metadataRunningIdsRef.current.delete(paper.id)
@@ -468,13 +525,44 @@ function PaperReaderApp() {
         return true
       }
 
+      const taskId = `arxiv-${parsed.fullId}-${Date.now().toString(36)}`
+      setImportQueueCollapsed(false)
+      setImportTasks((prev) =>
+        upsertImportTask(prev, {
+          taskId,
+          kind: 'arxiv',
+          label: `arXiv:${parsed.fullId}`,
+          stage: 'fetching-meta',
+          detail: `正在查询 arXiv 元数据 (${parsed.fullId})…`,
+          retrySource: rawInput,
+          updatedAt: Date.now(),
+        }),
+      )
+
       setImporting(true)
       setImportStatus(`正在拉取 arXiv:${parsed.fullId}…`)
       try {
-        const fetched = await fetchArxivPaper(rawInput, (stage) => setImportStatus(stage))
+        const fetched = await fetchArxivPaper(rawInput, (stageText) => {
+          setImportStatus(stageText)
+          const stage = stageText.includes('下载') ? 'downloading-pdf' : 'fetching-meta'
+          setImportTasks((prev) =>
+            patchImportTask(prev, taskId, {
+              stage,
+              detail: stageText,
+            }),
+          )
+        })
+        setImportTasks((prev) =>
+          patchImportTask(prev, taskId, {
+            label: fetched.metadata.title || `arXiv:${parsed.fullId}`,
+            stage: 'saving',
+            detail: '正在将 PDF 写入本地书架…',
+          }),
+        )
         const id = makePaperId(`arxiv-${fetched.parsed.id}`)
         const pdfRelPath = await savePaperPdf(id, fetched.pdfBytes, fetched.pdfBase64)
         const now = new Date().toISOString()
+        const autoSummarize = settingsRef.current.autoSummarize
 
         const record: PaperRecord = {
           id,
@@ -486,7 +574,7 @@ function PaperReaderApp() {
           pdfRelPath,
           pageCount: 0,
           translatedPages: [],
-          metaStatus: settingsRef.current.autoSummarize ? 'generating' : 'idle',
+          metaStatus: autoSummarize ? 'generating' : 'idle',
           published: fetched.metadata.published,
           categories: fetched.metadata.categories,
           addedAt: now,
@@ -495,13 +583,28 @@ function PaperReaderApp() {
         }
 
         mutatePapers((prev) => [record, ...prev])
-        showToast(`已导入：${record.title}`, 'success')
-        if (settingsRef.current.autoSummarize) {
+        setImportTasks((prev) =>
+          patchImportTask(prev, taskId, {
+            paperId: id,
+            label: record.title,
+            stage: autoSummarize ? 'summarizing' : 'done',
+            detail: autoSummarize ? 'PDF 已入库，正在提炼中文摘要与标签…' : '已导入到本地书架',
+          }),
+        )
+        if (autoSummarize) {
           void runAutoMetadata(record, fetched.pdfBytes)
         }
         return true
       } catch (err) {
-        showToast(err instanceof Error ? err.message : String(err), 'error')
+        const msg = err instanceof Error ? err.message : String(err)
+        setImportTasks((prev) =>
+          patchImportTask(prev, taskId, {
+            stage: 'error',
+            detail: msg,
+            error: msg,
+          }),
+        )
+        showToast(msg, 'error')
         return false
       } finally {
         setImporting(false)
@@ -512,10 +615,24 @@ function PaperReaderApp() {
   )
 
   const ingestLocalPdfBytes = useCallback(
-    async (title: string, bytes: Uint8Array, preBase64?: string) => {
+    async (
+      title: string,
+      bytes: Uint8Array,
+      preBase64?: string,
+      taskId?: string,
+    ): Promise<PaperRecord> => {
+      if (taskId) {
+        setImportTasks((prev) =>
+          patchImportTask(prev, taskId, {
+            stage: 'saving',
+            detail: '正在将 PDF 写入本地书架…',
+          }),
+        )
+      }
       const id = makePaperId(title)
       const pdfRelPath = await savePaperPdf(id, bytes, preBase64)
       const now = new Date().toISOString()
+      const autoSummarize = settingsRef.current.autoSummarize
 
       const record: PaperRecord = {
         id,
@@ -526,18 +643,27 @@ function PaperReaderApp() {
         pdfRelPath,
         pageCount: 0,
         translatedPages: [],
-        metaStatus: settingsRef.current.autoSummarize ? 'generating' : 'idle',
+        metaStatus: autoSummarize ? 'generating' : 'idle',
         addedAt: now,
         lastOpenedAt: now,
         lastPage: 1,
       }
       mutatePapers((prev) => [record, ...prev])
-      showToast(`已导入本地论文：${title}`, 'success')
-      if (settingsRef.current.autoSummarize) {
+      if (taskId) {
+        setImportTasks((prev) =>
+          patchImportTask(prev, taskId, {
+            paperId: id,
+            stage: autoSummarize ? 'summarizing' : 'done',
+            detail: autoSummarize ? 'PDF 已入库，正在提炼中文摘要与标签…' : '已导入到本地书架',
+          }),
+        )
+      }
+      if (autoSummarize) {
         void runAutoMetadata(record, bytes)
       }
+      return record
     },
-    [mutatePapers, runAutoMetadata, showToast],
+    [mutatePapers, runAutoMetadata],
   )
 
   const ingestDroppedPdfFiles = useCallback(
@@ -549,17 +675,61 @@ function PaperReaderApp() {
         showToast('请拖入 PDF 格式的论文文件', 'error')
         return
       }
+      const total = pdfs.length
+      const batchNonce = Date.now().toString(36)
+      const planned = pdfs.map((file, idx) => ({
+        file,
+        title: file.name.replace(/\.pdf$/i, '') || '本地论文',
+        taskId: `local-${batchNonce}-${idx}`,
+        batchIndex: idx + 1,
+      }))
+
+      setImportQueueCollapsed(false)
+      setImportTasks((prev) => {
+        let next = prev
+        for (let i = planned.length - 1; i >= 0; i -= 1) {
+          const item = planned[i]
+          next = upsertImportTask(next, {
+            taskId: item.taskId,
+            kind: 'local',
+            label: item.title,
+            stage: 'queued',
+            detail: total > 1 ? `等待导入 (${item.batchIndex}/${total})` : '准备读取本地 PDF…',
+            batchIndex: total > 1 ? item.batchIndex : undefined,
+            batchTotal: total > 1 ? total : undefined,
+            updatedAt: Date.now(),
+          })
+        }
+        return next
+      })
+
       setImporting(true)
       void (async () => {
         try {
-          for (const file of pdfs) {
-            setImportStatus(`正在导入 ${file.name}…`)
-            const buf = new Uint8Array(await file.arrayBuffer())
-            const title = file.name.replace(/\.pdf$/i, '') || '本地论文'
-            await ingestLocalPdfBytes(title, buf)
+          for (const item of planned) {
+            const prefix = total > 1 ? `(${item.batchIndex}/${total}) ` : ''
+            setImportStatus(`正在导入 ${prefix}${item.file.name}…`)
+            setImportTasks((prev) =>
+              patchImportTask(prev, item.taskId, {
+                stage: 'reading-pdf',
+                detail: `${prefix}正在读取本地 PDF 文件…`,
+              }),
+            )
+            try {
+              const buf = new Uint8Array(await item.file.arrayBuffer())
+              await ingestLocalPdfBytes(item.title, buf, undefined, item.taskId)
+            } catch (fileErr) {
+              const msg = fileErr instanceof Error ? fileErr.message : String(fileErr)
+              setImportTasks((prev) =>
+                patchImportTask(prev, item.taskId, {
+                  stage: 'error',
+                  detail: msg,
+                  error: msg,
+                }),
+              )
+              showToast(`导入「${item.title}」失败：${msg}`, 'error')
+            }
           }
-        } catch (err) {
-          showToast(`导入失败：${err instanceof Error ? err.message : String(err)}`, 'error')
         } finally {
           setImporting(false)
           setImportStatus(null)
@@ -575,30 +745,80 @@ function PaperReaderApp() {
         const picked = await window.DSHApp.system.pickFile({
           title: '选择 PDF 论文',
           buttonLabel: '导入',
-          multiple: false,
+          multiple: true,
           files: true,
           directories: false,
           allowedExtensions: ['pdf'],
         })
         if (!picked || picked.canceled || !picked.paths?.length) return
-        const absPath = picked.paths[0]
-        setImporting(true)
-        setImportStatus('正在读取本地 PDF…')
-        try {
-          const readRes = await window.DSHApp.system.readFile({
-            path: absPath,
-            encoding: 'base64',
-            maxBytes: 50 * 1024 * 1024,
-          })
-          if (!readRes?.ok || !readRes.content) {
-            throw new Error('读取 PDF 文件失败')
+        const paths = picked.paths
+        const total = paths.length
+        const batchNonce = Date.now().toString(36)
+        const planned = paths.map((absPath, idx) => ({
+          absPath,
+          fileName: (absPath.split('/').pop() || '未命名论文.pdf').replace(/\.pdf$/i, ''),
+          taskId: `pick-${batchNonce}-${idx}`,
+          batchIndex: idx + 1,
+        }))
+
+        setImportQueueCollapsed(false)
+        setImportTasks((prev) => {
+          let next = prev
+          for (let i = planned.length - 1; i >= 0; i -= 1) {
+            const item = planned[i]
+            next = upsertImportTask(next, {
+              taskId: item.taskId,
+              kind: 'local',
+              label: item.fileName,
+              stage: 'queued',
+              detail: total > 1 ? `等待导入 (${item.batchIndex}/${total})` : '准备读取本地 PDF…',
+              batchIndex: total > 1 ? item.batchIndex : undefined,
+              batchTotal: total > 1 ? total : undefined,
+              updatedAt: Date.now(),
+            })
           }
-          const bytes = base64ToUint8Array(readRes.content)
-          const fileName = (readRes.name || absPath.split('/').pop() || '未命名论文.pdf').replace(
-            /\.pdf$/i,
-            '',
-          )
-          await ingestLocalPdfBytes(fileName, bytes, readRes.content)
+          return next
+        })
+
+        setImporting(true)
+        try {
+          for (const item of planned) {
+            const prefix = total > 1 ? `(${item.batchIndex}/${total}) ` : ''
+            setImportStatus(`正在读取本地 PDF ${prefix}${item.fileName}…`)
+            setImportTasks((prev) =>
+              patchImportTask(prev, item.taskId, {
+                stage: 'reading-pdf',
+                detail: `${prefix}正在读取本地 PDF 文件…`,
+              }),
+            )
+            try {
+              const readRes = await window.DSHApp.system.readFile({
+                path: item.absPath,
+                encoding: 'base64',
+                maxBytes: 50 * 1024 * 1024,
+              })
+              if (!readRes?.ok || !readRes.content) {
+                throw new Error('读取 PDF 文件失败')
+              }
+              const bytes = base64ToUint8Array(readRes.content)
+              const resolvedTitle = (
+                readRes.name ||
+                item.absPath.split('/').pop() ||
+                '未命名论文.pdf'
+              ).replace(/\.pdf$/i, '')
+              await ingestLocalPdfBytes(resolvedTitle, bytes, readRes.content, item.taskId)
+            } catch (fileErr) {
+              const msg = fileErr instanceof Error ? fileErr.message : String(fileErr)
+              setImportTasks((prev) =>
+                patchImportTask(prev, item.taskId, {
+                  stage: 'error',
+                  detail: msg,
+                  error: msg,
+                }),
+              )
+              showToast(`导入「${item.fileName}」失败：${msg}`, 'error')
+            }
+          }
         } finally {
           setImporting(false)
           setImportStatus(null)
@@ -609,14 +829,14 @@ function PaperReaderApp() {
       }
     }
     hiddenFileInputRef.current?.click()
-  }, [ingestLocalPdfBytes])
+  }, [ingestLocalPdfBytes, showToast])
 
   const handleFileInputChange = useCallback(
     (ev: React.ChangeEvent<HTMLInputElement>) => {
-      const file = ev.target.files?.[0]
+      const files = Array.from(ev.target.files || [])
       ev.target.value = ''
-      if (!file) return
-      ingestDroppedPdfFiles([file])
+      if (files.length === 0) return
+      ingestDroppedPdfFiles(files)
     },
     [ingestDroppedPdfFiles],
   )
@@ -994,10 +1214,12 @@ function PaperReaderApp() {
     if (dragDepthRef.current === 0) setDropActive(false)
   }
   const handleDrop = (ev: React.DragEvent) => {
-    if (!isFileDrag(ev)) return
-    ev.preventDefault()
+    // Always clear overlay on any drop so child dropzones never leave it stuck
     dragDepthRef.current = 0
     setDropActive(false)
+    if ((ev.nativeEvent as DragEvent & { __prHandled?: boolean }).__prHandled) return
+    if (!isFileDrag(ev)) return
+    ev.preventDefault()
     const files = Array.from(ev.dataTransfer?.files || [])
     if (files.length === 0) return
     ingestDroppedPdfFiles(files)
@@ -1023,7 +1245,9 @@ function PaperReaderApp() {
             <BookshelfView
               papers={papers}
               importing={importing}
+              activeImportCount={activeImportCount}
               importStatus={importStatus}
+              onShowImportQueue={() => setImportQueueCollapsed(false)}
               embedded={embedded}
               showBrand={showBrandInTopbar}
               globalQaOpen={globalQaOpen}
@@ -1397,6 +1621,123 @@ function PaperReaderApp() {
             </ResizablePanel>
           </div>
         </>
+      )}
+
+      {importTasks.length > 0 && (
+        <aside
+          className={`pr-import-queue${importQueueCollapsed ? ' is-collapsed' : ''}`}
+          role="region"
+          aria-label="论文导入进度"
+        >
+          <div className="pr-import-queue-head">
+            <button
+              type="button"
+              className="pr-import-queue-toggle"
+              aria-expanded={!importQueueCollapsed}
+              onClick={() => setImportQueueCollapsed((v) => !v)}
+            >
+              {activeImportCount > 0 && <span className="pr-dot-pulse" />}
+              <span className="pr-import-queue-title dsh-num">
+                {activeImportCount > 0
+                  ? `正在导入 (${activeImportCount}/${importTasks.length})`
+                  : `导入记录 (${importTasks.length})`}
+              </span>
+              <span className="pr-import-queue-chevron" aria-hidden="true">
+                {importQueueCollapsed ? '▴' : '▾'}
+              </span>
+            </button>
+            <div className="pr-import-queue-head-actions">
+              {importTasks.some((t) => !isImportTaskActive(t)) && (
+                <button
+                  type="button"
+                  className="pr-mini-btn"
+                  onClick={() => setImportTasks((prev) => clearFinishedImportTasks(prev))}
+                >
+                  清除已完成
+                </button>
+              )}
+            </div>
+          </div>
+
+          {!importQueueCollapsed && (
+            <div className="pr-import-queue-list">
+              {importTasks.map((task) => {
+                const prog = computeImportStepProgress(task.kind, task.stage)
+                const active = isImportTaskActive(task)
+                const linkedPaper = task.paperId
+                  ? papers.find((p) => p.id === task.paperId) ?? null
+                  : null
+                return (
+                  <div
+                    key={task.taskId}
+                    className={`pr-import-task is-${task.stage}`}
+                  >
+                    <div className="pr-import-task-top">
+                      <span className="pr-import-task-name" title={task.label}>
+                        {task.batchIndex && task.batchTotal
+                          ? `[${task.batchIndex}/${task.batchTotal}] ${task.label}`
+                          : task.label}
+                      </span>
+                      <span className="pr-import-task-stage dsh-num">
+                        {formatImportStageLabel(task.stage)}
+                        {active && prog.step > 0 ? ` · ${prog.step}/${prog.totalSteps}` : ''}
+                      </span>
+                    </div>
+                    <div className="pr-import-task-detail" title={task.detail}>
+                      {task.detail}
+                    </div>
+                    {active && (
+                      <div className="pr-import-bar-track" aria-hidden="true">
+                        <span
+                          className="pr-import-bar-fill"
+                          style={{ width: `${Math.round(prog.ratio * 100)}%` }}
+                        />
+                      </div>
+                    )}
+                    <div className="pr-import-task-actions">
+                      {task.stage === 'done' && linkedPaper && (
+                        <button
+                          type="button"
+                          className="pr-mini-btn pr-import-open-btn"
+                          onClick={() => {
+                            void openPaper(linkedPaper)
+                          }}
+                        >
+                          打开阅读
+                        </button>
+                      )}
+                      {task.stage === 'error' && task.retrySource && (
+                        <button
+                          type="button"
+                          className="pr-mini-btn pr-import-open-btn"
+                          onClick={() => {
+                            const src = task.retrySource!
+                            setImportTasks((prev) => dismissImportTask(prev, task.taskId))
+                            void handleImportArxiv(src)
+                          }}
+                        >
+                          重试
+                        </button>
+                      )}
+                      {!active && (
+                        <button
+                          type="button"
+                          className="pr-mini-btn"
+                          aria-label="移除该记录"
+                          onClick={() =>
+                            setImportTasks((prev) => dismissImportTask(prev, task.taskId))
+                          }
+                        >
+                          关闭
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </aside>
       )}
 
       {toastState && (

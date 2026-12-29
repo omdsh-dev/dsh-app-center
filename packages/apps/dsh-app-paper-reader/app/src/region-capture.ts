@@ -422,10 +422,17 @@ export class RegionCaptureController {
       <button type="button" data-box-act="close" aria-label="取消">×</button>
     `
     pop.style.display = 'inline-flex'
-    const top = Math.max(52, anchorRect.top - 42)
+    const popW = pop.offsetWidth || 320
+    const popH = pop.offsetHeight || 34
+    const preferTop = anchorRect.top - popH - 8
+    const top =
+      preferTop >= 52
+        ? preferTop
+        : Math.min(window.innerHeight - popH - 12, Math.max(52, anchorRect.bottom + 8))
     const centerX = (anchorRect.left + anchorRect.right) / 2
-    const left = Math.max(16, Math.min(window.innerWidth - 360, centerX - 150))
-    pop.style.top = `${top}px`
+    const maxLeft = Math.max(12, window.innerWidth - popW - 12)
+    const left = Math.max(12, Math.min(maxLeft, Math.round(centerX - popW / 2)))
+    pop.style.top = `${Math.round(top)}px`
     pop.style.left = `${left}px`
   }
 

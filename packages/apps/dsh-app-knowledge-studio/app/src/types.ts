@@ -1,8 +1,33 @@
 export type SourceType = 'file' | 'url' | 'topic' | 'note' | 'audio'
 export type IngestStatus = 'processing' | 'ready' | 'error'
+export type IngestStage = 'saving-attachment' | 'extracting' | 'tagging' | 'writing' | 'done' | 'error'
 export type NoteViewMode = 'wysiwyg' | 'source'
 export type ActiveCenterView = 'home' | 'graph' | 'note' | 'artifact'
 export type PptThemeId = 'porcelain' | 'slate' | 'cobalt'
+
+export interface IngestRetryPayload {
+  kind: 'file-path' | 'url' | 'text'
+  value: string
+  folder: string
+}
+
+export interface IngestTaskProgress {
+  taskId: string
+  label: string
+  sourceType: SourceType
+  sourceRef: string
+  stage: IngestStage
+  stageLabel: string
+  stepIndex: number
+  totalSteps: number
+  startedAt: number
+  updatedAt: number
+  noteId?: string
+  noteTitle?: string
+  attachmentPath?: string
+  errorMessage?: string
+  retryPayload?: IngestRetryPayload
+}
 
 export interface VaultDescriptor {
   path: string
@@ -26,6 +51,8 @@ export interface KnowledgeItem {
   sourceType: SourceType
   sourceRef: string
   sourceFileName?: string
+  /** Optional relative path of saved original non-MD attachment inside vault (e.g. "attachments/report.pdf"). */
+  attachmentPath?: string
   /** Path relative to active vault root (e.g. "产品方案/欢迎使用随记.md"). */
   notePath: string
   excerpt: string

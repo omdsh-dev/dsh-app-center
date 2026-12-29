@@ -1,6 +1,6 @@
 ---
 name: dsh-app-builder
-description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本）的精简实战入口与按需配方库。覆盖 Fast-Track 智能闸门、统一 44px 顶栏、单 Loop 与两层 AI 分流、DeepSeek OCR/Search API、免手动 VAD 语音、Skill 渐进式能力暴露（dsh-app-<appId> + app_center_call）、dsh-app-center-ui 积木库、版本化存储、新手友好 UI/UX 铁律及 6 大内置示范样本路由索引。
+description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本）的精简实战入口与按需配方库。覆盖 Fast-Track 智能闸门、统一 44px 顶栏、SQLite 优先大数据存储、单 Loop 与两层 AI/Token 护栏、保原文入库、DeepSeek OCR/Search API、免手动 VAD 语音、Skill 渐进式能力暴露（dsh-app-<appId> + app_center_call）、dsh-app-center-ui 积木库、新手友好 UI/UX 铁律及 6 大内置示范样本路由索引。
 ---
 
 # DSH App Builder 实战速查（积木架 + 示范样本）
@@ -29,9 +29,9 @@ description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本
 | 参考文件 | 何时读取 | 核心内容 |
 |---|---|---|
 | `references/01-windows-and-frameless.md` | 做统一顶栏、独立窗、悬浮窗、托盘、桌面组件或 `preCapture` 热键时 | 单行 `44px` 顶栏与安全边距、`displayMode: "floating"`、浮窗零双重描边铁律、越界弹窗裁剪 |
-| `references/02-files-and-components.md` | 选 `dsh-app-center-ui` 积木、做流式对话、持久存储、设置或截图动作时 | 全部 UI 积木目录、`createBridgeStreamTracker`、`createVersionedAppStore`、声明式 `settings`、开放截图协议、文件/网络/GenUI |
-| `references/03-ai-voice-and-quick-edit.md` | 接 AI、DeepSeek OCR/Search、免手动 VAD 语音、对外能力暴露或 DSH 委派时 | **单 Loop 反模式清单**、两层 AI、DeepSeek `ocr`/`search`、Auto-VAD `stt.*AutoListen`、Skill 化能力暴露（`dsh-app-<appId>` + `app_center_call`） |
-| `references/04-uiux-and-interaction-patterns.md` | 设计首屏布局、表单控件、图标、分栏、画布或做交付前自检时 | 新手友好冷静首屏、零原生 `<select>` / 内层焦点环、`lucide-react` 图标、可拖拽分栏、防误触与视觉 QA |
+| `references/02-files-and-components.md` | 选 `dsh-app-center-ui` 积木、做流式对话、持久存储/SQLite、设置或截图动作时 | 全部 UI 积木目录、`createBridgeStreamTracker`、`createVersionedAppStore`、**`node:sqlite` 大数据存储配方**、声明式 `settings`、开放截图协议、文件/网络/GenUI |
+| `references/03-ai-voice-and-quick-edit.md` | 接 AI、DeepSeek OCR/Search、免手动 VAD 语音、对外能力暴露或 DSH 委派时 | **单 Loop 反模式清单**、保原文入库与 Token 护栏、两层 AI、DeepSeek `ocr`/`search`、Auto-VAD `stt.*AutoListen`、Skill 化能力暴露（`dsh-app-<appId>` + `app_center_call`） |
+| `references/04-uiux-and-interaction-patterns.md` | 设计首屏布局、表单控件、图标、分栏、画布、进度/弹窗或做交付前自检时 | 新手友好冷静首屏、零原生 `<select>` / 内层焦点环、分步进度与静默自动保存、拖拽复位与 Portal 防裁切弹层、视觉 QA |
 | `references/05-builtin-reference-samples.md` | 构建与内置 6 大旗舰应用相似的新 APP 时 | **6 大内置示范样本精确文件索引**（随记/论文阅读/实战演练/智流/智能截图/执行悬浮窗） |
 
 ## 3. 核心生产铁律（每次构建默认继承）
@@ -42,12 +42,14 @@ description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本
 2. **新手友好冷静首屏 & 干净控件**：
    - 首屏右侧 AI/检查器抽屉**默认收起**；每视图严格 **1 个实心主 CTA**；主页不放双竞争输入框；用自然语言替代内部术语（`CUA`/`DAG`/`Playbook`/`/hf`/`#`）。
    - **零原生 `<select>`**（一律用 `UiSelect`）；输入框重置内层 `:focus`/`:focus-visible`（仅外层 `:focus-within`）；交互 chrome 加 `user-select: none`；UI 图标用 `lucide-react`（描边 SVG 必带 `fill="none"`）；严禁左侧彩条、弹簧过冲与「已连接 DSH」状态条。
-3. **复用积木，禁止重复造轮子**：
+   - **进度清晰、静默保存与防卡死/防裁切**：异步入库/OCR/批处理展示逐项分步进度；自动保存编辑器走防抖静默落盘（**严禁反复弹「已保存」toast，仅失败报错**）；拖拽遮罩禁被子元素 `stopPropagation()` 截断且在 `drop`/`dragend`/`blur` 必复位；窄栏下拉/弹层用 `createPortal(..., document.body)` + `fixed` 视口夹紧。
+3. **复用积木 & 大数据优先 SQLite**：
    - 流式会话监听一律用 `createBridgeStreamTracker`（**严禁手写 WS 帧解析器**）；
-   - 持久数据走 `createVersionedAppStore`（`<appDir>/data/*.json` + `schemaVersion` + 串行队列），UI 偏好走 `scopedStorageKey(appId, key)`；用户配置声明在 `app.json` `settings` + `DSHApp.settings.get()`；
-   - 分栏用无上限 `ResizablePanel`（默认左 `280px` / 右 `440px`），对话用 `ChatComposer` + `AgentOutputView`（内置划词引用与 GenUI），流程图用 `WorkflowDagCanvas` + `runWorkflowDag`。
-4. **单 Loop + 严格两层 AI + 官方工具 API**：
-   - **无状态任务**（翻译/摘要/标签/分类/提取/单次 JSON）→ 严格用 `DSHApp.llm.complete/stream`（零会话创建、内置 FIFO 并发队列与 JSON 3 次纠偏）；
+   - **三级存储分层**：UI 偏好走 `scopedStorageKey(appId, key)`（`localStorage`）；小体量配置/列表走 `createVersionedAppStore`（`<appDir>/data/*.json`）；**大规模/结构化数据**（> 数百条记录、日志、历史、全文检索索引、分块、截图元数据、遥测）**优先用 Node 22+ 内置 `node:sqlite` `DatabaseSync` + WAL** 存 `<appDir>/data/<name>.db`（参数化查询 + 索引，`data/` 保留在 `.gitignore`），严禁硬塞大 JSON/TXT/CSV 或 `localStorage`；用户配置声明在 `app.json` `settings` + `DSHApp.settings.get()`；
+   - 分栏用无上限 `ResizablePanel`（默认左 `280px` / 右 `440px`），对话用 `ChatComposer` + `AgentOutputView`（内置划词引用、Portal 历史抽屉与 GenUI），流程图用 `WorkflowDagCanvas` + `runWorkflowDag`。
+4. **单 Loop + 保原文入库 + 严格 Token 护栏 + 官方工具 API**：
+   - **无状态任务**（翻译/摘要/标签/分类/提取/单次 JSON）→ 严格用 `DSHApp.llm.complete/stream`（零会话创建、内置 FIFO 并发队列与 JSON 3 次纠偏）；轻量元信息/打标**采样输入 ≤ 3,000 字**并显式设 **`maxTokens: 300–450`**，无需调用时直接跳过（0 费用）；
+   - **文档/网页入库保原文**：100% 完整保留转换后的 Markdown 原文（**严禁用 AI 摘要覆盖正文**，摘要仅写 frontmatter/元数据）；非 MD 原件同步存入 `attachments/` 并关联；后台 `headless` 入库脚本只向 Agent 返回短回执与首尾摘录（禁灌全文进上下文）；
    - **文档/图片识别** → 优先 `DSHApp.ocr.recognize`（原生直通 PDF/Word/PPT/图片，无需本地转换脚本）；**联网检索** → `DSHApp.search.web`；**免手动连续语音** → `DSHApp.stt.{start,pause,resume,stop}AutoListen`；
    - **多轮对话 / 工具型 Agent** → 隐藏标签会话 `DSHApp.agent.createSession({ hidden: true, scopeKey, preset })`（常规问答用 `'standard'`，需工具/代码才用 `'ptc'`）；**严禁在能力处理器内嵌套第二个 Agent Loop**，严禁把已提取全文的本地路径暴露进 prompt 诱发二次解析，严禁每轮重复塞入整段静态上下文破坏 Prefix Cache。
 5. **Skill 渐进式能力暴露 & 零 TCC 权限收敛**：

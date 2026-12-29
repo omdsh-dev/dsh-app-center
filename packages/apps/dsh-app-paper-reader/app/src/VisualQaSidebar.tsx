@@ -449,6 +449,18 @@ export function VisualQaSidebar({
   const [inputValue, setInputValue] = useState('')
   const [dragOverPaper, setDragOverPaper] = useState(false)
 
+  useEffect(() => {
+    const clearDrag = () => setDragOverPaper(false)
+    window.addEventListener('dragend', clearDrag)
+    window.addEventListener('blur', clearDrag)
+    window.addEventListener('drop', clearDrag)
+    return () => {
+      window.removeEventListener('dragend', clearDrag)
+      window.removeEventListener('blur', clearDrag)
+      window.removeEventListener('drop', clearDrag)
+    }
+  }, [])
+
   // DSH Serious Research / Reproduction Delegation state (paper mode)
   const [persistedDelegations, setPersistedDelegations] = useState<DshDelegatedSession[]>([])
   const [manualDelegations, setManualDelegations] = useState<PaperDelegationCardItem[]>([])

@@ -108,21 +108,100 @@ export function NoteEditorPane({
   const [sourceSelPop, setSourceSelPop] = useState<{ text: string; x: number; y: number } | null>(null)
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; selectedText: string } | null>(null)
 
+  const draftTitleRef = useRef(draftTitle)
+  draftTitleRef.current = draftTitle
+  const draftFolderRef = useRef(draftFolder)
+  draftFolderRef.current = draftFolder
+  const draftTagsRef = useRef(draftTags)
+  draftTagsRef.current = draftTags
   const draftMdRef = useRef(draftMd)
   draftMdRef.current = draftMd
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
+  const itemRef = useRef(item)
+  itemRef.current = item
+  const onSaveNoteRef = useRef(onSaveNote)
+  onSaveNoteRef.current = onSaveNote
+  const autoSaveTimerRef = useRef<number | null>(null)
+  const lastSavedKeyRef = useRef<string>('')
+
+  const clearAutoSaveTimer = useCallback(() => {
+    if (autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current)
+      autoSaveTimerRef.current = null
+    }
+  }, [])
+
+  const commitSave = useCallback(
+    (overrides?: { title?: string; topic?: string; tags?: string[]; markdown?: string }) => {
+      clearAutoSaveTimer()
+      const currentItem = itemRef.current
+      if (!currentItem) return
+      const next = {
+        title: (overrides?.title ?? draftTitleRef.current).trim() || currentItem.title,
+        topic: overrides?.topic !== undefined ? overrides.topic : draftFolderRef.current,
+        tags: overrides?.tags ?? draftTagsRef.current,
+        markdown: overrides?.markdown !== undefined ? overrides.markdown : draftMdRef.current,
+      }
+      const nextKey = `${currentItem.id}\0${next.title}\0${next.topic}\0${next.tags.join(',')}\0${next.markdown}`
+      setDirty(false)
+      dirtyRef.current = false
+      if (nextKey === lastSavedKeyRef.current) return
+      lastSavedKeyRef.current = nextKey
+      onSaveNoteRef.current(next)
+    },
+    [clearAutoSaveTimer],
+  )
+
+  const scheduleAutoSave = useCallback(() => {
+    clearAutoSaveTimer()
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      autoSaveTimerRef.current = null
+      if (dirtyRef.current) {
+        commitSave()
+      }
+    }, 800)
+  }, [clearAutoSaveTimer, commitSave])
 
   useEffect(() => {
-    setDraftTitle(item?.title || '')
-    setDraftFolder(item?.topic || '')
-    setDraftTags(item?.tags || [])
+    clearAutoSaveTimer()
+    const nextTitle = item?.title || ''
+    const nextFolder = item?.topic || ''
+    const nextTags = item?.tags || []
+    setDraftTitle(nextTitle)
+    setDraftFolder(nextFolder)
+    setDraftTags(nextTags)
     setDraftMd(markdown)
     setDirty(false)
+    dirtyRef.current = false
+    lastSavedKeyRef.current = item
+      ? `${item.id}\0${nextTitle}\0${nextFolder}\0${nextTags.join(',')}\0${markdown}`
+      : ''
     setSourceAc(null)
     setSourceSelPop(null)
     setCtxMenu(null)
-  }, [item?.id, item?.updatedAt, markdown])
+  }, [clearAutoSaveTimer, item?.id, item?.updatedAt, markdown])
+
+  // Flush any pending debounced edit silently when switching away or unmounting
+  useEffect(() => {
+    return () => {
+      clearAutoSaveTimer()
+      if (dirtyRef.current && itemRef.current) {
+        const cur = itemRef.current
+        const next = {
+          title: draftTitleRef.current.trim() || cur.title,
+          topic: draftFolderRef.current,
+          tags: draftTagsRef.current,
+          markdown: draftMdRef.current,
+        }
+        const nextKey = `${cur.id}\0${next.title}\0${next.topic}\0${next.tags.join(',')}\0${next.markdown}`
+        if (nextKey !== lastSavedKeyRef.current) {
+          lastSavedKeyRef.current = nextKey
+          onSaveNoteRef.current(next)
+        }
+      }
+    }
+  }, [clearAutoSaveTimer, item?.id])
 
   // Source-mode highlight locator
   useEffect(() => {
@@ -141,25 +220,16 @@ export function NoteEditorPane({
     return () => window.clearTimeout(timer)
   }, [highlightQuery, item?.id, markdown, viewMode])
 
-  const commitSave = useCallback(
-    (overrides?: { title?: string; topic?: string; tags?: string[]; markdown?: string }) => {
-      if (!item) return
-      const next = {
-        title: (overrides?.title ?? draftTitle).trim() || item.title,
-        topic: overrides?.topic !== undefined ? overrides.topic : draftFolder,
-        tags: overrides?.tags ?? draftTags,
-        markdown: overrides?.markdown !== undefined ? overrides.markdown : draftMdRef.current,
-      }
-      setDirty(false)
-      onSaveNote(next)
+  const handleTipTapChange = useCallback(
+    (nextMd: string) => {
+      setDraftMd(nextMd)
+      draftMdRef.current = nextMd
+      setDirty(true)
+      dirtyRef.current = true
+      scheduleAutoSave()
     },
-    [item, draftTitle, draftFolder, draftTags, onSaveNote],
+    [scheduleAutoSave],
   )
-
-  const handleTipTapChange = useCallback((nextMd: string) => {
-    setDraftMd(nextMd)
-    setDirty(true)
-  }, [])
 
   const handleTipTapSaveRequest = useCallback(
     (currentMd: string) => {
@@ -200,7 +270,10 @@ export function NoteEditorPane({
       const after = draftMd.slice(cursor)
       const nextMd = before + inserted + after
       setDraftMd(nextMd)
+      draftMdRef.current = nextMd
       setDirty(true)
+      dirtyRef.current = true
+      scheduleAutoSave()
       setSourceAc(null)
       requestAnimationFrame(() => {
         const nextPos = before.length + inserted.length
@@ -224,7 +297,10 @@ export function NoteEditorPane({
     const after = draftMdRef.current.slice(end)
     const nextMd = `${before}[[${after}`
     setDraftMd(nextMd)
+    draftMdRef.current = nextMd
     setDirty(true)
+    dirtyRef.current = true
+    scheduleAutoSave()
     setSourceAc({ kind: 'wikilink', start, query: '', index: 0 })
     requestAnimationFrame(() => {
       ta.focus()
@@ -251,7 +327,10 @@ export function NoteEditorPane({
     const val = e.target.value
     const cursor = e.target.selectionStart ?? val.length
     setDraftMd(val)
+    draftMdRef.current = val
     setDirty(true)
+    dirtyRef.current = true
+    scheduleAutoSave()
     const wikiTrig = detectActiveWikilinkTrigger(val, cursor)
     if (wikiTrig) {
       setSourceAc({ kind: 'wikilink', start: wikiTrig.start, query: wikiTrig.query, index: 0 })
@@ -426,10 +505,13 @@ export function NoteEditorPane({
         value={draftTitle}
         onChange={(e) => {
           setDraftTitle(e.target.value)
+          draftTitleRef.current = e.target.value
           setDirty(true)
+          dirtyRef.current = true
+          scheduleAutoSave()
         }}
         onBlur={() => {
-          if (dirty) commitSave()
+          if (dirtyRef.current) commitSave()
         }}
         placeholder="输入笔记标题…"
         aria-label="笔记标题"
@@ -488,16 +570,18 @@ export function NoteEditorPane({
               <span>{backlinks.length} 反链</span>
             </>
           )}
-          {item.sourceRef && (
+          {(item.attachmentPath || item.sourceRef) && (
             <>
               <span className="sj-fact-dot">·</span>
               <button
                 type="button"
                 className="sj-source-link"
                 onClick={() => onOpenSource(item)}
-                title={item.sourceRef}
+                title={item.attachmentPath || item.sourceRef}
               >
-                {item.sourceFileName || item.notePath}
+                {item.attachmentPath
+                  ? `原件：${item.attachmentPath.replace(/^attachments\//, '')}`
+                  : item.sourceFileName || item.notePath}
               </button>
             </>
           )}
@@ -633,11 +717,6 @@ export function NoteEditorPane({
               源码
             </button>
           </div>
-          {dirty && (
-            <button type="button" className="sj-primary-btn-sm" onClick={() => commitSave()}>
-              保存
-            </button>
-          )}
           <button
             type="button"
             className="sj-icon-btn"

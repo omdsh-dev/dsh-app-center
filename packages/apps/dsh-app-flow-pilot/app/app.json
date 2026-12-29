@@ -4,7 +4,7 @@
   "packageName": "dsh-app-flow-pilot",
   "name": "智流",
   "description": "面向 macOS 的可视化并行 DAG 自动化工作台：一句话生成多分支工作流，融合 CUA 跨任意桌面软件操作、DSH Agent 智能执行、跨应用能力编排、定时巡检、表格逐行批处理与人工确认断点，运行中可通过悬浮接管条随时暂停、放行或接管。",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "category": "automation",
   "highlights": [
     "可视化 DAG 节点画布与多分支并行执行",

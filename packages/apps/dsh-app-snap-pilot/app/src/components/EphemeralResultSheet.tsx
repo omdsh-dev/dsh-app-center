@@ -233,7 +233,11 @@ export function EphemeralResultSheet({
             <MarkdownRich
               text={
                 displayText ||
-                (result.status === 'running' ? '正在分析截图…' : '未识别到文字内容。')
+                (result.status === 'running'
+                  ? result.kind === 'vision-ocr' && result.promptUsed
+                    ? result.promptUsed
+                    : '正在分析截图…'
+                  : '未识别到文字内容。')
               }
               renderVisualBlock={renderVisualBlock}
             />

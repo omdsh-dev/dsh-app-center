@@ -129,14 +129,54 @@ function combineUpstreamOutputs(
     .join('\n\n')
 }
 
+const MAX_CUA_UPSTREAM_CHARS = 6_000
+const MAX_CUA_PROMPT_CHARS = 12_000
+const MAX_AGENT_UPSTREAM_CHARS = 12_000
+const MAX_AGENT_PROMPT_CHARS = 24_000
+const MAX_BATCH_ROW_JSON_CHARS = 4_000
+
+export function capPromptText(text: string, maxChars: number): string {
+  const str = String(text ?? '')
+  if (str.length <= maxChars) return str
+  const headLen = Math.floor(maxChars * 0.7)
+  const tailLen = Math.max(0, maxChars - headLen - 64)
+  const omitted = str.length - headLen - tailLen
+  const head = str.slice(0, headLen).trimEnd()
+  const tail = tailLen > 0 ? str.slice(str.length - tailLen).trimStart() : ''
+  return tail
+    ? `${head}\n\n…[内容过长，已省略中间 ${omitted} 字以控制上下文长度]…\n\n${tail}`
+    : `${head}\n\n…[内容过长，已截断尾部 ${omitted} 字]`
+}
+
+function buildBoundedPromptContext(ctx: TemplateContext, maxValueChars: number): TemplateContext {
+  const capRecord = (rec?: Record<string, string>): Record<string, string> | undefined => {
+    if (!rec) return undefined
+    const out: Record<string, string> = {}
+    for (const [k, v] of Object.entries(rec)) {
+      out[k] = capPromptText(v ?? '', maxValueChars)
+    }
+    return out
+  }
+  return {
+    ...ctx,
+    input: ctx.input !== undefined ? capPromptText(ctx.input, maxValueChars) : undefined,
+    prev: ctx.prev !== undefined ? capPromptText(ctx.prev, maxValueChars) : undefined,
+    variables: capRecord(ctx.variables),
+    steps: capRecord(ctx.steps),
+    nodes: capRecord(ctx.nodes),
+  }
+}
+
 export function buildNodePrompt(
   node: FlowNode,
   workflow: WorkflowDefinition,
   ctx: TemplateContext,
 ): string {
   if (node.kind === 'cua') {
-    const targetApp = interpolateTemplate(node.targetApp || '当前 macOS 桌面', ctx)
-    const goal = interpolateTemplate(node.goal || node.title, ctx)
+    const boundedCtx = buildBoundedPromptContext(ctx, MAX_CUA_UPSTREAM_CHARS)
+    const targetApp = interpolateTemplate(node.targetApp || '当前 macOS 桌面', boundedCtx)
+    const rawGoal = node.goal || node.title
+    const goal = interpolateTemplate(rawGoal, boundedCtx)
     const safetyMap: Record<string, string> = {
       readonly: '【安全模式：仅只读巡检】严禁点击提交/删除/发送/保存等变更按钮，仅浏览并读取信息。',
       careful: '【安全模式：谨慎操作】每次关键点击与输入前先核对元素位置与数值，切勿越权执行最终提交。',
@@ -150,16 +190,20 @@ export function buildNodePrompt(
       `操作目标：\n${goal}`,
     ]
     if (ctx.row && ctx.rowIndex !== undefined) {
-      parts.push(`当前批量行（第 ${ctx.rowIndex + 1}/${ctx.rowTotal ?? 1} 行）：\n${JSON.stringify(ctx.row, null, 2)}`)
+      parts.push(
+        `当前批量行（第 ${ctx.rowIndex + 1}/${ctx.rowTotal ?? 1} 行）：\n${capPromptText(JSON.stringify(ctx.row, null, 2), MAX_BATCH_ROW_JSON_CHARS)}`,
+      )
     }
-    if (ctx.prev) {
-      parts.push(`上游节点上下文参考：\n${ctx.prev.slice(0, 4000)}`)
+    if (ctx.prev && !rawGoal.includes('{{prev}}')) {
+      parts.push(`上游节点上下文参考：\n${capPromptText(ctx.prev, 4000)}`)
     }
     parts.push('请优先使用桌面 CUA / 自动化工具完成上述操作，结束后用简洁的中文 Markdown 汇总实际执行结果与关键观察。')
-    return parts.join('\n\n')
+    return capPromptText(parts.join('\n\n'), MAX_CUA_PROMPT_CHARS)
   }
 
-  const prompt = interpolateTemplate(node.prompt || node.title, ctx)
+  const boundedCtx = buildBoundedPromptContext(ctx, MAX_AGENT_UPSTREAM_CHARS)
+  const rawPrompt = node.prompt || node.title
+  const prompt = interpolateTemplate(rawPrompt, boundedCtx)
   const hints = node.toolsHint && node.toolsHint.length > 0 ? node.toolsHint.join(' / ') : 'Shell / Python / MCP'
   const parts = [
     `你正在执行「智流：${workflow.name}」的智能执行节点「${node.title}」。`,
@@ -169,10 +213,12 @@ export function buildNodePrompt(
   if (ctx.imagePath && !prompt.includes(ctx.imagePath)) {
     parts.push(`附带截图/素材路径：${ctx.imagePath}`)
   }
-  if (ctx.row && ctx.rowIndex !== undefined && !prompt.includes('{{row')) {
-    parts.push(`当前批量行（第 ${ctx.rowIndex + 1}/${ctx.rowTotal ?? 1} 行）：\n${JSON.stringify(ctx.row, null, 2)}`)
+  if (ctx.row && ctx.rowIndex !== undefined && !rawPrompt.includes('{{row')) {
+    parts.push(
+      `当前批量行（第 ${ctx.rowIndex + 1}/${ctx.rowTotal ?? 1} 行）：\n${capPromptText(JSON.stringify(ctx.row, null, 2), MAX_BATCH_ROW_JSON_CHARS)}`,
+    )
   }
-  return parts.join('\n\n')
+  return capPromptText(parts.join('\n\n'), MAX_AGENT_PROMPT_CHARS)
 }
 
 function mapDagStatusToStepStatus(status: WorkflowDagNodeStatus): StepRunStatus {

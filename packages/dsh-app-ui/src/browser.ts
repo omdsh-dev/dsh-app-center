@@ -20,6 +20,7 @@ import { CompactChatDock, type CompactChatDockProps } from './CompactChatDock'
 import {
   ComposerTriggerPopover,
   applyComposerTriggerSelection,
+  computeTriggerPopoverPosition,
   detectComposerTrigger,
   filterComposerTriggerItems,
   fuzzyMatchComposerItem,
@@ -29,6 +30,7 @@ import {
 import {
   ModelSelectorPopover,
   buildNextModelSelection,
+  computeModelPopoverPosition,
   countCatalogModels,
   fetchGlobalModelCatalog,
   filterModelProviderGroups,
@@ -236,6 +238,8 @@ export const DSHAppUI = {
   createVersionedAppStore,
   scopedStorageKey,
   computeUiSelectMenuPosition,
+  computeModelPopoverPosition,
+  computeTriggerPopoverPosition,
   computeDagLayout,
   runWorkflowDag,
   linearStepsToDagGraph,

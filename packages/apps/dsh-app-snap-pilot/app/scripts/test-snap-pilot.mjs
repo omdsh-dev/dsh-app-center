@@ -55,6 +55,7 @@ import {
   applyAppleOcrStage,
   applyDeepSeekOcrFailure,
   applyDeepSeekOcrStage,
+  buildEphemeralAgentPrompt,
   createInitialOcrResult,
   getActiveOcrText,
   runAppleVisionOcr,
@@ -72,8 +73,8 @@ test('app.json v2 manifest (v1.3.0) is floating-only with dual hotkeys, ocrStrat
   const manifest = JSON.parse(readFileSync(join(APP_ROOT, 'app.json'), 'utf8'))
   const pkg = JSON.parse(readFileSync(join(APP_ROOT, 'package.json'), 'utf8'))
   assert.equal(manifest.schemaVersion, 2)
-  assert.equal(manifest.version, '1.3.1')
-  assert.equal(pkg.version, '1.3.1')
+  assert.equal(manifest.version, '1.3.2')
+  assert.equal(pkg.version, '1.3.2')
   assert.equal(manifest.id, 'snap-pilot')
   assert.equal(manifest.name, '智能截图')
   assert.equal(manifest.displayMode, 'floating')
@@ -985,4 +986,30 @@ test('parallel two-stage OCR: warm path (Apple first -> DeepSeek second), fast D
   assert.equal(merged.text, 'DS Text')
   assert.equal(merged.appleText, 'Apple Late')
   assert.equal(merged.appleDurationMs, 9500)
+
+  // 5. Ephemeral agent prompt instruction cap & saveNote attachment preview
+  const prompt = buildEphemeralAgentPrompt({
+    instruction: 'Q'.repeat(8000),
+    capture: {
+      ...makeEphemeralCapture({
+        dataUrl: 'data:image/png;base64,AAA',
+        width: 800,
+        height: 600,
+        source: 'region',
+      }),
+      ocrText: 'O'.repeat(3000),
+    },
+    imagePath: '/tmp/latest.png',
+    hasAnnotations: true,
+  })
+  assert.ok(prompt.length < 6000, `ephemeral agent prompt should be bounded, got ${prompt.length}`)
+  assert.ok(prompt.includes('指令过长已截断'))
+
+  const previewWithAttachment = formatActionResultPreview({
+    title: '截图记录',
+    path: '截图/demo.md',
+    attachmentPath: 'attachments/latest.png',
+  })
+  assert.ok(previewWithAttachment.includes('截图/demo.md'))
+  assert.ok(previewWithAttachment.includes('attachments/latest.png'))
 })

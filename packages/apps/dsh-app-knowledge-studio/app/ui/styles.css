@@ -356,6 +356,7 @@ html, body, #root {
   flex-direction: column;
   background: var(--sj-canvas);
   overflow: hidden;
+  position: relative;
 }
 
 .sj-center-inner {
@@ -2429,6 +2430,264 @@ html, body, #root {
 
 .sj-drop-overlay-title { font-size: 15.5px; font-weight: 600; color: var(--sj-ink-1); }
 .sj-drop-overlay-sub { margin-top: 6px; font-size: 12.5px; color: var(--sj-ink-2); }
+
+/* ---------- Global Collapsible Ingest Task Queue Card ---------- */
+.sj-hero-ingesting-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.sj-hero-ingesting-btn:hover {
+  text-decoration: underline;
+}
+
+.sj-ingest-queue {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 35;
+  width: min(336px, calc(100% - 32px));
+  border-radius: 12px;
+  background: var(--sj-panel);
+  box-shadow: var(--sj-shadow-sheet), inset 0 0 0 1px var(--sj-line-2);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sj-ingest-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  background: var(--sj-panel);
+}
+
+.sj-ingest-queue:not(.is-collapsed) .sj-ingest-queue-head {
+  border-bottom: 1px solid var(--sj-line-1);
+}
+
+.sj-ingest-queue-toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+  color: var(--sj-ink-1);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.sj-ingest-head-spinner {
+  color: var(--sj-accent);
+  flex: none;
+}
+
+.sj-ingest-queue-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sj-ingest-chevron {
+  color: var(--sj-ink-3);
+  flex: none;
+}
+
+.sj-ingest-queue-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.sj-ingest-clear-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--sj-ink-3);
+  font-size: 11.5px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sj-ingest-clear-btn:hover {
+  background: var(--sj-hover);
+  color: var(--sj-ink-1);
+}
+
+.sj-ingest-queue-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 6px;
+}
+
+.sj-ingest-row {
+  padding: 8px 9px;
+  border-radius: 8px;
+  background: var(--sj-canvas);
+  box-shadow: inset 0 0 0 1px var(--sj-line-1);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sj-ingest-row.is-error {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sj-danger) 36%, transparent);
+}
+
+.sj-ingest-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sj-ingest-row-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--sj-accent);
+}
+
+.sj-ingest-icon-ok { color: var(--sj-accent); }
+.sj-ingest-icon-err { color: var(--sj-danger); }
+
+.sj-ingest-row-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sj-ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sj-ingest-row-meta {
+  flex: none;
+  font-size: 11px;
+  color: var(--sj-ink-3);
+}
+
+.sj-ingest-row-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--sj-ink-3);
+  padding: 2px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+}
+
+.sj-ingest-row-close:hover {
+  background: var(--sj-hover);
+  color: var(--sj-ink-1);
+}
+
+.sj-ingest-row-stage {
+  font-size: 11.5px;
+  color: var(--sj-ink-2);
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sj-ingest-row.is-error .sj-ingest-row-stage {
+  color: var(--sj-danger);
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.sj-ingest-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--sj-line-1);
+  overflow: hidden;
+}
+
+.sj-ingest-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sj-accent);
+  transition: width 180ms var(--sj-ease);
+}
+
+.sj-ingest-row-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sj-ingest-att-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--sj-ink-2);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--sj-hover);
+}
+
+.sj-ingest-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.sj-ingest-action-btn {
+  appearance: none;
+  border: 0;
+  background: var(--sj-hover);
+  color: var(--sj-ink-1);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sj-ingest-action-btn:hover {
+  background: var(--sj-line-2);
+}
+
+.sj-ingest-action-btn.is-primary {
+  background: var(--sj-accent-soft);
+  color: var(--sj-accent);
+}
+
+.sj-ingest-action-btn.is-primary:hover {
+  background: color-mix(in srgb, var(--sj-accent) 18%, transparent);
+}
 
 .sj-spinner {
   width: 12px;

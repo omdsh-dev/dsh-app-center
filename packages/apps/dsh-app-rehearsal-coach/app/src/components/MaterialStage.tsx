@@ -7,7 +7,7 @@
  *   - 模拟面试 / 汇报谈判: Clean context summary strip + Readable Resume / Proposal document + Key Points checklist.
  *   - Supports drag-and-drop file replacement directly onto the stage.
  */
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { formatSecondsMmSs } from '../analytics.ts'
 import {
   CheckCircleIcon,
@@ -38,6 +38,7 @@ export interface MaterialStageProps {
   projectGrillBrief: string
   repoAnalyzing: boolean
   repoAnalyzeStatus: string
+  importStatus?: string
   onRunRepoAgentAnalysis: () => void
   onDropLocalFile: (file: File) => void
   onOpenEditMaterial: () => void
@@ -74,6 +75,7 @@ export function MaterialStage(props: MaterialStageProps) {
     projectGrillBrief,
     repoAnalyzing,
     repoAnalyzeStatus,
+    importStatus,
     onRunRepoAgentAnalysis,
     onDropLocalFile,
     onOpenEditMaterial,
@@ -93,6 +95,20 @@ export function MaterialStage(props: MaterialStageProps) {
 
   const [newPointText, setNewPointText] = useState('')
   const [dragActive, setDragActive] = useState(false)
+
+  // Always reset drag-drop overlay on window dragend / drop / blur so it can never get stuck
+  useEffect(() => {
+    if (!dragActive) return undefined
+    const reset = () => setDragActive(false)
+    window.addEventListener('dragend', reset)
+    window.addEventListener('drop', reset)
+    window.addEventListener('blur', reset)
+    return () => {
+      window.removeEventListener('dragend', reset)
+      window.removeEventListener('drop', reset)
+      window.removeEventListener('blur', reset)
+    }
+  }, [dragActive])
 
   const activeSlide = slides[activeSlideIndex] || null
   const coveredCount = talkingPoints.filter((p) => p.covered).length
@@ -130,6 +146,12 @@ export function MaterialStage(props: MaterialStageProps) {
       onDrop={handleDrop}
     >
       <div className="rc-stage-scroll">
+        {importStatus && (
+          <div className="rc-inline-notice" role="status" aria-live="polite">
+            <RefreshIcon size={13} className="rc-spin" />
+            <span>{importStatus}</span>
+          </div>
+        )}
         {/* PPT 演讲: Clean Live Slide Follow Switch + Current Slide Stage + Slide Strip */}
         {mode === 'presentation' ? (
           <>

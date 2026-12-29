@@ -2177,9 +2177,16 @@ export class PdfPaperViewer {
 
     const pop = this.selectionPopoverEl
     pop.style.display = 'inline-flex'
-    const top = Math.max(52, rect.top - 42)
-    const left = Math.max(16, Math.min(window.innerWidth - 236, rect.left + rect.width / 2 - 104))
-    pop.style.top = `${top}px`
+    const popW = pop.offsetWidth || 220
+    const popH = pop.offsetHeight || 34
+    const preferTop = rect.top - popH - 8
+    const top =
+      preferTop >= 52
+        ? preferTop
+        : Math.min(window.innerHeight - popH - 12, Math.max(52, rect.bottom + 8))
+    const maxLeft = Math.max(12, window.innerWidth - popW - 12)
+    const left = Math.max(12, Math.min(maxLeft, Math.round(rect.left + rect.width / 2 - popW / 2)))
+    pop.style.top = `${Math.round(top)}px`
     pop.style.left = `${left}px`
   }
 

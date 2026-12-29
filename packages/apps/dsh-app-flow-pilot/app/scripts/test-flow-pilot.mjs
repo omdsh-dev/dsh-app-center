@@ -42,8 +42,13 @@ import {
   hasParallelBranches,
   normalizeGeneratedWorkflow,
 } from '../src/recipes.ts'
-import { startWorkflowRun } from '../src/runner.ts'
-import { migrateLoadedWorkflows, pruneRunHistoryByRetentionDays } from '../src/storage.ts'
+import { buildNodePrompt, capPromptText, startWorkflowRun } from '../src/runner.ts'
+import {
+  migrateLoadedWorkflows,
+  pruneRunHistoryByRetentionDays,
+  sanitizeRunForLocalCache,
+  sanitizeRunForStorage,
+} from '../src/storage.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const APP_ROOT = resolve(__dirname, '..')
@@ -202,6 +207,14 @@ describe('Parallel DAG recipes, legacy steps[] migration & graph editing helpers
     const capture = starters.find((w) => w.id === 'starter-screenshot-dispatch')
     assert.ok(capture)
     assert.equal(hasParallelBranches(capture), true, 'screenshot dispatch must be a parallel DAG')
+    const capSave = capture.nodes.find((n) => n.id === 'cap-save')
+    assert.ok(capSave)
+    const capSaveParams = JSON.parse(capSave.paramsJson || '{}')
+    assert.equal(
+      capSaveParams.source,
+      '{{imagePath}}',
+      'screenshot saveNote node must pass source: "{{imagePath}}" so knowledge-studio preserves the original screenshot in attachments/',
+    )
 
     for (const wf of starters) {
       assert.ok(wf.nodes.length >= 4)
@@ -698,6 +711,67 @@ describe('Parallel DAG Runner state machine', () => {
       nowMs,
     )
     assert.deepEqual(pruned.map((r) => r.id), ['new'])
+
+    // Verify LLM/Agent prompt capping & non-duplication of {{prev}} in CUA nodes
+    const hugeUpstream = 'A'.repeat(20_000) + 'TAIL_MARKER'
+    const capped = capPromptText(hugeUpstream, 4000)
+    assert.ok(capped.length <= 4100)
+    assert.ok(capped.includes('TAIL_MARKER'), 'head+tail cap should preserve tail marker')
+
+    const wfMock = ensureWorkflowDag({ id: 'cap-test', name: '上下文限制测试', nodes: [], edges: [] })
+    const agentPrompt = buildNodePrompt(
+      { id: 'n1', kind: 'agent', title: '汇总', enabled: true, prompt: '请分析：\n{{prev}}' },
+      wfMock,
+      { prev: 'X'.repeat(50_000) },
+    )
+    assert.ok(agentPrompt.length <= 24_200, `agent prompt should be bounded, got ${agentPrompt.length}`)
+
+    const cuaPrompt = buildNodePrompt(
+      { id: 'n2', kind: 'cua', title: '填写', enabled: true, targetApp: 'Chrome', goal: '填表：\n{{prev}}' },
+      wfMock,
+      { prev: 'UNIQUE_PREV_CONTENT' },
+    )
+    assert.equal(
+      cuaPrompt.split('UNIQUE_PREV_CONTENT').length - 1,
+      1,
+      'CUA prompt should not duplicate {{prev}} when goal already interpolates it',
+    )
+
+    // Verify storage & localStorage cache sanitization caps outputs and strips base64 from local cache
+    const hugeRun = {
+      id: 'run-huge',
+      workflowId: 'w',
+      workflowName: 'w',
+      status: 'completed',
+      trigger: 'manual',
+      inputValues: {},
+      startedAt: '2026-06-15T00:00:00Z',
+      finalOutput: 'F'.repeat(60_000),
+      steps: [
+        {
+          stepId: 's1',
+          stepTitle: 'S1',
+          stepType: 'cua',
+          status: 'done',
+          output: 'O'.repeat(30_000),
+          screenshotDataUrl: 'data:image/png;base64,' + 'Z'.repeat(250_000),
+          screenshotPath: '/tmp/shot.png',
+        },
+      ],
+    }
+    const diskClean = sanitizeRunForStorage(hugeRun)
+    assert.ok(diskClean.finalOutput.length < 49_000)
+    assert.ok(diskClean.steps[0].output.length < 25_000)
+    assert.equal(diskClean.steps[0].screenshotDataUrl, undefined)
+    assert.equal(diskClean.steps[0].screenshotPath, '/tmp/shot.png')
+
+    const localClean = sanitizeRunForLocalCache({
+      ...hugeRun,
+      steps: [{ ...hugeRun.steps[0], screenshotDataUrl: 'data:image/png;base64,SMALL' }],
+    })
+    assert.equal(localClean.steps[0].screenshotDataUrl, undefined, 'localStorage cache must strip all base64 screenshots')
+    assert.ok(localClean.steps[0].output.length <= 2_010)
+    assert.ok(localClean.finalOutput.length <= 4_010)
   })
 })
 

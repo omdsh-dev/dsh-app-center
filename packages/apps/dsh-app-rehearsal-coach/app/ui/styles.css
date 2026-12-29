@@ -694,13 +694,14 @@ button,
 }
 
 .rc-card-menu {
-  right: 0;
-  left: auto;
+  position: fixed;
   width: 158px;
+  max-width: calc(100vw - 16px);
   padding: 4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  z-index: 140;
 }
 
 .rc-card-menu-item {
@@ -1781,10 +1782,8 @@ button,
 }
 
 .rc-popover-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 50;
+  position: fixed;
+  z-index: 140;
   border-radius: 10px;
   background: var(--rc-bg-surface);
   border: 1px solid var(--rc-line-2);
@@ -1793,9 +1792,10 @@ button,
 }
 
 .rc-coach-settings-popover {
-  right: 0;
-  left: auto;
   width: 288px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 12px;
   display: flex;
   flex-direction: column;

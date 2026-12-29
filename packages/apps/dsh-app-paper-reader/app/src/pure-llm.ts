@@ -298,6 +298,41 @@ export function sanitizeFormulaConditionNote(condZh: string, origText: string): 
   return trimmed
 }
 
+export const MAX_TRANSLATION_BLOCK_CHARS = 3500
+export const MAX_TRANSLATION_BATCH_BLOCKS = 40
+export const MAX_TRANSLATION_BATCH_CHARS = 14000
+
+/**
+ * Splits a page's translatable blocks into bounded LLM batches so normal pages run in 1 call
+ * while extraordinarily dense OCR/appendix pages never overflow prompt or `maxTokens: 4096` caps.
+ */
+export function chunkTranslationBlocks(
+  blocks: ReadonlyArray<LayoutBlock>,
+  maxBlocksPerBatch = MAX_TRANSLATION_BATCH_BLOCKS,
+  maxCharsPerBatch = MAX_TRANSLATION_BATCH_CHARS,
+): LayoutBlock[][] {
+  if (blocks.length === 0) return []
+  const chunks: LayoutBlock[][] = []
+  let current: LayoutBlock[] = []
+  let currentChars = 0
+
+  for (const blk of blocks) {
+    const len = Math.min(blk.text.length, MAX_TRANSLATION_BLOCK_CHARS) + 32
+    if (
+      current.length > 0 &&
+      (current.length >= maxBlocksPerBatch || currentChars + len > maxCharsPerBatch)
+    ) {
+      chunks.push(current)
+      current = []
+      currentChars = 0
+    }
+    current.push(blk)
+    currentChars += len
+  }
+  if (current.length > 0) chunks.push(current)
+  return chunks
+}
+
 /**
  * Strictly calls `DSHApp.llm.complete({ role: 'auxiliary' })` to translate a page's translatable blocks:
  * - Prose / headings / captions / footnotes: natural academic Chinese preserving inline `$...$` math
@@ -319,14 +354,9 @@ export async function translatePageBlocksPureLlm(
     throw new Error('DSH Direct LLM API 不可用，请确认 DSH 本体已运行并已更新至 v0.6+')
   }
 
-  const payload = blocks.map((b) => ({
-    id: b.id,
-    kind: b.kind,
-    text: b.text,
-  }))
-
   const langLabel = getTargetLanguageInstructionName(targetLanguage)
   const isZhTarget = targetLanguage === 'zh-CN' || targetLanguage === 'zh-TW'
+  const safePaperTitle = String(paperTitle ?? '').slice(0, 200)
 
   const systemPrompt = [
     `你是一位顶尖的学术论文双语排版翻译专家。请将论文页面中的每个内容块准确、精炼地翻译为自然流畅的${langLabel}。`,
@@ -343,53 +373,66 @@ export async function translatePageBlocksPureLlm(
     `6. 仅输出合法 JSON：{"translations": [{"id": "<blockId>", "text": "${langLabel}译文"}]}，严禁输出任何多余文字。`,
   ].join('\n')
 
-  const userPrompt = [
-    `论文标题：${paperTitle}`,
-    `目标语言：${langLabel} (${targetLanguage})`,
-    `当前页码：第 ${page} 页`,
-    '待翻译块 JSON：',
-    JSON.stringify(payload),
-  ].join('\n')
-
-  const res = await llm.complete({
-    role: 'auxiliary',
-    system: systemPrompt,
-    prompt: userPrompt,
-    json: true,
-    jsonSchema: TRANSLATION_JSON_SCHEMA,
-    jsonMaxRetries: 2,
-    temperature: 0.2,
-    signal,
-  })
-
-  const structuredObj = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || '')
-  if (!res?.ok && !structuredObj) {
-    throw new Error('纯 API 翻译请求未返回有效结果，请点击重试')
-  }
-  if (!structuredObj) {
-    throw new Error('模型未返回合法 JSON 译文结构，请点击重试')
-  }
-
-  const { hasContainer, map } = extractTranslationEntries(structuredObj)
+  const batches = chunkTranslationBlocks(blocks)
   const blockById = new Map<string, LayoutBlock>(blocks.map((b) => [b.id, b]))
   const sanitized: Record<string, string> = {}
+  let anyContainer = false
 
-  for (const [id, text] of Object.entries(map)) {
-    const blk = blockById.get(id)
-    if (blk && blk.kind === 'formula') {
-      if (isZhTarget) {
-        const cleanNote = sanitizeFormulaConditionNote(text, blk.text)
-        if (cleanNote) sanitized[id] = cleanNote
-      } else if (text.trim() && !UNICODE_MATH_SURROGATE_RE.test(text) && !STANDALONE_EQ_NUMBER_RE.test(text)) {
-        sanitized[id] = text.trim()
+  for (const batch of batches) {
+    const payload = batch.map((b) => ({
+      id: b.id,
+      kind: b.kind,
+      text: b.text.slice(0, MAX_TRANSLATION_BLOCK_CHARS),
+    }))
+
+    const userPrompt = [
+      `论文标题：${safePaperTitle}`,
+      `目标语言：${langLabel} (${targetLanguage})`,
+      `当前页码：第 ${page} 页`,
+      '待翻译块 JSON：',
+      JSON.stringify(payload),
+    ].join('\n')
+
+    const res = await llm.complete({
+      role: 'auxiliary',
+      system: systemPrompt,
+      prompt: userPrompt,
+      json: true,
+      jsonSchema: TRANSLATION_JSON_SCHEMA,
+      jsonMaxRetries: 2,
+      maxTokens: 4096,
+      temperature: 0.2,
+      signal,
+    })
+
+    const structuredObj = asPlainRecord(res?.parsedJson) ?? extractJsonObject(res?.text || '')
+    if (!res?.ok && !structuredObj) {
+      throw new Error('纯 API 翻译请求未返回有效结果，请点击重试')
+    }
+    if (!structuredObj) {
+      throw new Error('模型未返回合法 JSON 译文结构，请点击重试')
+    }
+
+    const { hasContainer, map } = extractTranslationEntries(structuredObj)
+    if (hasContainer) anyContainer = true
+
+    for (const [id, text] of Object.entries(map)) {
+      const blk = blockById.get(id)
+      if (blk && blk.kind === 'formula') {
+        if (isZhTarget) {
+          const cleanNote = sanitizeFormulaConditionNote(text, blk.text)
+          if (cleanNote) sanitized[id] = cleanNote
+        } else if (text.trim() && !UNICODE_MATH_SURROGATE_RE.test(text) && !STANDALONE_EQ_NUMBER_RE.test(text)) {
+          sanitized[id] = text.trim()
+        }
+      } else {
+        sanitized[id] = text
       }
-    } else {
-      sanitized[id] = text
     }
   }
 
   const hasNonFormulaBlock = blocks.some((b) => b.kind !== 'formula')
-  if (!hasContainer || (Object.keys(sanitized).length === 0 && hasNonFormulaBlock)) {
+  if (!anyContainer || (Object.keys(sanitized).length === 0 && hasNonFormulaBlock)) {
     throw new Error('模型未返回合法 JSON 译文结构，请点击重试')
   }
   return sanitized
@@ -420,12 +463,12 @@ export async function generatePaperMetadataPureLlm(
   ].join('\n')
 
   const userPrompt = [
-    `英文标题：${paper.title}`,
+    `英文标题：${String(paper.title ?? '').slice(0, 240)}`,
     paper.authors.length > 0 ? `作者：${paper.authors.slice(0, 8).join(', ')}` : '',
     paper.arxivId ? `arXiv ID：${paper.arxivId}` : '',
-    paper.categories?.length ? `arXiv 分类：${paper.categories.join(', ')}` : '',
-    paper.abstract ? `摘要：${paper.abstract.slice(0, 1800)}` : '',
-    firstPagesText ? `前两页正文摘录：\n${firstPagesText.slice(0, 4800)}` : '',
+    paper.categories?.length ? `arXiv 分类：${paper.categories.slice(0, 8).join(', ')}` : '',
+    paper.abstract ? `摘要：${paper.abstract.slice(0, 1200)}` : '',
+    firstPagesText ? `前两页正文摘录：\n${firstPagesText.slice(0, 2200)}` : '',
   ]
     .filter(Boolean)
     .join('\n')
@@ -437,6 +480,7 @@ export async function generatePaperMetadataPureLlm(
     json: true,
     jsonSchema: PAPER_METADATA_JSON_SCHEMA,
     jsonMaxRetries: 2,
+    maxTokens: 450,
     temperature: 0.25,
     signal,
   })
@@ -1007,6 +1051,7 @@ export async function refinePageLayoutWithVlmDetailed(
           json: true,
           jsonSchema: VLM_LAYOUT_SCHEMA,
           jsonMaxRetries: 1,
+          maxTokens: 2048,
           allowImageFallback: false,
           temperature: 0.1,
           signal: timeoutCtrl.signal,

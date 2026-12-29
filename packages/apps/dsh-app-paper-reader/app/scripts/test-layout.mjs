@@ -51,7 +51,10 @@ const {
   extractRawTextItemsFromPdf,
 } = await import(join(ROOT, 'src', 'pdf-graphics.ts'))
 const {
+  MAX_TRANSLATION_BATCH_BLOCKS,
+  MAX_TRANSLATION_BLOCK_CHARS,
   TRANSLATION_JSON_SCHEMA,
+  chunkTranslationBlocks,
   collectBookshelfTags,
   computeUniformScale,
   filterBookshelfPapers,
@@ -65,6 +68,16 @@ const {
   sanitizeFormulaConditionNote,
   translatePageBlocksPureLlm,
 } = await import(join(ROOT, 'src', 'pure-llm.ts'))
+const {
+  clearFinishedImportTasks,
+  computeImportStepProgress,
+  dismissImportTask,
+  formatImportStageLabel,
+  getActiveImportCount,
+  patchImportTask,
+  patchImportTaskByPaperId,
+  upsertImportTask,
+} = await import(join(ROOT, 'src', 'import-progress.ts'))
 const {
   getCustomLibraryDir,
   loadLibraryIndex,
@@ -2352,4 +2365,145 @@ test('Strict TRANSLATION_JSON_SCHEMA, targetLanguage support, VLM per-page error
   assert.ok(pdfLayoutSrc.includes('reportTranslationErrorToast'), 'pdf-layout.ts must deduplicate translation error toasts')
   assert.ok(!ocrSrc.replace(/\/\*[\s\S]*?\*\//g, '').includes('DSHApp.agent'), 'ocr.ts must never touch DSHApp.agent')
   assert.ok(mainSrc.includes('loadPaperReaderSettings'), 'main.tsx must wire DSHApp.settings via loadPaperReaderSettings')
+})
+
+test('Audit regressions: LLM batching & input bounds, import-progress queue, localStorage quota protection, and drag-drop cleanup', async () => {
+  // 1. Oversized page blocks split into bounded LLM batches with explicit maxTokens and per-block truncation
+  const makeBlk = (idx, text) => ({
+    id: `p1-b${idx}`,
+    page: 1,
+    column: 0,
+    kind: 'paragraph',
+    x: 70,
+    y: 80 + idx * 14,
+    width: 440,
+    height: 14,
+    columnLeft: 70,
+    columnWidth: 440,
+    fontSize: 10,
+    lineHeight: 14,
+    text,
+    mathRatio: 0,
+    translatable: true,
+    lineCount: 1,
+  })
+  const manyBlocks = Array.from({ length: MAX_TRANSLATION_BATCH_BLOCKS + 5 }, (_, i) =>
+    makeBlk(i + 1, i === 0 ? 'X'.repeat(MAX_TRANSLATION_BLOCK_CHARS + 500) : `Sentence ${i + 1} content.`),
+  )
+  const chunks = chunkTranslationBlocks(manyBlocks)
+  assert.equal(chunks.length, 2, 'pages exceeding batch limit must split cleanly into 2 bounded LLM calls')
+  assert.equal(chunks[0].length, MAX_TRANSLATION_BATCH_BLOCKS)
+  assert.equal(chunks[1].length, 5)
+
+  const prevWindow = globalThis.window
+  const prevLocalStorage = globalThis.localStorage
+  try {
+    const seenCalls = []
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete(opts) {
+            seenCalls.push(opts)
+            const match = opts.prompt.match(/待翻译块 JSON：\n([\s\S]+)$/)
+            const arr = match ? JSON.parse(match[1]) : []
+            return {
+              ok: true,
+              text: '',
+              parsedJson: {
+                translations: arr.map((b) => ({ id: b.id, text: `译:${b.id}` })),
+              },
+            }
+          },
+        },
+      },
+    }
+    const resMap = await translatePageBlocksPureLlm('T'.repeat(400), 1, manyBlocks)
+    assert.equal(seenCalls.length, 2)
+    assert.equal(seenCalls[0].maxTokens, 4096)
+    assert.equal(Object.keys(resMap).length, manyBlocks.length)
+    assert.ok(!seenCalls[0].prompt.includes('X'.repeat(MAX_TRANSLATION_BLOCK_CHARS + 10)), 'block text must be capped')
+    assert.ok(!seenCalls[0].prompt.includes('T'.repeat(250)), 'paperTitle must be capped')
+
+    // 2. Disk FS authoritative: saveOcrCache & saveTranslationStore must NOT bloat localStorage when disk write succeeds
+    const lsMap = new Map()
+    const diskMap = new Map()
+    globalThis.localStorage = {
+      getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+      setItem: (k, v) => lsMap.set(k, String(v)),
+      removeItem: (k) => lsMap.delete(k),
+    }
+    lsMap.set('dsh-paper-reader.ocr.v1.p-disk', '{"stale":true}')
+    lsMap.set('dsh-paper-reader.trans.v1.p-disk', '{"stale":true}')
+    globalThis.window = {
+      DSHApp: {
+        system: {
+          async readFile({ path }) {
+            const content = diskMap.get(path)
+            return content !== undefined
+              ? { ok: true, path, name: path, size: content.length, encoding: 'utf8', content }
+              : { ok: false, path, name: path, size: 0, encoding: 'utf8', content: '' }
+          },
+          async writeFile({ path, content }) {
+            diskMap.set(path, content)
+            return { ok: true, path, bytes: content.length }
+          },
+        },
+      },
+    }
+    await saveOcrCache({
+      paperId: 'p-disk',
+      version: 1,
+      updatedAt: '',
+      pages: {
+        1: { page: 1, text: 'OCR page text', source: 'page', purpose: 'rich_layout_recognition', recognizedAt: '' },
+      },
+    })
+    await saveTranslationStore({
+      paperId: 'p-disk',
+      updatedAt: '',
+      pages: {
+        1: { page: 1, translatedAt: '', blocks: { b1: '中文译文' } },
+      },
+    })
+    assert.equal(lsMap.has('dsh-paper-reader.ocr.v1.p-disk'), false, 'stale OCR cache must be evicted from localStorage once written to disk')
+    assert.equal(lsMap.has('dsh-paper-reader.trans.v1.p-disk'), false, 'stale translation cache must be evicted from localStorage once written to disk')
+    const reloadedTrans = await loadTranslationStore('p-disk')
+    assert.equal(reloadedTrans.pages[1]?.blocks.b1, '中文译文')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+    if (prevLocalStorage === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = prevLocalStorage
+  }
+
+  // 3. Step-by-step import progress helpers
+  let tasks = []
+  tasks = upsertImportTask(tasks, {
+    taskId: 't1',
+    kind: 'arxiv',
+    label: 'arXiv:2501.12948',
+    stage: 'fetching-meta',
+    detail: '正在查询元数据…',
+    updatedAt: 1,
+  })
+  assert.equal(getActiveImportCount(tasks), 1)
+  assert.equal(formatImportStageLabel('downloading-pdf'), '下载 PDF')
+  const midProg = computeImportStepProgress('arxiv', 'downloading-pdf')
+  assert.equal(midProg.step, 2)
+  assert.equal(midProg.totalSteps, 4)
+  tasks = patchImportTask(tasks, 't1', { paperId: 'p-r1', stage: 'summarizing', detail: '提炼摘要中…' })
+  tasks = patchImportTaskByPaperId(tasks, 'p-r1', { stage: 'done', detail: '完成' })
+  assert.equal(getActiveImportCount(tasks), 0)
+  assert.equal(computeImportStepProgress('arxiv', 'done').ratio, 1)
+  assert.equal(clearFinishedImportTasks(tasks).length, 0)
+  assert.equal(dismissImportTask(tasks, 't1').length, 0)
+
+  // 4. Static regression guards: no stuck drag-drop overlay (no stopPropagation on Hero file drop + dragend/blur cleanup)
+  const bookshelfSrc = readFileSync(join(ROOT, 'src/BookshelfView.tsx'), 'utf8')
+  const mainSrc = readFileSync(join(ROOT, 'src/main.tsx'), 'utf8')
+  const qaSrc = readFileSync(join(ROOT, 'src/VisualQaSidebar.tsx'), 'utf8')
+  assert.ok(bookshelfSrc.includes('__prHandled'), 'BookshelfView must mark handled file drops without blocking overlay reset')
+  assert.ok(bookshelfSrc.includes("addEventListener('dragend'"), 'BookshelfView must clear drag highlight on dragend')
+  assert.ok(mainSrc.includes("addEventListener('dragend'") && mainSrc.includes("addEventListener('blur'"), 'main.tsx must reset drop overlay on dragend/blur')
+  assert.ok(qaSrc.includes("addEventListener('dragend'") && qaSrc.includes("addEventListener('blur'"), 'VisualQaSidebar must clear drag highlight on dragend/blur')
 })

@@ -4,7 +4,8 @@
  * (single subtle `:focus-within` border on outer wrapper only), and viewport-clamped dropdown
  * placement that flips upward automatically near the bottom of floating windows.
  */
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
 export interface UiSelectOption {
@@ -34,6 +35,7 @@ export interface UiSelectMenuPosition {
   bottom?: number
   left: number
   minWidth: number
+  maxWidth: number
   maxHeight: number
   placement: 'below' | 'above'
 }
@@ -88,26 +90,47 @@ export function computeUiSelectMenuPosition({
 
   const maxMenuW = Math.max(120, Math.min(340, safeViewportW - margin * 2))
   const minWidth = Math.min(Math.max(Math.round(triggerRect.width), 144), maxMenuW)
+  const maxLeft = Math.max(margin, safeViewportW - minWidth - margin)
   let left = align === 'right' ? triggerRect.right - minWidth : triggerRect.left
-  left = Math.max(margin, Math.min(left, safeViewportW - minWidth - margin))
+  left = Math.round(Math.max(margin, Math.min(left, maxLeft)))
+  const maxWidth = Math.max(minWidth, Math.min(maxMenuW, safeViewportW - left - margin))
 
+  const minComfortableH = Math.min(48, Math.max(36, safeViewportH - margin * 2))
   if (placement === 'below') {
-    return {
-      top: Math.max(margin, Math.round(triggerRect.bottom + gap)),
-      left: Math.round(left),
-      minWidth,
+    const rawTop = Math.round(triggerRect.bottom + gap)
+    const maxTop = Math.max(margin, safeViewportH - margin - minComfortableH)
+    const top = Math.max(margin, Math.min(rawTop, maxTop))
+    const clampedMaxH = Math.min(
       maxHeight,
+      Math.max(minComfortableH, safeViewportH - top - margin),
+    )
+    return {
+      top,
+      left,
+      minWidth,
+      maxWidth,
+      maxHeight: clampedMaxH,
       placement,
     }
   }
-  return {
-    bottom: Math.max(margin, Math.round(safeViewportH - triggerRect.top + gap)),
-    left: Math.round(left),
-    minWidth,
+  const rawBottom = Math.round(safeViewportH - triggerRect.top + gap)
+  const maxBottom = Math.max(margin, safeViewportH - margin - minComfortableH)
+  const bottom = Math.max(margin, Math.min(rawBottom, maxBottom))
+  const clampedMaxH = Math.min(
     maxHeight,
+    Math.max(minComfortableH, safeViewportH - bottom - margin),
+  )
+  return {
+    bottom,
+    left,
+    minWidth,
+    maxWidth,
+    maxHeight: clampedMaxH,
     placement,
   }
 }
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 export function UiSelect({
   id,
@@ -125,6 +148,7 @@ export function UiSelect({
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState<number>(-1)
   const [menuPos, setMenuPos] = useState<UiSelectMenuPosition | null>(null)
+  const [inheritedTheme, setInheritedTheme] = useState<string | undefined>(undefined)
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -176,6 +200,8 @@ export function UiSelect({
         optionCount: options.length,
       }),
     )
+    const theme = wrapRef.current?.closest('[data-theme]')?.getAttribute('data-theme') || undefined
+    setInheritedTheme(theme)
   }, [align, options.length])
 
   const closeMenu = useCallback((restoreFocus = false) => {
@@ -194,14 +220,40 @@ export function UiSelect({
     setOpen(true)
   }, [computePosition, disabled, options, value])
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!open) return undefined
     computePosition()
 
-    const onPointerDown = (event: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
-        closeMenu(false)
+    const onScrollOrResize = (event: Event) => {
+      if (listRef.current && event.target instanceof Node && listRef.current.contains(event.target)) {
+        return
       }
+      computePosition()
+    }
+
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
+    let ro: ResizeObserver | null = null
+    if (triggerRef.current && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => computePosition())
+      ro.observe(triggerRef.current)
+    }
+    return () => {
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
+      ro?.disconnect()
+    }
+  }, [open, computePosition])
+
+  useEffect(() => {
+    if (!open) return undefined
+
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (wrapRef.current?.contains(target)) return
+      if (listRef.current?.contains(target)) return
+      closeMenu(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -210,24 +262,14 @@ export function UiSelect({
         closeMenu(true)
       }
     }
-    const onScrollOrResize = (event: Event) => {
-      if (listRef.current && event.target instanceof Node && listRef.current.contains(event.target)) {
-        return
-      }
-      computePosition()
-    }
 
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown, true)
-    window.addEventListener('resize', onScrollOrResize)
-    window.addEventListener('scroll', onScrollOrResize, true)
     return () => {
       document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown, true)
-      window.removeEventListener('resize', onScrollOrResize)
-      window.removeEventListener('scroll', onScrollOrResize, true)
     }
-  }, [open, computePosition, closeMenu])
+  }, [open, closeMenu])
 
   useEffect(() => {
     if (!open || activeIndex < 0 || !listRef.current) return
@@ -332,64 +374,79 @@ export function UiSelect({
         />
       </button>
 
-      {open && menuPos && (
-        <div
-          ref={listRef}
-          id={listboxId}
-          role="listbox"
-          aria-label={ariaLabel}
-          className="dui-ui-select-menu"
-          data-placement={menuPos.placement}
-          style={{
-            top: menuPos.top !== undefined ? `${menuPos.top}px` : undefined,
-            bottom: menuPos.bottom !== undefined ? `${menuPos.bottom}px` : undefined,
-            left: `${menuPos.left}px`,
-            minWidth: `${menuPos.minWidth}px`,
-            maxHeight: `${menuPos.maxHeight}px`,
-          }}
-        >
-          {groupedEntries.map((group, gIdx) => (
-            <div key={group.label ?? `ungrouped-${gIdx}`} className="dui-ui-select-group">
-              {group.label && (
-                <div className="dui-ui-select-group-label" role="presentation">
-                  {group.label}
+      {open &&
+        menuPos &&
+        (() => {
+          const isPortaled = typeof document !== 'undefined' && Boolean(document.body)
+          const menuEl = (
+            <div
+              ref={listRef}
+              id={listboxId}
+              role="listbox"
+              aria-label={ariaLabel}
+              className={
+                isPortaled
+                  ? 'dui-root dui-ui-select-menu dui-ui-select-menu-portaled'
+                  : 'dui-ui-select-menu'
+              }
+              data-theme={isPortaled ? inheritedTheme : undefined}
+              data-placement={menuPos.placement}
+              style={{
+                top: menuPos.top !== undefined ? `${menuPos.top}px` : undefined,
+                bottom: menuPos.bottom !== undefined ? `${menuPos.bottom}px` : undefined,
+                left: `${menuPos.left}px`,
+                minWidth: `${menuPos.minWidth}px`,
+                maxWidth: `${menuPos.maxWidth}px`,
+                maxHeight: `${menuPos.maxHeight}px`,
+              }}
+            >
+              {groupedEntries.map((group, gIdx) => (
+                <div key={group.label ?? `ungrouped-${gIdx}`} className="dui-ui-select-group">
+                  {group.label && (
+                    <div className="dui-ui-select-group-label" role="presentation">
+                      {group.label}
+                    </div>
+                  )}
+                  {group.items.map(({ opt, flatIndex }) => {
+                    const isSelected = opt.value === value
+                    const isActive = flatIndex === activeIndex
+                    return (
+                      <button
+                        key={`${opt.value}:${flatIndex}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        disabled={opt.disabled}
+                        data-option-index={flatIndex}
+                        data-selected={isSelected ? 'true' : undefined}
+                        data-active={isActive ? 'true' : undefined}
+                        className="dui-ui-select-option"
+                        onMouseEnter={() => {
+                          if (!opt.disabled) setActiveIndex(flatIndex)
+                        }}
+                        onClick={() => handleSelectOption(opt)}
+                      >
+                        <span className="dui-ui-select-option-main">
+                          <span className="dui-ui-select-option-label">{opt.label}</span>
+                          {opt.description && (
+                            <span className="dui-ui-select-option-desc">{opt.description}</span>
+                          )}
+                        </span>
+                        <span className="dui-ui-select-option-check" aria-hidden="true">
+                          {isSelected ? <CheckIcon size={13} /> : null}
+                        </span>
+                      </button>
+                    )
+                  })}
                 </div>
-              )}
-              {group.items.map(({ opt, flatIndex }) => {
-                const isSelected = opt.value === value
-                const isActive = flatIndex === activeIndex
-                return (
-                  <button
-                    key={`${opt.value}:${flatIndex}`}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={opt.disabled}
-                    data-option-index={flatIndex}
-                    data-selected={isSelected ? 'true' : undefined}
-                    data-active={isActive ? 'true' : undefined}
-                    className="dui-ui-select-option"
-                    onMouseEnter={() => {
-                      if (!opt.disabled) setActiveIndex(flatIndex)
-                    }}
-                    onClick={() => handleSelectOption(opt)}
-                  >
-                    <span className="dui-ui-select-option-main">
-                      <span className="dui-ui-select-option-label">{opt.label}</span>
-                      {opt.description && (
-                        <span className="dui-ui-select-option-desc">{opt.description}</span>
-                      )}
-                    </span>
-                    <span className="dui-ui-select-option-check" aria-hidden="true">
-                      {isSelected ? <CheckIcon size={13} /> : null}
-                    </span>
-                  </button>
-                )
-              })}
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          )
+          if (isPortaled) {
+            return createPortal(menuEl, document.body)
+          }
+          return menuEl
+        })()}
     </div>
   )
 }

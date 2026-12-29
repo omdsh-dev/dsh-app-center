@@ -19,6 +19,9 @@ import { fileURLToPath } from 'node:url'
 
 import {
   DEFAULT_AUTO_COLLAPSE_MS,
+  MAX_CLIPBOARD_ATTACHMENT_CHARS,
+  MAX_COMPOSER_ATTACHMENTS,
+  MAX_CONTEXT_SUMMARY_CHARS,
   aggregateSummary,
   computePeekRemainingMs,
   computeSessionTaskStats,
@@ -342,4 +345,38 @@ test('app.json v2 manifest enforces floating-only architecture and zero-TCC cons
   const byName = new Map(actions.map((a) => [a.name, a]))
   assert.ok(byName.has('getProgressSummary'))
   assert.ok(byName.has('showIsland'))
+})
+
+test('resolveComposerDispatch bounds huge clipboard text, contextSummary, and attachment count', () => {
+  const hugeText = 'L'.repeat(MAX_CLIPBOARD_ATTACHMENT_CHARS + 5000)
+  const manyAtts = Array.from({ length: MAX_COMPOSER_ATTACHMENTS + 4 }, (_, idx) => ({
+    id: `att-${idx}`,
+    kind: 'clipboard-text',
+    label: `剪贴板 ${idx}`,
+    text: idx === 0 ? hugeText : `snippet-${idx}`,
+  }))
+
+  const plan = resolveComposerDispatch({
+    text: '分析这些日志',
+    target: { kind: 'new' },
+    sessions: [],
+    attachments: manyAtts,
+  })
+  assert.ok(plan)
+  assert.ok(plan.prompt.includes('已截断'), 'oversized clipboard text must be truncated with notice')
+  assert.ok(!plan.prompt.includes('L'.repeat(MAX_CLIPBOARD_ATTACHMENT_CHARS + 100)))
+  assert.ok(!plan.prompt.includes(`snippet-${MAX_COMPOSER_ATTACHMENTS}`), 'excess attachments beyond cap must be dropped')
+  assert.ok(
+    (plan.contextSummary?.length ?? 0) <= MAX_CONTEXT_SUMMARY_CHARS + 4,
+    'contextSummary must stay bounded even with large clipboard attachments',
+  )
+})
+
+test('floating UI guards: hover-release on blur/mouseleave and narrow-panel picker CSS bounds', () => {
+  const floatingSrc = readFileSync(join(APP_ROOT, 'src/floating.tsx'), 'utf8')
+  const cssSrc = readFileSync(join(APP_ROOT, 'ui/floating.css'), 'utf8')
+  assert.ok(floatingSrc.includes("addEventListener('blur'"), 'floating.tsx must clear stuck hover state on window blur')
+  assert.ok(floatingSrc.includes("addEventListener('mouseleave'"), 'floating.tsx must clear stuck hover state on document mouseleave')
+  assert.ok(cssSrc.includes('.li-picker-trigger:only-child'), 'floating.css should size dual pickers within 380px toolbar without caret clipping')
+  assert.ok(cssSrc.includes('flex-wrap: wrap'), 'floating.css should allow sheet header/effort pills to wrap cleanly')
 })

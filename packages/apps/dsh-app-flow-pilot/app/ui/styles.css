@@ -491,15 +491,14 @@ button,
 .fp-cua-trigger.is-warn .fp-cua-dot { background: var(--ui-warn); }
 
 .fp-cua-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  position: fixed;
   width: 264px;
+  max-width: calc(100vw - 16px);
   padding: 11px 12px;
   border-radius: 10px;
   background: var(--ui-bg-base);
   box-shadow: var(--ui-shadow-float);
-  z-index: 40;
+  z-index: 120;
 }
 .fp-cua-popover-title { font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
 .fp-cua-popover-body { margin: 0 0 6px; font-size: 12px; color: var(--ui-ink-2); }
@@ -572,19 +571,18 @@ button,
 .fp-menu-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 35;
+  z-index: 115;
 }
 
 .fp-step-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  position: fixed;
   width: 236px;
+  max-width: calc(100vw - 16px);
   padding: 5px;
   border-radius: 10px;
   background: var(--ui-bg-base);
   box-shadow: var(--ui-shadow-float);
-  z-index: 40;
+  z-index: 120;
   display: flex;
   flex-direction: column;
   gap: 2px;

@@ -33,6 +33,7 @@ export interface EditMaterialModalProps {
   project: RehearsalProject | null
   strategies: RehearsalStrategy[]
   importingFile: boolean
+  importStatus?: string
   repoAnalyzing: boolean
   repoAnalyzeStatus: string
   onClose: () => void
@@ -49,6 +50,7 @@ export function EditMaterialModal({
   project,
   strategies,
   importingFile,
+  importStatus,
   repoAnalyzing,
   repoAnalyzeStatus,
   onClose,
@@ -370,6 +372,13 @@ export function EditMaterialModal({
             <div className="rc-inline-notice" role="status">
               <SparkleIcon size={13} />
               <span>{repoAnalyzeStatus}</span>
+            </div>
+          )}
+
+          {importingFile && importStatus && (
+            <div className="rc-inline-notice" role="status" aria-live="polite">
+              <SparkleIcon size={13} />
+              <span>{importStatus}</span>
             </div>
           )}
 

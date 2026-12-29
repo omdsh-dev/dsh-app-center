@@ -590,6 +590,10 @@ body,
   color: var(--dui-ink-3);
 }
 
+.li-error-state {
+  color: var(--dui-danger);
+}
+
 /* ---------- Flat Hairline-Divided Session Rows (NO card-in-card!) ---------- */
 .li-row {
   border-bottom: 1px solid var(--dui-line-hairline);
@@ -1048,8 +1052,9 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 1 120px;
   height: 24px;
-  max-width: 128px;
+  max-width: 120px;
   padding: 0 7px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -1061,6 +1066,11 @@ body,
   cursor: pointer;
   min-width: 0;
   transition: background 110ms var(--dui-ease), color 110ms var(--dui-ease), border-color 110ms var(--dui-ease);
+}
+
+.li-picker-trigger:only-child {
+  flex: 0 1 180px;
+  max-width: 180px;
 }
 
 .li-picker-trigger:hover:not(:disabled),
@@ -1118,6 +1128,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 7px 10px;
   border-bottom: 1px solid var(--dui-line-hairline);
@@ -1132,6 +1143,7 @@ body,
 .li-effort-pills {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;
 }
 

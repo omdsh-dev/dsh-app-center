@@ -49,6 +49,7 @@ import { ArtifactViewer } from './components/ArtifactViewer'
 import { initGenuiAssetBase } from './components/GenuiVisualBlock'
 import { GraphView } from './components/GraphView'
 import { HomeHub } from './components/HomeHub'
+import { IngestQueueCard } from './components/IngestQueueCard'
 import { NoteEditorPane } from './components/NoteEditorPane'
 import { RightAgentPane } from './components/RightAgentPane'
 import { SUIJI_DRAG_MIME, type SuijiDragPayload, VaultSidebar } from './components/VaultSidebar'
@@ -59,6 +60,7 @@ import type {
   ActiveCenterView,
   ContextAttachment,
   ExportRecord,
+  IngestTaskProgress,
   KnowledgeItem,
   NoteViewMode,
   PptDeckSpec,
@@ -120,6 +122,8 @@ function SuijiApp() {
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(false)
   const [ingestingCount, setIngestingCount] = useState(0)
+  const [ingestTasks, setIngestTasks] = useState<IngestTaskProgress[]>([])
+  const [ingestQueueCollapsed, setIngestQueueCollapsed] = useState(false)
   const [dropOverlayVisible, setDropOverlayVisible] = useState(false)
 
   // Global selected model persisted across HomeHub, RightAgentPane & Floating Capsule
@@ -750,6 +754,25 @@ function SuijiApp() {
 
   const handleOpenWikilink = useCallback(
     async (targetName: string) => {
+      const cleanTarget = targetName.trim().replace(/^\/+/, '')
+      const isAttachmentRef =
+        cleanTarget.startsWith('attachments/') ||
+        /\.(pdf|docx|pptx|png|jpe?g|webp|gif|bmp|tiff?|heic|wav|mp3|m4a|ogg|flac|aac|html?|txt|csv|json|zip|xlsx)$/i.test(
+          cleanTarget,
+        )
+      if (isAttachmentRef) {
+        const absPath = vault.resolvePath(cleanTarget)
+        if (window.DSHApp?.system?.openExternal) {
+          await window.DSHApp.system.openExternal(absPath).catch(() => {
+            if (window.DSHApp?.system?.revealInFinder) {
+              void window.DSHApp.system.revealInFinder(absPath).catch(() => {})
+            }
+          })
+        } else if (window.DSHApp?.system?.revealInFinder) {
+          await window.DSHApp.system.revealInFinder(absPath).catch(() => {})
+        }
+        return
+      }
       const existing = vault.findItemByTitle(targetName)
       if (existing) {
         await handleSelectNote(existing.id)
@@ -873,13 +896,16 @@ function SuijiApp() {
   const handleSaveNote = useCallback(
     async (patch: { title: string; topic: string; tags: string[]; markdown: string }) => {
       if (!activeNoteId) return
-      setActiveNoteMd(patch.markdown)
-      const updated = await vault.updateNote(activeNoteId, patch)
-      if (updated && updated.id !== activeNoteId) {
-        setActiveNoteId(updated.id)
+      try {
+        setActiveNoteMd(patch.markdown)
+        const updated = await vault.updateNote(activeNoteId, patch)
+        if (updated && updated.id !== activeNoteId) {
+          setActiveNoteId(updated.id)
+        }
+        bumpVault()
+      } catch (err) {
+        toast(`自动保存失败：${err instanceof Error ? err.message : String(err)}`, 'error')
       }
-      bumpVault()
-      toast('已保存', 'success')
     },
     [activeNoteId, bumpVault],
   )
@@ -931,19 +957,48 @@ function SuijiApp() {
           })
         }
       },
+      onProgress: (progress: IngestTaskProgress) => {
+        setIngestQueueCollapsed(false)
+        setIngestTasks((prev) => {
+          const idx = prev.findIndex((t) => t.taskId === progress.taskId)
+          if (idx >= 0) {
+            const next = [...prev]
+            next[idx] = progress
+            return next
+          }
+          return [progress, ...prev].slice(0, 12)
+        })
+      },
       onComplete: (item: KnowledgeItem, markdown: string) => {
         bumpVault()
         if (activeViewRef.current === 'note' && activeNoteIdRef.current === item.id) {
           setActiveNoteMd(markdown)
         }
-        toast(`已转写入库：《${item.title}》`, 'success')
       },
       onError: (_item: KnowledgeItem, err: Error) => {
         bumpVault()
-        toast(`转写失败：${err.message}`, 'error')
+        toast(`入库失败：${err.message}`, 'error')
       },
     }),
     [bumpVault],
+  )
+
+  const handleRetryIngestTask = useCallback(
+    (task: IngestTaskProgress) => {
+      const retry = task.retryPayload
+      if (!retry) return
+      setIngestTasks((prev) => prev.filter((t) => t.taskId !== task.taskId))
+      if (retry.kind === 'url') {
+        void runIngestTask(() => ingest.ingestUrl(retry.value, retry.folder, makeIngestCallbacks()))
+      } else if (retry.kind === 'file-path') {
+        void runIngestTask(() => ingest.ingestFilePath(retry.value, retry.folder, makeIngestCallbacks()))
+      } else {
+        void runIngestTask(() =>
+          ingest.ingestTopicOrText(retry.value, retry.folder, makeIngestCallbacks()),
+        )
+      }
+    },
+    [makeIngestCallbacks, runIngestTask],
   )
 
   const handleDropBrowserFiles = useCallback(
@@ -1027,7 +1082,9 @@ function SuijiApp() {
 
   const handleOpenSource = useCallback(
     (target: KnowledgeItem) => {
-      if (isLikelyUrl(target.sourceRef)) {
+      if (target.attachmentPath) {
+        void handleOpenExternal(vault.resolvePath(target.attachmentPath))
+      } else if (isLikelyUrl(target.sourceRef)) {
         void handleOpenExternal(target.sourceRef)
       } else if (target.sourceRef.startsWith('/')) {
         void handleRevealFile(target.sourceRef)
@@ -1739,19 +1796,32 @@ function SuijiApp() {
     [dispatchChatPrompt],
   )
 
-  // HomeHub unified omnibox -> ALWAYS starts a brand-new session and opens Right AI pane
-  // WITHOUT cancelling any previously running background session!
+  // HomeHub unified omnibox:
+  //   - Pure URL (`https://...`) or `/记为笔记 ...` -> deterministic full-original ingest pipeline
+  //     (zero heavy PTC Agent session spawned, visible step progress in IngestQueueCard)
+  //   - All other prompts / questions -> launches a brand-new parallel AI session
   const handleHomeSubmitInput = useCallback(
     (rawText: string) => {
       const trimmed = rawText.trim()
       if (!trimmed) return
+      if (isLikelyUrl(trimmed)) {
+        void runIngestTask(() => ingest.ingestUrl(trimmed, '', makeIngestCallbacks()))
+        return
+      }
+      const saveCmdMatch = /^\/记为笔记(?:\s+([\s\S]+))?$/.exec(trimmed)
+      if (saveCmdMatch && saveCmdMatch[1]?.trim()) {
+        void runIngestTask(() =>
+          ingest.ingestQuickInput(saveCmdMatch[1].trim(), '', makeIngestCallbacks()),
+        )
+        return
+      }
       const slashArtifact = parseSlashArtifactCommand(trimmed)
       if (!slashArtifact) {
         setRightOpen(true)
       }
       void dispatchChatPrompt(trimmed, { forceNewSession: true })
     },
-    [dispatchChatPrompt],
+    [dispatchChatPrompt, makeIngestCallbacks, runIngestTask],
   )
 
   const handleStopChat = useCallback(() => {
@@ -1809,6 +1879,10 @@ function SuijiApp() {
   // Full-window external drag-drop listener (ignores internal note-to-AI drags)
   useEffect(() => {
     let depth = 0
+    const resetOverlay = () => {
+      depth = 0
+      setDropOverlayVisible(false)
+    }
     const isExternalDrag = (e: DragEvent) => {
       const types = e.dataTransfer?.types
       if (!types) return false
@@ -1830,11 +1904,11 @@ function SuijiApp() {
       depth = Math.max(0, depth - 1)
       if (depth === 0) setDropOverlayVisible(false)
     }
-    const onDrop = (e: DragEvent) => {
-      if (!isExternalDrag(e)) return
+    const onDrop = (e: DragEvent & { __suijiHandled?: boolean }) => {
+      // ALWAYS clear overlay on any drop — prevents stuck overlay if a child dropzone handled it
+      resetOverlay()
+      if (e.__suijiHandled || !isExternalDrag(e)) return
       e.preventDefault()
-      depth = 0
-      setDropOverlayVisible(false)
       const dt = e.dataTransfer
       if (!dt) return
       const targetFolder =
@@ -1860,11 +1934,15 @@ function SuijiApp() {
     window.addEventListener('dragover', onDragOver)
     window.addEventListener('dragleave', onDragLeave)
     window.addEventListener('drop', onDrop)
+    window.addEventListener('dragend', resetOverlay)
+    window.addEventListener('blur', resetOverlay)
     return () => {
       window.removeEventListener('dragenter', onDragEnter)
       window.removeEventListener('dragover', onDragOver)
       window.removeEventListener('dragleave', onDragLeave)
       window.removeEventListener('drop', onDrop)
+      window.removeEventListener('dragend', resetOverlay)
+      window.removeEventListener('blur', resetOverlay)
     }
   }, [makeIngestCallbacks, runIngestTask])
 
@@ -2047,6 +2125,7 @@ function SuijiApp() {
             <HomeHub
               items={allItems}
               ingestingCount={ingestingCount}
+              onShowIngestQueue={() => setIngestQueueCollapsed(false)}
               triggers={sharedTriggers}
               selectedModel={selectedModel}
               onModelChange={handleModelChange}
@@ -2063,6 +2142,20 @@ function SuijiApp() {
               onSelectNote={(id) => void handleSelectNote(id)}
             />
           )}
+
+          <IngestQueueCard
+            tasks={ingestTasks}
+            collapsed={ingestQueueCollapsed}
+            onToggleCollapsed={() => setIngestQueueCollapsed((v) => !v)}
+            onOpenNote={(noteId) => void handleSelectNote(noteId)}
+            onRetryTask={handleRetryIngestTask}
+            onDismissTask={(taskId) =>
+              setIngestTasks((prev) => prev.filter((t) => t.taskId !== taskId))
+            }
+            onClearFinished={() =>
+              setIngestTasks((prev) => prev.filter((t) => t.stage !== 'done' && t.stage !== 'error'))
+            }
+          />
         </main>
 
         <ResizablePanel
@@ -2127,9 +2220,9 @@ function SuijiApp() {
       {dropOverlayVisible && (
         <div className="sj-drop-overlay" aria-hidden="true">
           <div className="sj-drop-overlay-card">
-            <div className="sj-drop-overlay-title">松开鼠标，自动转写入「随记」Obsidian 工作区</div>
+            <div className="sj-drop-overlay-title">松开鼠标，转存到「随记」工作区</div>
             <div className="sj-drop-overlay-sub">
-              文档与图片通过 DeepSeek OCR 与直连辅助模型单次原子写入标准 .md 双链笔记
+              自动转换为完整 Markdown 笔记，非 MD 原件同步存入 attachments/ 附件
             </div>
           </div>
         </div>

@@ -308,6 +308,7 @@ export interface DshAppClientLike {
       messages?: Array<{ role: string; text: string }>
     }>
     cancel?(sessionId: string): Promise<Record<string, unknown>>
+    deleteSession?(sessionId: string): Promise<Record<string, unknown>>
   }
   capabilities?: {
     registerHandler<Input = unknown, Output = unknown>(

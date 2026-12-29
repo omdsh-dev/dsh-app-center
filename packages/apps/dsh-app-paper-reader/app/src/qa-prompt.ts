@@ -71,16 +71,18 @@ export function selectSessionPreset(
 }
 
 export function formatPaperAttachmentContext(paper: PaperRecord): string {
+  const safeTitle = String(paper.title || '').slice(0, 240)
+  const safeZh = paper.zhTitle && paper.zhTitle !== paper.title ? paper.zhTitle.slice(0, 160) : ''
   const lines: string[] = [
-    `标题：${paper.title}${paper.zhTitle && paper.zhTitle !== paper.title ? `（${paper.zhTitle}）` : ''}`,
+    `标题：${safeTitle}${safeZh ? `（${safeZh}）` : ''}`,
   ]
   if (paper.arxivId) lines.push(`arXiv：${paper.arxivId}`)
   if (paper.authors?.length) lines.push(`作者：${paper.authors.slice(0, 6).join(', ')}`)
   if (paper.published) lines.push(`日期：${paper.published.slice(0, 10)}`)
-  if (paper.tags?.length) lines.push(`标签：${paper.tags.join(', ')}`)
-  if (paper.summary) lines.push(`核心摘要：${paper.summary}`)
+  if (paper.tags?.length) lines.push(`标签：${paper.tags.slice(0, 8).join(', ')}`)
+  if (paper.summary) lines.push(`核心摘要：${paper.summary.slice(0, 400)}`)
   if (paper.highlights?.length) {
-    lines.push(`要点：${paper.highlights.slice(0, 3).join('；')}`)
+    lines.push(`要点：${paper.highlights.slice(0, 3).map((h) => h.slice(0, 160)).join('；')}`)
   }
   if (paper.abstract) {
     lines.push(`Abstract：${paper.abstract.slice(0, 500)}`)
@@ -101,9 +103,12 @@ export function buildPaperChipAttachment(paper: PaperRecord): QaContextAttachmen
   }
 }
 
+const MAX_ATTACHMENTS_PER_PROMPT = 8
+const MAX_USER_QUESTION_CHARS = 24000
+
 function formatAttachmentsBlock(attachments: ReadonlyArray<QaContextAttachment>): string[] {
   const parts: string[] = []
-  for (const att of attachments) {
+  for (const att of attachments.slice(0, MAX_ATTACHMENTS_PER_PROMPT)) {
     if (att.kind === 'semantic-box') {
       parts.push(
         `【用户框选语义区域（${att.label}）】`,
@@ -221,7 +226,7 @@ export function buildPaperQaPrompt(opts: BuildPaperQaPromptOptions): BuiltPaperQ
     )
   }
 
-  const cleanQ = question.trim()
+  const cleanQ = question.trim().slice(0, MAX_USER_QUESTION_CHARS)
   if (parts.length === 0) {
     return { prompt: cleanQ, injectedPage }
   }
@@ -289,7 +294,7 @@ export function buildGlobalBookshelfPrompt(opts: BuildGlobalBookshelfPromptOptio
     parts.push('', ...attParts)
   }
 
-  const cleanQ = question.trim()
+  const cleanQ = question.trim().slice(0, MAX_USER_QUESTION_CHARS)
   if (parts.length === 0) return cleanQ
 
   parts.push('', '【用户问题】', cleanQ)

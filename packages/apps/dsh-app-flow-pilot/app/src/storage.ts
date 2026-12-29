@@ -19,6 +19,12 @@ export const LS_HUD_CMD_KEY = 'flow-pilot.hud-cmd.v1'
 export const BROADCAST_CHANNEL_NAME = 'dsh-flow-pilot-sync-v1'
 
 const MAX_RUN_HISTORY = 40
+const MAX_LOCAL_RUN_HISTORY = 20
+const MAX_DISK_STEP_OUTPUT_CHARS = 24_000
+const MAX_DISK_FINAL_OUTPUT_CHARS = 48_000
+const MAX_LOCAL_STEP_OUTPUT_CHARS = 2_000
+const MAX_LOCAL_FINAL_OUTPUT_CHARS = 4_000
+const MAX_LOCAL_CSV_CHARS = 120_000
 
 let sharedChannel: BroadcastChannel | null = null
 
@@ -144,7 +150,12 @@ export function syncWorkflowsSummaryToHud(workflows: readonly WorkflowDefinition
 
 export async function saveWorkflows(workflows: readonly WorkflowDefinition[]): Promise<void> {
   try {
-    window.localStorage.setItem(LS_WORKFLOWS_KEY, JSON.stringify(workflows))
+    const localSafe = workflows.map((wf) =>
+      wf.batch?.csvText && wf.batch.csvText.length > MAX_LOCAL_CSV_CHARS
+        ? { ...wf, batch: { ...wf.batch, csvText: wf.batch.csvText.slice(0, MAX_LOCAL_CSV_CHARS) } }
+        : wf,
+    )
+    window.localStorage.setItem(LS_WORKFLOWS_KEY, JSON.stringify(localSafe))
   } catch {
     // ignore
   }
@@ -184,13 +195,39 @@ export async function loadRunHistory(retentionDays = 14): Promise<RunRecord[]> {
   return []
 }
 
-function sanitizeRunForStorage(run: RunRecord): RunRecord {
+export function sanitizeRunForStorage(run: RunRecord): RunRecord {
   return {
     ...run,
+    finalOutput:
+      run.finalOutput && run.finalOutput.length > MAX_DISK_FINAL_OUTPUT_CHARS
+        ? `${run.finalOutput.slice(0, MAX_DISK_FINAL_OUTPUT_CHARS)}\n…[输出已截断]`
+        : run.finalOutput,
     steps: run.steps.map((s) => ({
       ...s,
+      output:
+        s.output && s.output.length > MAX_DISK_STEP_OUTPUT_CHARS
+          ? `${s.output.slice(0, MAX_DISK_STEP_OUTPUT_CHARS)}\n…[输出已截断]`
+          : s.output,
       screenshotDataUrl:
-        s.screenshotDataUrl && s.screenshotDataUrl.length > 260_000 ? undefined : s.screenshotDataUrl,
+        s.screenshotDataUrl && s.screenshotDataUrl.length > 200_000 ? undefined : s.screenshotDataUrl,
+    })),
+  }
+}
+
+export function sanitizeRunForLocalCache(run: RunRecord): RunRecord {
+  return {
+    ...run,
+    finalOutput:
+      run.finalOutput && run.finalOutput.length > MAX_LOCAL_FINAL_OUTPUT_CHARS
+        ? `${run.finalOutput.slice(0, MAX_LOCAL_FINAL_OUTPUT_CHARS)}…`
+        : run.finalOutput,
+    steps: run.steps.map((s) => ({
+      ...s,
+      output:
+        s.output && s.output.length > MAX_LOCAL_STEP_OUTPUT_CHARS
+          ? `${s.output.slice(0, MAX_LOCAL_STEP_OUTPUT_CHARS)}…`
+          : s.output,
+      screenshotDataUrl: undefined,
     })),
   }
 }
@@ -198,9 +235,10 @@ function sanitizeRunForStorage(run: RunRecord): RunRecord {
 export async function saveRunHistory(runs: readonly RunRecord[], retentionDays = 14): Promise<void> {
   const trimmed = pruneRunHistoryByRetentionDays(runs, retentionDays).map(sanitizeRunForStorage)
   try {
-    window.localStorage.setItem(LS_RUNS_KEY, JSON.stringify(trimmed))
+    const compactLocal = trimmed.slice(0, MAX_LOCAL_RUN_HISTORY).map(sanitizeRunForLocalCache)
+    window.localStorage.setItem(LS_RUNS_KEY, JSON.stringify(compactLocal))
   } catch {
-    // ignore
+    // ignore quota errors
   }
   await writeAppJson(RUNS_REL_PATH, trimmed)
 }

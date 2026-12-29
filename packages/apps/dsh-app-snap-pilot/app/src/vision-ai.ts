@@ -119,14 +119,18 @@ export async function runVisionOcr(dataUrl: string, filePath?: string): Promise<
   return res.text
 }
 
-export function createInitialOcrResult(id: string, title = '提取文字'): EphemeralResultState {
+export function createInitialOcrResult(
+  id: string,
+  title = '提取文字',
+  promptUsed = '识别截图中的全部文字',
+): EphemeralResultState {
   return {
     id,
     kind: 'vision-ocr',
     sourceLabel: '提取文字',
     title,
     status: 'running',
-    promptUsed: '识别截图中的全部文字',
+    promptUsed,
     text: '',
     ocrStage: 'apple-running',
   }
@@ -281,13 +285,16 @@ export function buildEphemeralAgentPrompt(params: {
   if (params.capture.ocrText) {
     lines.push(`- 已有 OCR 摘录：\n${params.capture.ocrText.slice(0, 1200)}`)
   }
+  const rawInstruction = params.instruction.trim()
+  const boundedInstruction =
+    rawInstruction.length > 4000 ? `${rawInstruction.slice(0, 3950)}\n…[指令过长已截断]` : rawInstruction
   lines.push(
     '',
     '【执行要求】',
     '结合附件截图与路径直接完成用户指令。如涉及飞书任务、文档、终端排障或 CUA 桌面操作，优先使用可用 MCP / Skill / CUA 工具落地；回复保持简洁清晰、可直接复制使用。',
     '',
     '【用户指令】',
-    params.instruction.trim(),
+    boundedInstruction,
   )
   return lines.join('\n')
 }

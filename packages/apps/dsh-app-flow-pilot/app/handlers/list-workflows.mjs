@@ -106,10 +106,12 @@ function extractExecutableItems(wf) {
 
 function summarizeWorkflow(wf) {
   const items = extractExecutableItems(wf)
+  const rawDesc = String(wf?.description || '').replace(/\s+/g, ' ').trim()
+  const description = rawDesc.length > 240 ? `${rawDesc.slice(0, 239)}…` : rawDesc
   return {
     id: String(wf?.id || ''),
     name: String(wf?.name || '未命名工作流'),
-    description: String(wf?.description || ''),
+    description,
     category: String(wf?.category || 'custom'),
     stepCount: items.length,
     hasCua: items.some((s) => s?.type === 'cua'),

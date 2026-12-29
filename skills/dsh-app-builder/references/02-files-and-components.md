@@ -49,17 +49,24 @@ const off = DSHApp.agent.subscribe(sessionId, (ev) => {
 
 ---
 
-## 3. 防冲突持久化存储：`createVersionedAppStore` + `scopedStorageKey`
+## 3. 三级持久化存储：UI 偏好 / 小 JSON / **大数据量优先 SQLite (`node:sqlite`)**
 
-不同 APP 在侧栏 iframe / Helper 悬浮窗 / 独立窗中可能共享源或跨窗并发写入，必须遵守**严格两层存储边界**：
+不同 APP 在侧栏 iframe / Helper 悬浮窗 / 独立窗中可能共享源或跨窗并发写入，必须按数据量级遵守**严格三级存储边界**：
 
-1. **UI 偏好（面板宽度、折叠状态、最近选中 ID）→ 仅放 `localStorage`，必须使用 `scopedStorageKey(appId, key)`**（生成 `<appId>.<key>`，杜绝跨 APP 键冲突）。
-2. **持久化用户业务数据（项目、流程、报告、书架索引）→ 必须放 `<appDir>/data/<name>.json`**，通过 **`createVersionedAppStore`** 管理：
-   - 自动封装 `{ schemaVersion, updatedAt, data }` 信封，升级版本时触发 `migrate(raw, fromVersion)` 无损迁移（兼容 `fromVersion === 0` 的旧平铺 JSON）；
-   - 内部串行 Promise 写队列，并发 `save` / `update` 绝不截断或互相覆盖；
-   - 自动通过 `<appId>.sync.<name>` 广播轻量跨窗同步 tick 并内置防抖（默认 `60ms`），主窗与悬浮窗实时联动且**绝不引发重载风暴**；
-   - 仅在脱离 Bridge 运行时优雅降级到命名空间 `localStorage`。
-3. **平滑升级边界（Dual-Layer `upstream`）**：独立 npm 发布的 APP 插件在升级时采用代码层 Git 3-Way AI 合并，而用户数据一律隔离在 `<appDir>/data/`（被 `.gitignore` 忽略），升级或一键「还原官方版本」永远安全保留用户数据。
+| 数据类型与量级 | 存储介质与路径 | 推荐方式 |
+|---|---|---|
+| **UI 偏好**（面板宽度、折叠状态、最近选中 ID） | `localStorage` | `scopedStorageKey(appId, key)`（生成 `<appId>.<key>`，杜绝跨 APP 键冲突） |
+| **小体量配置 / 状态**（几十条以内项目、设置、轻量索引） | `<appDir>/data/<name>.json` | **`createVersionedAppStore`**（信封 + 迁移 + 串行写队列 + 跨窗 sync） |
+| **大数据量 / 结构化数据**（**> 数百条记录**、运行日志、会话/任务历史、全文检索索引、分块、截图元数据、遥测、多表关联） | **`<appDir>/data/<name>.db`（SQLite）** | **Node 22+ 内置 `node:sqlite` `DatabaseSync` + WAL 模式**（在 `headless` handler / 后端脚本中执行，严禁塞进大 JSON/TXT/CSV 或 `localStorage`） |
+| **面向用户的可读文档 / 附件**（如笔记库） | `<vault>/*.md` + `attachments/` | 原生 Markdown 原文保留 + 非 MD 原件存 `attachments/`（可选配 `.db` 做搜索/元数据索引） |
+
+### 3.1 小体量数据：`createVersionedAppStore`
+
+- 自动封装 `{ schemaVersion, updatedAt, data }` 信封，升级版本时触发 `migrate(raw, fromVersion)` 无损迁移（兼容 `fromVersion === 0` 的旧平铺 JSON）；
+- 内部串行 Promise 写队列，并发 `save` / `update` 绝不截断或互相覆盖；
+- 自动通过 `<appId>.sync.<name>` 广播轻量跨窗同步 tick 并内置防抖（默认 `60ms`），主窗与悬浮窗实时联动且**绝不引发重载风暴**；
+- 仅在脱离 Bridge 运行时优雅降级到命名空间 `localStorage`。
+- **平滑升级边界（Dual-Layer `upstream`）**：独立 npm 发布的 APP 插件在升级时采用代码层 Git 3-Way AI 合并，而用户数据（`.json` / `.db` / `.db-wal` / `.db-shm` / `captures/`）一律隔离在 `<appDir>/data/`（被 `.gitignore` 忽略），升级或一键「还原官方版本」永远安全保留用户数据。
 
 ```ts
 import { createVersionedAppStore, scopedStorageKey } from 'dsh-app-center-ui'
@@ -81,6 +88,57 @@ const unsub = projectsStore.subscribe((fresh) => setState(fresh))
 
 // UI 偏好走严格命名空间
 const panelKey = scopedStorageKey('my-app', 'rightPanelWidth')
+```
+
+### 3.2 大数据量 / 结构化数据优先 SQLite：`node:sqlite` (`DatabaseSync` + WAL)
+
+**不要**把数百上千条记录、运行日志、检索索引或截图历史反复 `JSON.parse` / `JSON.stringify` 整文件重写，更不要塞进有 5MB 配额限制的 `localStorage`。直接利用 DSH Desktop 自带 Node 22+（`>=22.5`）原生内置的 **`node:sqlite`**（零外部依赖、免原生编译），在 `handlers/*.mjs`（`mode: "headless"`）中读写 `<appDir>/data/<name>.db`：
+
+- **必开 WAL 模式与 `busy_timeout`**：支持多进程/并发读不阻塞写；
+- **必建索引 & 参数化查询**：严禁字符串拼接 SQL，防注入与类型错误；
+- **大文本 / 搜索场景**：按需建 `FTS5` 虚表（`USING fts5(...)`）做毫秒级全文检索；
+- **保持 `.gitignore` 忽略 `data/`**（同时忽略 `*.db-wal`、`*.db-shm`，切勿把数据库提交进 Git）。
+
+```js
+// handlers/store-db.mjs（mode: "headless" 隔离 Node 子进程共用）
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+
+export function openAppDb(appDir, name = 'app') {
+  const dataDir = join(appDir, 'data')
+  mkdirSync(dataDir, { recursive: true })
+  const db = new DatabaseSync(join(dataDir, `${name}.db`))
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS records (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_records_kind_time
+      ON records(kind, created_at DESC);
+  `)
+  return db
+}
+
+// 写入与分页查询（参数化，严禁拼接 SQL）
+export function insertRecord(db, rec) {
+  db.prepare(
+    'INSERT OR REPLACE INTO records (id, kind, title, body, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(rec.id, rec.kind, rec.title, rec.body, rec.createdAt)
+}
+
+export function listRecentRecords(db, kind, limit = 50, offset = 0) {
+  return db.prepare(
+    'SELECT id, kind, title, created_at FROM records WHERE kind = ? ORDER BY created_at DESC LIMIT ? OFFSET ?'
+  ).all(kind, limit, offset)
+}
 ```
 
 ---
@@ -141,7 +199,7 @@ const off = DSHApp.settings.onChange((values, { changedKeys }) => { /* 实时响
     "uiContexts": ["screenshot"],
     "screenshotMeta": {
       "label": "一键入随记",
-      "description": "将截图和识别文字直接保存到笔记库",
+      "description": "完整保留转换后 Markdown 原文，非 MD 原件同步存入 attachments/ 并关联",
       "imageParam": "source",
       "textParam": "content",
       "category": "知识沉淀"

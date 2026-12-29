@@ -25,13 +25,22 @@
    - **CSV / 批量逐行处理** → **每行必须使用独立隔离会话（或无状态 `DSHApp.llm.complete`）**，严禁把前序所有行累积进同一会话导致上下文雪崩与串台！
 6. **一次性工具默认用临时 AI（Ephemeral AI）+ 显式「保存到 DSH 主会话」**：
    - 像「智能截图」里的单次追问/OCR/翻译，默认走直连 `DSHApp.llm.stream`（用完即走、零侧栏污染），同时提供显式按钮调用 `DSHApp.dsh.delegateSession` 将对话与图片一键转存为可见 DSH 主会话。
+7. **内容入库保原文 + 原件存附件 + 元信息打标严控字数与 `maxTokens`（防丢原文 & 防费用爆炸）**：
+   - 笔记/知识类应用入库文档、网页或长文时，**正文必须 100% 完整保留确定性转换后的 Markdown 原文**（如 DeepSeek OCR / HTML→MD / 代码块 / STT 转写），**严禁用 LLM 摘要改写或覆盖正文**；AI 摘要仅允许写入 metadata / YAML frontmatter。非 Markdown 原件（PDF/DOCX/PPTX/图片/音频/代码等）同步保留一份到 `attachments/` 并在笔记顶部与 frontmatter 关联（原生 `.md` 直接入库，不重复拷贝）。
+   - 自动打标签、分类、提取标题或一句话摘要、意图路由等轻量辅助 LLM 调用，送入 `auxiliary` 模型的采样文本**必须严格截断**（推荐首尾采样总计 **`<= 3,000` 字**）并显式设置 **`maxTokens`（如 `300–450`）**；用户关闭自动标签或原文件已带元信息时必须直接跳过 LLM（**0 费用**）。
+   - Agent 后台入库工具（如 `suiji_exit_and_ingest({ source })`）必须在确定性 `headless` 脚本内部完成原文转换与 `attachments/` 拷贝，**仅向 Agent 返回简短回执与首尾摘录**，**严禁把几万字全文灌入 Agent 对话上下文再复述写盘**。
+   - 异步进度、静默自动保存、拖拽复位与窄栏弹层防裁切等 UI 细则详见 `04-uiux-and-interaction-patterns.md` §5。
 
 ```ts
-// Tier 1: 无状态结构化直连（零会话、内置队列与 JSON 3 次纠偏）
+// Tier 1: 无状态结构化直连（零会话、内置队列、严格采样上限与 maxTokens、JSON 3 次纠偏）
+const sampledText = sourceText.length > 3000
+  ? `${sourceText.slice(0, 2000)}\n...\n${sourceText.slice(-1000)}`
+  : sourceText
 const res = await DSHApp.llm.complete({
   role: 'auxiliary',
   system: '按 schema 输出结构化标签。',
-  prompt: sourceText,
+  prompt: sampledText,
+  maxTokens: 300,
   jsonSchema: {
     type: 'object',
     properties: { tags: { type: 'array', items: { type: 'string' } } },

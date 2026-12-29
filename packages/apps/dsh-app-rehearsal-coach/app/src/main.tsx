@@ -173,6 +173,7 @@ function RehearsalCoachApp() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [strategyModalOpen, setStrategyModalOpen] = useState(false)
   const [importingFile, setImportingFile] = useState(false)
+  const [importStatus, setImportStatus] = useState('')
 
   // Live rehearsal state
   const [isRehearsing, setIsRehearsing] = useState(false)
@@ -1189,6 +1190,11 @@ function RehearsalCoachApp() {
         sessionRef.current.strictness,
       )
       setImportingFile(true)
+      setImportStatus(
+        isOcrSupportedDocument(fileName)
+          ? `正在识别「${fileName}」（DeepSeek OCR 版面提取）…`
+          : `正在解析「${fileName}」…`,
+      )
       try {
         const parsed = await parseDocumentPreferringOcr({
           fileName,
@@ -1237,6 +1243,7 @@ function RehearsalCoachApp() {
         return null
       } finally {
         setImportingFile(false)
+        setImportStatus('')
       }
     },
     [],
@@ -1926,6 +1933,7 @@ function RehearsalCoachApp() {
                 projectGrillBrief={activeSession.projectGrillBrief || ''}
                 repoAnalyzing={repoAnalyzing}
                 repoAnalyzeStatus={repoAnalyzeStatus}
+                importStatus={importStatus}
                 onRunRepoAgentAnalysis={() => {
                   if (activeSession.projectPath) {
                     void handleRunRepoAgentAnalysis(activeSession.projectPath, activeSession.role)
@@ -2026,6 +2034,7 @@ function RehearsalCoachApp() {
         open={wizardOpen}
         defaultScenario={defaultScenario}
         importingFile={importingFile}
+        importStatus={importStatus}
         onClose={() => setWizardOpen(false)}
         onPickLocalDocument={handlePickLocalDocument}
         onParseDroppedFile={handleParseDroppedFile}
@@ -2040,6 +2049,7 @@ function RehearsalCoachApp() {
         project={editingProject}
         strategies={strategies}
         importingFile={importingFile}
+        importStatus={importStatus}
         repoAnalyzing={repoAnalyzing}
         repoAnalyzeStatus={repoAnalyzeStatus}
         onClose={() => setEditingProject(null)}

@@ -200,6 +200,7 @@ export function ChatComposer({
   const isControlled = value !== undefined
   const text = isControlled ? value : internalValue
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const cardRef = useRef<HTMLFormElement | null>(null)
 
   const setTextareaEl = useCallback(
     (el: HTMLTextAreaElement | null) => {
@@ -227,11 +228,14 @@ export function ChatComposer({
     [isControlled, onChange],
   )
 
-  // Triggers remain active while `isRunning` so users can compose steer/queue messages freely
+  // Triggers remain active while `isRunning` so users can compose steer/queue messages freely.
+  // Keep `compact-rect` + `below` in-flow so 44px floating capsules auto-grow via ResizeObserver.
   const triggerCtrl = useComposerTriggers({
     value: text,
     onChange: setText,
     textareaRef,
+    anchorRef: cardRef,
+    portal: !(isCompactRect && triggerPlacement === 'below'),
     triggers,
     disabled,
     placement: triggerPlacement,
@@ -531,6 +535,7 @@ export function ChatComposer({
       )}
 
       <form
+        ref={cardRef}
         className={['dui-composer-card', formClassName || ''].filter(Boolean).join(' ')}
         data-composer-card=""
         onSubmit={handleFormSubmit}

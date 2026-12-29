@@ -12,7 +12,7 @@
  *       or Right Global AI Panel to attach as context chips.
  *   - Auto-Tag Filter Bar + Editorial Draggable Paper Cards Grid (zero nested buttons!).
  */
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   ChatComposer,
   type ComposerTriggerConfig,
@@ -26,7 +26,9 @@ import type { PaperDragPayload, PaperRecord } from './types.ts'
 export interface BookshelfViewProps {
   papers: PaperRecord[]
   importing: boolean
+  activeImportCount?: number
   importStatus: string | null
+  onShowImportQueue?: () => void
   embedded: boolean
   showBrand?: boolean
   globalQaOpen: boolean
@@ -68,7 +70,9 @@ function formatAuthors(authors: string[]): string {
 export function BookshelfView({
   papers,
   importing,
+  activeImportCount = 0,
   importStatus,
+  onShowImportQueue,
   embedded,
   showBrand = !embedded,
   globalQaOpen,
@@ -93,6 +97,19 @@ export function BookshelfView({
   const [searchQuery, setSearchQuery] = useState('')
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  // Always clear hero drag highlight on window dragend / blur / external drop
+  useEffect(() => {
+    const clearHeroDrag = () => setHeroDragKind('none')
+    window.addEventListener('dragend', clearHeroDrag)
+    window.addEventListener('blur', clearHeroDrag)
+    window.addEventListener('drop', clearHeroDrag)
+    return () => {
+      window.removeEventListener('dragend', clearHeroDrag)
+      window.removeEventListener('blur', clearHeroDrag)
+      window.removeEventListener('drop', clearHeroDrag)
+    }
+  }, [])
 
   const tagStats = useMemo(() => collectBookshelfTags(papers), [papers])
   const filteredPapers = useMemo(
@@ -244,8 +261,10 @@ export function BookshelfView({
               const files = Array.from(e.dataTransfer.files || [])
               if (files.length > 0) {
                 e.preventDefault()
-                e.stopPropagation()
                 setHeroDragKind('none')
+                // Do NOT call stopPropagation(): let the outer `.pr-app` drop handler reset
+                // the full-window drop overlay while skipping duplicate ingest via `__prHandled`.
+                ;(e.nativeEvent as DragEvent & { __prHandled?: boolean }).__prHandled = true
                 onDropPdfFiles(files)
               }
             }}
@@ -303,11 +322,20 @@ export function BookshelfView({
                   >
                     对比已读论文
                   </button>
-                  {importing && (
-                    <span className="pr-hero-ingesting">
+                  {(importing || activeImportCount > 0) && (
+                    <button
+                      type="button"
+                      className="pr-hero-ingesting pr-hero-ingesting-btn"
+                      onClick={() => onShowImportQueue?.()}
+                      title="查看论文导入进度"
+                    >
                       <span className="pr-dot-pulse" />
-                      导入中…
-                    </span>
+                      <span>
+                        {activeImportCount > 0
+                          ? `正在导入 (${activeImportCount}) · 查看进度`
+                          : '导入中…'}
+                      </span>
+                    </button>
                   )}
                 </div>
               }

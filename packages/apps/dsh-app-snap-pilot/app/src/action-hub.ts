@@ -208,11 +208,14 @@ export function formatActionResultPreview(result: unknown): string {
     const rec = result as Record<string, unknown>
     for (const key of ['message', 'summary', 'text', 'replyText', 'title', 'path']) {
       if (typeof rec[key] === 'string' && rec[key].trim()) {
-        const extraPath =
-          key !== 'path' && typeof rec.path === 'string' && rec.path.trim()
-            ? `\n路径：\`${rec.path.trim()}\``
-            : ''
-        return `${rec[key].trim()}${extraPath}`
+        const extras: string[] = []
+        if (key !== 'path' && typeof rec.path === 'string' && rec.path.trim()) {
+          extras.push(`路径：\`${rec.path.trim()}\``)
+        }
+        if (typeof rec.attachmentPath === 'string' && rec.attachmentPath.trim()) {
+          extras.push(`原图附件：\`${rec.attachmentPath.trim()}\``)
+        }
+        return extras.length > 0 ? `${rec[key].trim()}\n${extras.join('\n')}` : rec[key].trim()
       }
     }
     try {

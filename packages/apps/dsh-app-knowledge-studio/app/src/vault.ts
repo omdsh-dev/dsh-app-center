@@ -53,6 +53,20 @@ export function sanitizeNoteFileName(title: string): string {
   return cleaned || '未命名笔记'
 }
 
+export function sanitizeAttachmentFileName(filename: string): string {
+  const raw = String(filename || '').trim().replace(/^.*[\\/]/, '')
+  const dotIdx = raw.lastIndexOf('.')
+  const rawBase = dotIdx > 0 ? raw.slice(0, dotIdx) : raw
+  const rawExt = dotIdx > 0 ? raw.slice(dotIdx).replace(/[^a-zA-Z0-9.]/g, '').slice(0, 16) : ''
+  const cleanBase = rawBase
+    .replace(/[\\/:*?"<>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+/, '')
+    .slice(0, 80)
+    .trim()
+  return `${cleanBase || 'attachment'}${rawExt}`
+}
+
 export function countWords(text: string): number {
   const s = String(text || '').trim()
   if (!s) return 0
@@ -464,6 +478,7 @@ export class KnowledgeVault {
       tags,
       sourceType: parsed.obsidian.source?.startsWith('http') ? 'url' : 'note',
       sourceRef: parsed.obsidian.source || normRel,
+      attachmentPath: parsed.obsidian.attachment,
       notePath: normRel,
       excerpt: extractExcerpt(parsed.body, 140),
       wordCount: countWords(parsed.body),
@@ -515,7 +530,12 @@ export class KnowledgeVault {
           if (!isVisibleObsidianRelPath(rel)) continue
 
           if (entry.isDirectory) {
-            if (rel !== 'Exports' && !rel.startsWith('Exports/')) {
+            if (
+              rel !== 'Exports' &&
+              !rel.startsWith('Exports/') &&
+              rel !== 'attachments' &&
+              !rel.startsWith('attachments/')
+            ) {
               for (const anc of expandFolderAncestors(rel)) folderSet.add(anc)
             }
             continue
@@ -952,6 +972,8 @@ export class KnowledgeVault {
     sourceType?: KnowledgeItem['sourceType']
     sourceRef?: string
     summary?: string
+    attachmentPath?: string
+    extraFrontmatter?: Record<string, string | string[]>
   }): Promise<{ item: KnowledgeItem; markdown: string }> {
     const folder = normalizeFolderPath(opts.topic || '')
     const cleanFolder = folder === '全部' || folder === '未分类' ? '' : folder
@@ -969,6 +991,9 @@ export class KnowledgeVault {
         created: today,
         updated: today,
         source: opts.sourceRef && opts.sourceRef !== '手动创建' ? opts.sourceRef : undefined,
+        summary: opts.summary,
+        attachment: opts.attachmentPath,
+        extra: opts.extraFrontmatter,
       },
       body,
     )
@@ -978,6 +1003,7 @@ export class KnowledgeVault {
     item.title = opts.title.trim() || item.title
     if (opts.sourceType) item.sourceType = opts.sourceType
     if (opts.summary) item.summary = opts.summary
+    if (opts.attachmentPath) item.attachmentPath = opts.attachmentPath
 
     this.rawContentCache.set(item.id, fullMd)
     this.bodyCache.set(item.id, body)
@@ -987,6 +1013,81 @@ export class KnowledgeVault {
     }
     this.notifyStorageSync()
     return { item, markdown: body }
+  }
+
+  /**
+   * Save an original non-MD source file into `<vaultRoot>/attachments/` without overwriting
+   * existing files, returning the vault-relative path (e.g. `attachments/report.pdf`).
+   */
+  async saveAttachmentBytes(filename: string, bytes: Uint8Array): Promise<string | null> {
+    const cleanName = sanitizeAttachmentFileName(filename)
+    const relPath = await this.allocateUniqueAttachmentRelPath(cleanName)
+    if (window.DSHApp?.system?.mkdir) {
+      await window.DSHApp.system.mkdir({ path: this.resolvePath('attachments') }).catch(() => {})
+    }
+    const saved = await this.writeBinaryFile(relPath, bytes)
+    return saved ? relPath : null
+  }
+
+  /**
+   * Save a base64-encoded original file into `<vaultRoot>/attachments/`.
+   */
+  async saveAttachmentBase64(filename: string, base64: string): Promise<string | null> {
+    const sys = window.DSHApp?.system
+    if (!sys?.writeFile || !this.fsAvailable) return null
+    const cleanName = sanitizeAttachmentFileName(filename)
+    const relPath = await this.allocateUniqueAttachmentRelPath(cleanName)
+    if (sys.mkdir) {
+      await sys.mkdir({ path: this.resolvePath('attachments') }).catch(() => {})
+    }
+    await sys.writeFile({
+      path: this.resolvePath(relPath),
+      content: base64,
+      encoding: 'base64',
+    })
+    return relPath
+  }
+
+  /**
+   * Copy a local file from disk into `<vaultRoot>/attachments/` so non-MD originals stay
+   * self-contained inside the Obsidian workspace.
+   */
+  async copyLocalFileToAttachments(sourceAbsPath: string, filename?: string): Promise<string | null> {
+    const sys = window.DSHApp?.system
+    if (!sys?.readFile || !sys?.writeFile || !this.fsAvailable) return null
+    const baseName = filename || sourceAbsPath.replace(/\/+$/, '').split('/').pop() || 'attachment'
+    const res = await sys.readFile({ path: sourceAbsPath, encoding: 'base64' })
+    if (!res?.content) return null
+    return await this.saveAttachmentBase64(baseName, res.content)
+  }
+
+  private async allocateUniqueAttachmentRelPath(cleanFileName: string): Promise<string> {
+    const dotIdx = cleanFileName.lastIndexOf('.')
+    const base = dotIdx > 0 ? cleanFileName.slice(0, dotIdx) : cleanFileName
+    const ext = dotIdx > 0 ? cleanFileName.slice(dotIdx) : ''
+    const existing = new Set<string>()
+    const sys = window.DSHApp?.system
+    if (sys?.listDir && this.fsAvailable) {
+      try {
+        const listed = await sys.listDir({
+          path: this.resolvePath('attachments'),
+          recursive: false,
+          includeHidden: false,
+        })
+        for (const e of listed?.entries || []) {
+          if (!e.isDirectory && e.name) existing.add(e.name.toLowerCase())
+        }
+      } catch {
+        // attachments dir may not exist yet
+      }
+    }
+    let candidate = `${base}${ext}`
+    let counter = 2
+    while (existing.has(candidate.toLowerCase()) && counter < 1000) {
+      candidate = `${base} ${counter}${ext}`
+      counter += 1
+    }
+    return `attachments/${candidate}`
   }
 
   /**
@@ -1085,6 +1186,8 @@ export class KnowledgeVault {
         created: (item.createdAt || new Date().toISOString()).slice(0, 10),
         updated: new Date().toISOString().slice(0, 10),
         source: existingFm.source,
+        summary: existingFm.summary,
+        attachment: existingFm.attachment,
         extra: existingFm.extra,
       },
       nextBody,

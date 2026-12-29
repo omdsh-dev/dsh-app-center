@@ -9,8 +9,8 @@
 
 - **主视图**：`ui/index.html`（逻辑编写于 `src/main.ts`，构建输出 `ui/dist/main.js`），采用统一单行 `44px` `.dsh-topbar`，同时兼容 DSH 侧栏嵌入（`--dsh-host-right-inset`）与独立 `.app` `hiddenInset` 窗口（`--dsh-safe-top-left` / `--dsh-safe-top-right`）。
 - **悬浮胶囊**：`ui/floating.html`（逻辑编写于 `src/floating.ts`），由单一常驻 `DSH App Center Helper.app` 托管，内层填满 `100% × 100%` 零双重描边并保留 `×` 与 `Esc` 收起。
-- **存储与设置**：UI 偏好走 `<appId>.*` `localStorage`；持久化业务数据走 `<appDir>/data/*.json` 版本化文件（React 应用推荐 `createVersionedAppStore`）；用户可配选项声明在 `app.json` `settings` 并通过 `DSHApp.settings.get()` / `onChange` 读取。
-- **AI 与能力调用**：无状态工具任务走直连 `DSHApp.llm.complete/stream`（零会话创建）；文档/图像识别走 `DSHApp.ocr.recognize`；联网搜索走 `DSHApp.search.web`；多轮对话走隐藏标签会话 `DSHApp.agent.*`（常规问答用 `standard`，需工具/代码才用 `ptc`）；重度研究委派走 `DSHApp.dsh.delegateSession`；免手动语音走 `DSHApp.stt.*AutoListen`。
+- **存储与设置**：UI 偏好走 `<appId>.*` `localStorage`；小体量业务数据走 `<appDir>/data/*.json` 版本化文件（React 应用推荐 `createVersionedAppStore`）；大数据量/日志/历史/全文索引优先在 `headless` 脚本中用 Node 22+ `node:sqlite` `DatabaseSync` + WAL 存 `<appDir>/data/<name>.db`（`data/`、`*.db-wal`、`*.db-shm` 已被 `.gitignore` 忽略）；用户可配选项声明在 `app.json` `settings` 并通过 `DSHApp.settings.get()` / `onChange` 读取。
+- **AI、入库与交互**：无状态工具任务走直连 `DSHApp.llm.complete/stream`（零会话创建；轻量打标/分类限采样 ≤ 3,000 字且 `maxTokens: 300–450`）；入库保原文（非 MD 原件存 `attachments/`，`headless` 入库脚本仅返回短回执）；文档/图像识别走 `DSHApp.ocr.recognize`；联网搜索走 `DSHApp.search.web`；多轮对话走隐藏标签会话 `DSHApp.agent.*`（常规问答用 `standard`，需工具/代码才用 `ptc`）；重度研究委派走 `DSHApp.dsh.delegateSession`；免手动语音走 `DSHApp.stt.*AutoListen`。
 
 ## 数据、权限与对外能力暴露
 

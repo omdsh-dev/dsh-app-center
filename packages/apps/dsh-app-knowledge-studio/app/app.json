@@ -4,7 +4,7 @@
   "packageName": "dsh-app-knowledge-studio",
   "name": "随记",
   "description": "100% 兼容 Obsidian 原生 Markdown 工作区的双向链接知识库与全能悬浮胶囊：可直接打开本地 Obsidian 文件夹，主页汇聚万能输入/拖拽转写与交互式关系图谱，支持 GenUI 可视化、拖拽上下文对话与一键导出 Word (.docx) / PPT (.pptx)。",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "category": "productivity",
   "highlights": [
     "100% 兼容原生 Obsidian Vault（支持直接打开本地 Obsidian 文件夹）",
@@ -260,9 +260,13 @@
               "items": { "type": "string" },
               "description": "可选：自动追加的 [[双向链接]] 笔记标题列表"
             },
+            "summary": {
+              "type": "string",
+              "description": "可选：60字以内简短摘要（仅写入 YAML frontmatter，不替代正文）"
+            },
             "source": {
               "type": "string",
-              "description": "可选：来源网页 URL（http(s)://...）或本地文本文件路径；当未提供 content 时会在后台静默抓取/读取并入库"
+              "description": "可选：来源网页 URL（http(s)://...）或本地文件路径；当未提供 content 时会在后台保原文转为 Markdown 并将非 MD 原件同步存入 attachments/"
             },
             "append": {
               "type": "boolean",
@@ -282,6 +286,7 @@
             "saved": { "type": "boolean" },
             "path": { "type": "string" },
             "absPath": { "type": "string" },
+            "attachmentPath": { "type": "string" },
             "title": { "type": "string" },
             "folder": { "type": "string" },
             "tags": {
@@ -289,6 +294,7 @@
               "items": { "type": "string" }
             },
             "wordCount": { "type": "integer" },
+            "excerpt": { "type": "string" },
             "appended": { "type": "boolean" },
             "vaultPath": { "type": "string" }
           },
@@ -299,7 +305,7 @@
         "name": "exitAndIngestNote",
         "title": "退出并入库",
         "runtimeToolName": "suiji_exit_and_ingest",
-        "description": "在后台以原子写入方式将用户的随手记录、想法、备忘或整理好的 Markdown 笔记直接保存为当前 Obsidian 工作区的标准 .md 双链笔记，并返回保存结果以简洁结束本轮对话。",
+        "description": "在后台以原子写入方式将文本或本地文件/网页链接保原文转为标准 Obsidian .md 笔记写入工作区（非 MD 原件自动存入 attachments/ 附件）；入库文件或网页时直接传 source 即可免去全文灌入上下文。",
         "mode": "headless",
         "handler": "handlers/save-note.mjs",
         "readOnly": false,
@@ -307,17 +313,17 @@
         "allowOtherApps": false,
         "allowDsh": false,
         "allowPlugins": false,
-        "timeoutMs": 15000,
+        "timeoutMs": 45000,
         "inputSchema": {
           "type": "object",
           "properties": {
             "content": {
               "type": "string",
-              "description": "要入库的 Markdown 笔记正文（无需重复一级标题）"
+              "description": "可选：要入库的完整 Markdown 正文（若传入 source 入库本地文件/网页，可省略 content 以直接保原文转换并存原件附件）"
             },
             "title": {
               "type": "string",
-              "description": "可选：精炼中文笔记标题（留空时从正文首行自动生成）"
+              "description": "可选：精炼标题（留空时从文件名、网页标题或正文首行自动提取）"
             },
             "folder": {
               "type": "string",
@@ -328,6 +334,10 @@
               "items": { "type": "string" },
               "description": "可选：标签列表（不带 # 前缀）"
             },
+            "summary": {
+              "type": "string",
+              "description": "可选：60字以内摘要（仅写入 YAML frontmatter，不替代正文）"
+            },
             "links": {
               "type": "array",
               "items": { "type": "string" },
@@ -335,14 +345,13 @@
             },
             "source": {
               "type": "string",
-              "description": "可选：来源网页 URL 或本地文件路径，记录在 YAML frontmatter 的 source 字段中"
+              "description": "可选：来源网页 URL 或本地文件绝对路径；提供后会自动保原文转 Markdown 并将非 MD 原件存入 attachments/"
             },
             "vaultPath": {
               "type": "string",
               "description": "可选：目标 Obsidian 工作区绝对路径（留空自动读取随记当前配置的 Vault）"
             }
           },
-          "required": ["content"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -353,12 +362,14 @@
             "title": { "type": "string" },
             "path": { "type": "string" },
             "absPath": { "type": "string" },
+            "attachmentPath": { "type": "string" },
             "folder": { "type": "string" },
             "tags": {
               "type": "array",
               "items": { "type": "string" }
             },
             "wordCount": { "type": "integer" },
+            "excerpt": { "type": "string" },
             "vaultPath": { "type": "string" }
           },
           "required": ["saved", "shouldExit", "title", "path"]
@@ -368,7 +379,7 @@
         "name": "extractSource",
         "title": "提取来源内容",
         "runtimeToolName": "suiji_extract_source",
-        "description": "确定性快速提取网页 URL（HTTP 抓取正文）或本地文件（纯文本直接读取、PDF/DOCX/PPTX/图片调用 DeepSeek OCR、音频调用语音转写），内部零嵌套 LLM/Agent；返回纯文本后由你在同一轮中整理并调用 suiji_exit_and_ingest 入库。",
+        "description": "确定性快速读取网页 URL 或本地文件节选（默认上限 8,000 字，避免撑爆上下文）。注意：若目标是直接入库文件/网页，请优先直接调用 suiji_exit_and_ingest({ source }) 一步保原文入库并存附件。",
         "mode": "headless",
         "handler": "handlers/extract-source.mjs",
         "readOnly": true,
@@ -387,9 +398,9 @@
             "maxChars": {
               "type": "integer",
               "minimum": 1000,
-              "maximum": 60000,
-              "default": 24000,
-              "description": "可选：最大返回字符数（默认 24000）"
+              "maximum": 24000,
+              "default": 8000,
+              "description": "可选：最大返回字符数（默认 8000，最大 24000）"
             }
           },
           "required": ["source"],

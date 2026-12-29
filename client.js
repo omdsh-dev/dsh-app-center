@@ -36865,11 +36865,14 @@ var import_react23 = require("react");
 
 // packages/dsh-app-ui/dist/index.js
 var import_react8 = require("react");
+var import_react_dom = require("react-dom");
 var import_react9 = require("react");
 var import_react10 = require("react");
+var import_react_dom2 = require("react-dom");
 var import_jsx_runtime6 = require("react/jsx-runtime");
 var import_jsx_runtime7 = require("react/jsx-runtime");
 var import_react11 = require("react");
+var import_react_dom3 = require("react-dom");
 var import_jsx_runtime8 = require("react/jsx-runtime");
 var import_react12 = require("react");
 var import_jsx_runtime9 = require("react/jsx-runtime");
@@ -36890,6 +36893,7 @@ var import_jsx_runtime17 = require("react/jsx-runtime");
 var import_react19 = __toESM(require("react"), 1);
 var import_jsx_runtime18 = require("react/jsx-runtime");
 var import_react20 = require("react");
+var import_react_dom4 = require("react-dom");
 var import_jsx_runtime19 = require("react/jsx-runtime");
 function QuietSpinner2({ size = 14, className }) {
   const rays = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
@@ -37321,6 +37325,48 @@ function renderItemLeading(item, char) {
   }
   return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(SparklesIcon2, { size: 15, className: "dui-trigger-item-icon" });
 }
+function computeTriggerPopoverPosition(input2) {
+  const margin = input2.margin ?? 8;
+  const gap = input2.gap ?? 6;
+  const vw = Math.max(180, Math.round(input2.viewportWidth || 1024));
+  const vh = Math.max(160, Math.round(input2.viewportHeight || 768));
+  const preferredMaxHeight = input2.preferredMaxHeight ?? 320;
+  const preferredPlacement = input2.preferredPlacement ?? "above";
+  const availW = Math.max(140, vw - margin * 2);
+  const anchorW = typeof input2.anchorRect.width === "number" && input2.anchorRect.width > 0 ? input2.anchorRect.width : Math.max(0, input2.anchorRect.right - input2.anchorRect.left);
+  const minW = Math.min(input2.minWidth ?? 200, availW);
+  const maxW = Math.min(input2.maxWidth ?? availW, availW);
+  const width = Math.round(Math.min(maxW, Math.max(minW, anchorW)));
+  const maxLeft = Math.max(margin, vw - width - margin);
+  const left = Math.round(Math.max(margin, Math.min(input2.anchorRect.left, maxLeft)));
+  const spaceAbove = input2.anchorRect.top - margin - gap;
+  const spaceBelow = vh - input2.anchorRect.bottom - margin - gap;
+  const flipThreshold = Math.min(180, preferredMaxHeight);
+  let placement = preferredPlacement;
+  if (preferredPlacement === "above" && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
+    placement = "below";
+  } else if (preferredPlacement === "below" && spaceBelow < flipThreshold && spaceAbove > spaceBelow) {
+    placement = "above";
+  }
+  const minComfortableH = Math.min(80, Math.max(48, vh - margin * 2));
+  if (placement === "above") {
+    const rawBottom = Math.round(vh - input2.anchorRect.top + gap);
+    const maxBottom = Math.max(margin, vh - margin - minComfortableH);
+    const bottom = Math.max(margin, Math.min(rawBottom, maxBottom));
+    const maxHeight2 = Math.round(
+      Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - bottom - margin))
+    );
+    return { left, bottom, width, maxHeight: maxHeight2, placement };
+  }
+  const rawTop = Math.round(input2.anchorRect.bottom + gap);
+  const maxTop = Math.max(margin, vh - margin - minComfortableH);
+  const top = Math.max(margin, Math.min(rawTop, maxTop));
+  const maxHeight = Math.round(
+    Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - top - margin))
+  );
+  return { left, top, width, maxHeight, placement };
+}
+var useIsomorphicLayoutEffect = typeof window !== "undefined" ? import_react10.useLayoutEffect : import_react10.useEffect;
 function ComposerTriggerPopover({
   open: open2,
   char,
@@ -37335,10 +37381,73 @@ function ComposerTriggerPopover({
   className,
   onHoverIndex,
   onSelectItem,
-  popoverRef
+  popoverRef,
+  anchorRef,
+  portal = true
 }) {
   const listRef = (0, import_react10.useRef)(null);
+  const localPopoverRef = (0, import_react10.useRef)(null);
+  const [popoverPos, setPopoverPos] = (0, import_react10.useState)(null);
+  const [inheritedTheme, setInheritedTheme] = (0, import_react10.useState)(void 0);
   const grouped = (0, import_react10.useMemo)(() => groupComposerTriggerItems(items), [items]);
+  const setPopoverEl = (0, import_react10.useCallback)(
+    (el) => {
+      localPopoverRef.current = el;
+      if (popoverRef && "current" in popoverRef) {
+        ;
+        popoverRef.current = el;
+      }
+    },
+    [popoverRef]
+  );
+  const shouldPortal = portal && Boolean(anchorRef) && typeof document !== "undefined" && Boolean(document.body);
+  const updatePopoverPosition = (0, import_react10.useCallback)(() => {
+    if (!shouldPortal || typeof window === "undefined") return;
+    const anchor2 = anchorRef?.current;
+    if (!anchor2) return;
+    const rect = anchor2.getBoundingClientRect();
+    setPopoverPos(
+      computeTriggerPopoverPosition({
+        anchorRect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width
+        },
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        preferredPlacement: placement
+      })
+    );
+    const theme = anchor2.closest("[data-theme]")?.getAttribute("data-theme") || void 0;
+    setInheritedTheme(theme);
+  }, [anchorRef, placement, shouldPortal]);
+  useIsomorphicLayoutEffect(() => {
+    if (!open2 || !shouldPortal) {
+      setPopoverPos(null);
+      return void 0;
+    }
+    updatePopoverPosition();
+    const onReflow = (ev) => {
+      if (localPopoverRef.current && ev.target instanceof Node && localPopoverRef.current.contains(ev.target)) {
+        return;
+      }
+      updatePopoverPosition();
+    };
+    window.addEventListener("resize", onReflow);
+    window.addEventListener("scroll", onReflow, true);
+    let ro = null;
+    if (anchorRef?.current && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => updatePopoverPosition());
+      ro.observe(anchorRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", onReflow);
+      window.removeEventListener("scroll", onReflow, true);
+      ro?.disconnect();
+    };
+  }, [open2, shouldPortal, updatePopoverPosition, anchorRef]);
   (0, import_react10.useEffect)(() => {
     if (!open2 || !listRef.current) return;
     const activeEl = listRef.current.querySelector('[data-active="true"]');
@@ -37352,13 +37461,29 @@ function ComposerTriggerPopover({
   const totalCount = grouped.flatItems.length;
   const clampedActive = totalCount > 0 ? Math.max(0, Math.min(activeIndex, totalCount - 1)) : -1;
   const showHeader = !grouped.hasGroups || Boolean(query && query.trim().length > 0);
-  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
+  const usePortaledLayout = shouldPortal && popoverPos !== null;
+  const effectivePlacement = usePortaledLayout ? popoverPos.placement : placement;
+  const popoverStyle = usePortaledLayout ? {
+    position: "fixed",
+    left: `${popoverPos.left}px`,
+    right: "auto",
+    top: popoverPos.top !== void 0 ? `${popoverPos.top}px` : void 0,
+    bottom: popoverPos.bottom !== void 0 ? `${popoverPos.bottom}px` : void 0,
+    width: `${popoverPos.width}px`,
+    maxHeight: `${popoverPos.maxHeight}px`
+  } : void 0;
+  const popoverEl = /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
     "div",
     {
-      ref: popoverRef,
-      className: ["dui-trigger-popover", className || ""].filter(Boolean).join(" "),
-      "data-placement": placement,
+      ref: setPopoverEl,
+      className: [
+        shouldPortal ? "dui-root dui-trigger-popover dui-trigger-popover-portaled" : "dui-trigger-popover",
+        className || ""
+      ].filter(Boolean).join(" "),
+      "data-theme": shouldPortal ? inheritedTheme : void 0,
+      "data-placement": effectivePlacement,
       "data-grouped": grouped.hasGroups ? "true" : void 0,
+      style: popoverStyle,
       role: "listbox",
       "aria-label": resolvedTitle,
       children: [
@@ -37420,11 +37545,17 @@ function ComposerTriggerPopover({
       ]
     }
   );
+  if (shouldPortal) {
+    return (0, import_react_dom2.createPortal)(popoverEl, document.body);
+  }
+  return popoverEl;
 }
 function useComposerTriggers({
   value,
   onChange,
   textareaRef,
+  anchorRef,
+  portal = true,
   triggers,
   disabled = false,
   placement = "above",
@@ -37628,6 +37759,7 @@ function useComposerTriggers({
     [syncCursor]
   );
   const isOpen = Boolean(activeTrigger);
+  const resolvedAnchorRef = anchorRef ?? textareaRef;
   const popoverProps = (0, import_react10.useMemo)(
     () => ({
       open: isOpen,
@@ -37642,9 +37774,22 @@ function useComposerTriggers({
       locale,
       onHoverIndex: setActiveIndex,
       onSelectItem: selectItem,
-      popoverRef
+      popoverRef,
+      anchorRef: resolvedAnchorRef,
+      portal
     }),
-    [isOpen, activeTrigger, items, loading, activeIndex, placement, locale, selectItem]
+    [
+      isOpen,
+      activeTrigger,
+      items,
+      loading,
+      activeIndex,
+      placement,
+      locale,
+      selectItem,
+      resolvedAnchorRef,
+      portal
+    ]
   );
   return {
     isOpen,
@@ -37853,6 +37998,47 @@ function buildNextModelSelection(model, providerId, currentSelection) {
     ...reasoningEffort ? { reasoningEffort } : {}
   };
 }
+function computeModelPopoverPosition(input2) {
+  const margin = input2.margin ?? 8;
+  const gap = input2.gap ?? 6;
+  const vw = Math.max(180, Math.round(input2.viewportWidth || 1024));
+  const vh = Math.max(160, Math.round(input2.viewportHeight || 768));
+  const preferredWidth = input2.preferredWidth ?? 280;
+  const preferredMaxHeight = input2.preferredMaxHeight ?? 360;
+  const preferredPlacement = input2.preferredPlacement ?? "above";
+  const availW = Math.max(140, vw - margin * 2);
+  const width = Math.round(Math.min(preferredWidth, availW));
+  const preferredLeft = input2.triggerRect.right - width;
+  const maxLeft = Math.max(margin, vw - width - margin);
+  const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)));
+  const spaceAbove = input2.triggerRect.top - margin - gap;
+  const spaceBelow = vh - input2.triggerRect.bottom - margin - gap;
+  const flipThreshold = Math.min(200, preferredMaxHeight);
+  let placement = preferredPlacement;
+  if (preferredPlacement === "above" && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
+    placement = "below";
+  } else if (preferredPlacement === "below" && spaceBelow < flipThreshold && spaceAbove > spaceBelow) {
+    placement = "above";
+  }
+  const minComfortableHeight = Math.min(80, Math.max(48, vh - margin * 2));
+  if (placement === "above") {
+    const rawBottom = Math.round(vh - input2.triggerRect.top + gap);
+    const maxBottom = Math.max(margin, vh - margin - minComfortableHeight);
+    const bottom = Math.max(margin, Math.min(rawBottom, maxBottom));
+    const maxHeight2 = Math.round(
+      Math.min(preferredMaxHeight, Math.max(minComfortableHeight, vh - bottom - margin))
+    );
+    return { left, bottom, width, maxHeight: maxHeight2, placement };
+  }
+  const rawTop = Math.round(input2.triggerRect.bottom + gap);
+  const maxTop = Math.max(margin, vh - margin - minComfortableHeight);
+  const top = Math.max(margin, Math.min(rawTop, maxTop));
+  const maxHeight = Math.round(
+    Math.min(preferredMaxHeight, Math.max(minComfortableHeight, vh - top - margin))
+  );
+  return { left, top, width, maxHeight, placement };
+}
+var useIsomorphicLayoutEffect2 = typeof window !== "undefined" ? import_react11.useLayoutEffect : import_react11.useEffect;
 function ModelSelectorPopover({
   value,
   catalog: controlledCatalog,
@@ -37870,10 +38056,35 @@ function ModelSelectorPopover({
   const [switching, setSwitching] = (0, import_react11.useState)(false);
   const [open2, setOpen] = (0, import_react11.useState)(false);
   const [query, setQuery] = (0, import_react11.useState)("");
+  const [popoverPos, setPopoverPos] = (0, import_react11.useState)(null);
+  const [inheritedTheme, setInheritedTheme] = (0, import_react11.useState)(void 0);
   const rootRef = (0, import_react11.useRef)(null);
   const triggerRef = (0, import_react11.useRef)(null);
+  const popoverRef = (0, import_react11.useRef)(null);
   const searchRef = (0, import_react11.useRef)(null);
   const autoSelectedRef = (0, import_react11.useRef)(false);
+  const updatePopoverPosition = (0, import_react11.useCallback)(() => {
+    if (typeof window === "undefined") return;
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    setPopoverPos(
+      computeModelPopoverPosition({
+        triggerRect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width
+        },
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        preferredPlacement: placement
+      })
+    );
+    const theme = rootRef.current?.closest("[data-theme]")?.getAttribute("data-theme") || void 0;
+    setInheritedTheme(theme);
+  }, [placement]);
   const catalog = controlledCatalog !== void 0 ? controlledCatalog : loadedCatalog;
   const fetchCatalog = (0, import_react11.useCallback)(async () => {
     if (controlledCatalog !== void 0) return;
@@ -37900,12 +38111,39 @@ function ModelSelectorPopover({
     }
     void fetchCatalog();
   }, [controlledCatalog, fetchCatalog, autoSelectDefault, value, onChange]);
+  useIsomorphicLayoutEffect2(() => {
+    if (!open2) {
+      setPopoverPos(null);
+      return void 0;
+    }
+    updatePopoverPosition();
+    const onReflow = (ev) => {
+      if (popoverRef.current && ev.target instanceof Node && popoverRef.current.contains(ev.target)) {
+        return;
+      }
+      updatePopoverPosition();
+    };
+    window.addEventListener("resize", onReflow);
+    window.addEventListener("scroll", onReflow, true);
+    let ro = null;
+    if (triggerRef.current && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => updatePopoverPosition());
+      ro.observe(triggerRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", onReflow);
+      window.removeEventListener("scroll", onReflow, true);
+      ro?.disconnect();
+    };
+  }, [open2, updatePopoverPosition]);
   (0, import_react11.useEffect)(() => {
     if (!open2) return void 0;
     const onMouseDown = (ev) => {
-      if (rootRef.current && !rootRef.current.contains(ev.target)) {
-        setOpen(false);
-      }
+      const target = ev.target;
+      if (!target) return;
+      if (rootRef.current?.contains(target)) return;
+      if (popoverRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKeyDown = (ev) => {
       if (ev.key === "Escape") {
@@ -37981,6 +38219,7 @@ function ModelSelectorPopover({
                 setOpen(false);
               } else {
                 setQuery("");
+                updatePopoverPosition();
                 setOpen(true);
                 if (controlledCatalog === void 0) {
                   void fetchCatalog();
@@ -38000,91 +38239,130 @@ function ModelSelectorPopover({
             ]
           }
         ),
-        open2 && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
-          "div",
-          {
-            className: "dui-model-popover",
-            "data-placement": placement,
-            role: "menu",
-            "aria-label": locale === "en" ? "Select model" : "\u9009\u62E9\u6A21\u578B",
-            children: [
-              showSearch && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dui-model-search-wrap", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(SearchIcon2, { size: 13, className: "dui-model-search-icon" }),
-                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
-                  "input",
+        open2 && (() => {
+          const isPortaled = typeof document !== "undefined" && Boolean(document.body);
+          const effectivePlacement = popoverPos?.placement ?? placement;
+          const popoverStyle = popoverPos ? {
+            position: "fixed",
+            left: `${popoverPos.left}px`,
+            right: "auto",
+            top: popoverPos.top !== void 0 ? `${popoverPos.top}px` : void 0,
+            bottom: popoverPos.bottom !== void 0 ? `${popoverPos.bottom}px` : void 0,
+            width: `${popoverPos.width}px`,
+            maxHeight: `${popoverPos.maxHeight}px`
+          } : void 0;
+          const popoverEl = /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+            "div",
+            {
+              ref: popoverRef,
+              className: isPortaled ? "dui-root dui-model-popover dui-model-popover-portaled" : "dui-model-popover",
+              "data-theme": isPortaled ? inheritedTheme : void 0,
+              "data-placement": effectivePlacement,
+              style: popoverStyle,
+              role: "menu",
+              "aria-label": locale === "en" ? "Select model" : "\u9009\u62E9\u6A21\u578B",
+              children: [
+                showSearch && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dui-model-search-wrap", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(SearchIcon2, { size: 13, className: "dui-model-search-icon" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+                    "input",
+                    {
+                      ref: searchRef,
+                      type: "text",
+                      className: "dui-model-search",
+                      value: query,
+                      placeholder: locale === "en" ? "Filter models\u2026" : "\u641C\u7D22\u6A21\u578B\u2026",
+                      "aria-label": locale === "en" ? "Filter models" : "\u641C\u7D22\u6A21\u578B",
+                      onChange: (e) => setQuery(e.target.value)
+                    }
+                  )
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dui-model-list", children: filteredGroups.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dui-model-empty", children: locale === "en" ? "No matching models" : "\u672A\u627E\u5230\u5339\u914D\u7684\u6A21\u578B" }) : filteredGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+                  "div",
                   {
-                    ref: searchRef,
-                    type: "text",
-                    className: "dui-model-search",
-                    value: query,
-                    placeholder: locale === "en" ? "Filter models\u2026" : "\u641C\u7D22\u6A21\u578B\u2026",
-                    "aria-label": locale === "en" ? "Filter models" : "\u641C\u7D22\u6A21\u578B",
-                    onChange: (e) => setQuery(e.target.value)
-                  }
-                )
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dui-model-list", children: filteredGroups.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dui-model-empty", children: locale === "en" ? "No matching models" : "\u672A\u627E\u5230\u5339\u914D\u7684\u6A21\u578B" }) : filteredGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dui-model-group", role: "group", "aria-label": group.name, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dui-model-group-label", children: group.name }),
-                group.models.map((m) => {
-                  const isSelected = display.selection?.provider === group.id && display.selection?.model === m.id;
-                  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
-                    "button",
-                    {
-                      type: "button",
-                      role: "menuitemradio",
-                      "aria-checked": isSelected,
-                      "data-selected": isSelected ? "true" : void 0,
-                      className: "dui-model-option",
-                      disabled: switching,
-                      onClick: () => {
-                        const next = buildNextModelSelection(m, group.id, display.selection);
-                        const keepOpenForEffort = Boolean(m.reasoning && m.reasoning.efforts.length > 0 && !isSelected);
-                        void commit(next, !keepOpenForEffort);
-                      },
-                      children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dui-model-option-main", children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dui-model-option-name", children: m.name }),
-                          m.description && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dui-model-option-desc", children: m.description })
-                        ] }),
-                        isSelected && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dui-model-option-check", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(CheckIcon2, { size: 13 }) })
-                      ]
-                    },
-                    `${group.id}/${m.id}`
-                  );
-                })
-              ] }, group.id)) }),
-              display.supportedEfforts.length > 0 && display.selection && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dui-model-effort-section", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dui-model-effort-title", children: locale === "en" ? "Reasoning effort" : "\u63A8\u7406\u5F3A\u5EA6" }),
-                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dui-model-effort-pills", role: "group", "aria-label": locale === "en" ? "Reasoning effort" : "\u63A8\u7406\u5F3A\u5EA6", children: display.supportedEfforts.map((eff) => {
-                  const isActive = display.effortId === eff.id;
-                  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
-                    "button",
-                    {
-                      type: "button",
-                      className: "dui-model-effort-pill",
-                      "data-active": isActive ? "true" : void 0,
-                      "aria-pressed": isActive,
-                      disabled: switching,
-                      title: eff.description || eff.name,
-                      onClick: () => {
-                        void commit(
+                    className: "dui-model-group",
+                    role: "group",
+                    "aria-label": group.name,
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "dui-model-group-label", children: group.name }),
+                      group.models.map((m) => {
+                        const isSelected = display.selection?.provider === group.id && display.selection?.model === m.id;
+                        return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
+                          "button",
                           {
-                            provider: display.selection.provider,
-                            model: display.selection.model,
-                            reasoningEffort: eff.id
+                            type: "button",
+                            role: "menuitemradio",
+                            "aria-checked": isSelected,
+                            "data-selected": isSelected ? "true" : void 0,
+                            className: "dui-model-option",
+                            disabled: switching,
+                            onClick: () => {
+                              const next = buildNextModelSelection(m, group.id, display.selection);
+                              const keepOpenForEffort = Boolean(
+                                m.reasoning && m.reasoning.efforts.length > 0 && !isSelected
+                              );
+                              void commit(next, !keepOpenForEffort);
+                            },
+                            children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { className: "dui-model-option-main", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dui-model-option-name", children: m.name }),
+                                m.description && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dui-model-option-desc", children: m.description })
+                              ] }),
+                              isSelected && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dui-model-option-check", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(CheckIcon2, { size: 13 }) })
+                            ]
                           },
-                          true
+                          `${group.id}/${m.id}`
                         );
-                      },
-                      children: eff.name
-                    },
-                    eff.id
-                  );
-                }) })
-              ] })
-            ]
+                      })
+                    ]
+                  },
+                  group.id
+                )) }),
+                display.supportedEfforts.length > 0 && display.selection && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "dui-model-effort-section", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "dui-model-effort-title", children: locale === "en" ? "Reasoning effort" : "\u63A8\u7406\u5F3A\u5EA6" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+                    "div",
+                    {
+                      className: "dui-model-effort-pills",
+                      role: "group",
+                      "aria-label": locale === "en" ? "Reasoning effort" : "\u63A8\u7406\u5F3A\u5EA6",
+                      children: display.supportedEfforts.map((eff) => {
+                        const isActive = display.effortId === eff.id;
+                        return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+                          "button",
+                          {
+                            type: "button",
+                            className: "dui-model-effort-pill",
+                            "data-active": isActive ? "true" : void 0,
+                            "aria-pressed": isActive,
+                            disabled: switching,
+                            title: eff.description || eff.name,
+                            onClick: () => {
+                              void commit(
+                                {
+                                  provider: display.selection.provider,
+                                  model: display.selection.model,
+                                  reasoningEffort: eff.id
+                                },
+                                true
+                              );
+                            },
+                            children: eff.name
+                          },
+                          eff.id
+                        );
+                      })
+                    }
+                  )
+                ] })
+              ]
+            }
+          );
+          if (isPortaled) {
+            return (0, import_react_dom3.createPortal)(popoverEl, document.body);
           }
-        )
+          return popoverEl;
+        })()
       ]
     }
   );
@@ -38766,6 +39044,7 @@ function ChatComposer({
   const isControlled = value !== void 0;
   const text = isControlled ? value : internalValue;
   const textareaRef = (0, import_react9.useRef)(null);
+  const cardRef = (0, import_react9.useRef)(null);
   const setTextareaEl = (0, import_react9.useCallback)(
     (el) => {
       textareaRef.current = el;
@@ -38794,6 +39073,8 @@ function ChatComposer({
     value: text,
     onChange: setText,
     textareaRef,
+    anchorRef: cardRef,
+    portal: !(isCompactRect && triggerPlacement === "below"),
     triggers,
     disabled,
     placement: triggerPlacement,
@@ -39043,6 +39324,7 @@ function ChatComposer({
         /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
           "form",
           {
+            ref: cardRef,
             className: ["dui-composer-card", formClassName || ""].filter(Boolean).join(" "),
             "data-composer-card": "",
             onSubmit: handleFormSubmit,
@@ -41398,6 +41680,22 @@ function TimelineView({
     }
   );
 }
+function computeHistoryDrawerPosition(input2) {
+  const margin = input2.margin ?? 8;
+  const gap = input2.gap ?? 6;
+  const vw = Math.max(200, input2.viewportWidth || 1024);
+  const vh = Math.max(240, input2.viewportHeight || 768);
+  const preferredWidth = input2.preferredWidth ?? 340;
+  const maxDrawerHeight = input2.maxHeight ?? 460;
+  const width = Math.min(preferredWidth, Math.max(220, vw - margin * 2));
+  const preferredLeft = input2.triggerRect.right - width;
+  const maxLeft = Math.max(margin, vw - width - margin);
+  const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)));
+  const top = Math.round(Math.max(margin, input2.triggerRect.bottom + gap));
+  const availableHeight = Math.max(180, vh - top - margin);
+  const maxHeight = Math.round(Math.min(maxDrawerHeight, Math.floor(vh * 0.72), availableHeight));
+  return { left, top, width: Math.round(width), maxHeight };
+}
 var DEFAULT_MAX_QUOTE_PREVIEW_CHARS = 2400;
 var MIN_SELECTION_QUOTE_CHARS = 2;
 var SELECTION_SCROLL_DISMISS_PX = 8;
@@ -42889,6 +43187,7 @@ function AgentOutputView({
   const effectiveFoldCompleted = foldCompletedTurns !== void 0 ? foldCompletedTurns : stepDisplayMode !== "detailed";
   const selectionQuoteEnabled = enableSelectionQuote !== void 0 ? enableSelectionQuote : Boolean(showComposer || onAddContextChip);
   const [historyOpen, setHistoryOpen] = (0, import_react8.useState)(false);
+  const [historyDrawerStyle, setHistoryDrawerStyle] = (0, import_react8.useState)(null);
   const [userScrolledUp, setUserScrolledUp] = (0, import_react8.useState)(false);
   const [internalQuoteChips, setInternalQuoteChips] = (0, import_react8.useState)([]);
   const [selectionPopover, setSelectionPopover] = (0, import_react8.useState)(null);
@@ -42898,6 +43197,7 @@ function AgentOutputView({
   const popoverRef = (0, import_react8.useRef)(null);
   const composerTextareaRef = (0, import_react8.useRef)(null);
   const historyMenuRef = (0, import_react8.useRef)(null);
+  const historyDrawerRef = (0, import_react8.useRef)(null);
   const hadAskRef = (0, import_react8.useRef)(false);
   const pointerDownInStreamRef = (0, import_react8.useRef)(false);
   const quoteSeqRef = (0, import_react8.useRef)(0);
@@ -42939,12 +43239,50 @@ function AgentOutputView({
       });
     }
   }, [msgTailKey, userScrolledUp]);
+  const updateHistoryDrawerPosition = (0, import_react8.useCallback)(() => {
+    if (typeof window === "undefined") return;
+    const anchor2 = historyMenuRef.current;
+    if (!anchor2) return;
+    const rect = anchor2.getBoundingClientRect();
+    const pos = computeHistoryDrawerPosition({
+      triggerRect: {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom
+      },
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight
+    });
+    setHistoryDrawerStyle({
+      position: "fixed",
+      top: `${pos.top}px`,
+      left: `${pos.left}px`,
+      width: `${pos.width}px`,
+      maxHeight: `${pos.maxHeight}px`
+    });
+  }, []);
+  (0, import_react8.useLayoutEffect)(() => {
+    if (!historyOpen) {
+      setHistoryDrawerStyle(null);
+      return void 0;
+    }
+    updateHistoryDrawerPosition();
+    const onReflow = () => updateHistoryDrawerPosition();
+    window.addEventListener("resize", onReflow);
+    window.addEventListener("scroll", onReflow, true);
+    return () => {
+      window.removeEventListener("resize", onReflow);
+      window.removeEventListener("scroll", onReflow, true);
+    };
+  }, [historyOpen, updateHistoryDrawerPosition]);
   (0, import_react8.useEffect)(() => {
     if (!historyOpen) return void 0;
     const onPointerDown = (ev) => {
-      if (historyMenuRef.current && !historyMenuRef.current.contains(ev.target)) {
-        setHistoryOpen(false);
-      }
+      const target = ev.target;
+      if (historyMenuRef.current && target && historyMenuRef.current.contains(target)) return;
+      if (historyDrawerRef.current && target && historyDrawerRef.current.contains(target)) return;
+      setHistoryOpen(false);
     };
     document.addEventListener("mousedown", onPointerDown);
     return () => {
@@ -43313,23 +43651,37 @@ function AgentOutputView({
                   ]
                 }
               ),
-              historyOpen && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dui-history-drawer", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
-                SessionHistoryPanel,
-                {
-                  sessions: sessions ?? [],
-                  activeSessionId,
-                  locale,
-                  scopeFilters: historyScopeFilters,
-                  activeScopeFilter: activeHistoryScopeFilter,
-                  onScopeFilterChange: onHistoryScopeFilterChange,
-                  onSelectSession,
-                  onNewSession,
-                  onDeleteSession,
-                  onRenameSession,
-                  onTogglePinSession,
-                  onClose: () => setHistoryOpen(false)
+              historyOpen && (() => {
+                const drawerEl = /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+                  "div",
+                  {
+                    ref: historyDrawerRef,
+                    className: historyDrawerStyle ? "dui-root dui-history-drawer dui-history-drawer-portaled" : "dui-history-drawer",
+                    style: historyDrawerStyle ?? void 0,
+                    children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+                      SessionHistoryPanel,
+                      {
+                        sessions: sessions ?? [],
+                        activeSessionId,
+                        locale,
+                        scopeFilters: historyScopeFilters,
+                        activeScopeFilter: activeHistoryScopeFilter,
+                        onScopeFilterChange: onHistoryScopeFilterChange,
+                        onSelectSession,
+                        onNewSession,
+                        onDeleteSession,
+                        onRenameSession,
+                        onTogglePinSession,
+                        onClose: () => setHistoryOpen(false)
+                      }
+                    )
+                  }
+                );
+                if (typeof document !== "undefined" && document.body) {
+                  return (0, import_react_dom.createPortal)(drawerEl, document.body);
                 }
-              ) })
+                return drawerEl;
+              })()
             ] }),
             onNewSession && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
               "button",

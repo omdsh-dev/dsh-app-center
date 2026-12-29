@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-center-ui",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "Unified production UI tokens, AgentOutputView, CompactChatDock, and QuickEditOverlay for DSH App Center and DSH APPs.",
   "license": "MIT",

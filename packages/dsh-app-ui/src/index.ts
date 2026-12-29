@@ -6,6 +6,7 @@ export {
   AgentOutputView,
   buildSelectionQuoteChip,
   buildWorkStepsSummary,
+  computeHistoryDrawerPosition,
   computeSelectionPopoverPosition,
   formatElapsedMmSs,
   formatLiveActivityLabel,
@@ -16,6 +17,8 @@ export {
   stripSystemReminders,
   type AgentOutputViewProps,
   type BuildSelectionQuoteChipOptions,
+  type ComputeHistoryDrawerPositionInput,
+  type HistoryDrawerPosition,
   type SelectionPopoverPosition,
   type SelectionPopoverRect,
   type SelectionQuoteSource,
@@ -59,6 +62,7 @@ export {
 export {
   ModelSelectorPopover,
   buildNextModelSelection,
+  computeModelPopoverPosition,
   countCatalogModels,
   fetchGlobalModelCatalog,
   filterModelProviderGroups,
@@ -66,12 +70,15 @@ export {
   normalizeModelCatalogPayload,
   resolveActiveModelDisplay,
   type ActiveModelDisplay,
+  type ComputeModelPopoverPositionInput,
+  type ModelPopoverPosition,
   type ModelSelectorPopoverProps,
 } from './ModelSelectorPopover'
 
 export {
   ComposerTriggerPopover,
   applyComposerTriggerSelection,
+  computeTriggerPopoverPosition,
   detectComposerTrigger,
   filterComposerTriggerItems,
   fuzzyMatchComposerItem,
@@ -80,6 +87,8 @@ export {
   type ActiveComposerTrigger,
   type ComposerTriggerGroupSection,
   type ComposerTriggerPopoverProps,
+  type ComputeTriggerPopoverPositionInput,
+  type TriggerPopoverPosition,
   type UseComposerTriggersOptions,
   type UseComposerTriggersResult,
 } from './ComposerTriggers'

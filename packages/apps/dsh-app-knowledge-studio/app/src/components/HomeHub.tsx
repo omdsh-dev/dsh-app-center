@@ -21,6 +21,7 @@ import type { KnowledgeItem } from '../types'
 export interface HomeHubProps {
   items: KnowledgeItem[]
   ingestingCount: number
+  onShowIngestQueue?: () => void
   triggers?: ComposerTriggerConfig[]
   selectedModel: DuiModelSelection | null
   onModelChange: (next: DuiModelSelection) => void | Promise<void>
@@ -56,6 +57,7 @@ function formatQuietDate(iso?: string): string {
 export function HomeHub({
   items,
   ingestingCount,
+  onShowIngestQueue,
   triggers,
   selectedModel,
   onModelChange,
@@ -139,8 +141,10 @@ export function HomeHub({
               const files = Array.from(e.dataTransfer.files || [])
               if (files.length > 0) {
                 e.preventDefault()
-                e.stopPropagation()
                 setCardDragOver(false)
+                // Do NOT call stopPropagation() here if window listener handles overlay reset,
+                // or mark event handled so window listener clears overlay without double-ingesting!
+                ;(e.nativeEvent as DragEvent & { __suijiHandled?: boolean }).__suijiHandled = true
                 onDropFiles(files)
               }
             }}
@@ -166,18 +170,22 @@ export function HomeHub({
               minRows={3}
               placeholder={
                 cardDragOver
-                  ? '松开文件，立即转写为双链笔记…'
+                  ? '松开文件，立即转为 Markdown 并保留原件…'
                   : '随手记灵感、粘贴链接入库，或向知识库提问…'
               }
               leftSlot={
                 <div className="sj-hero-quiet-hint">
                   {ingestingCount > 0 ? (
-                    <span className="sj-hero-ingesting">
+                    <button
+                      type="button"
+                      className="sj-hero-ingesting sj-hero-ingesting-btn"
+                      onClick={onShowIngestQueue}
+                    >
                       <span className="sj-spinner" />
-                      正在解析入库 ({ingestingCount})…
-                    </span>
+                      正在入库 ({ingestingCount}) · 查看进度
+                    </button>
                   ) : (
-                    <span>支持拖入文件、粘贴网页链接，或按语音键口述</span>
+                    <span>拖入任意文件转为 Markdown 并留原件，或粘贴链接、语音口述</span>
                   )}
                 </div>
               }

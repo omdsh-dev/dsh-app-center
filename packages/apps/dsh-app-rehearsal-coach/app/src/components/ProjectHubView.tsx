@@ -9,6 +9,7 @@
  *   - Built-in 3 starter demo projects ready to try in 1 click
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   BriefcaseIcon,
   EditPenIcon,
@@ -66,21 +67,49 @@ export function ProjectHubView({
 }: ProjectHubViewProps) {
   const [filterMode, setFilterMode] = useState<'all' | RehearsalMode>('all')
   const [openMenuProjectId, setOpenMenuProjectId] = useState<string | null>(null)
+  const [cardMenuPos, setCardMenuPos] = useState<{ top: number; left: number } | null>(null)
   const menuContainerRef = useRef<HTMLDivElement | null>(null)
+  const cardMenuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!openMenuProjectId) return
+    if (!openMenuProjectId) {
+      setCardMenuPos(null)
+      return undefined
+    }
+    const updatePos = () => {
+      const rect = menuContainerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const menuW = 160
+      const menuH = 84
+      const margin = 8
+      const left = Math.max(margin, Math.min(rect.right - menuW, window.innerWidth - menuW - margin))
+      const top =
+        rect.bottom + 6 + menuH <= window.innerHeight - margin
+          ? rect.bottom + 6
+          : Math.max(margin, rect.top - menuH - 6)
+      setCardMenuPos({ top, left })
+    }
+    updatePos()
     const onDown = (e: MouseEvent) => {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node | null
+      if (
+        target &&
+        !menuContainerRef.current?.contains(target) &&
+        !cardMenuRef.current?.contains(target)
+      ) {
         setOpenMenuProjectId(null)
       }
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpenMenuProjectId(null)
     }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
@@ -267,34 +296,43 @@ export function ProjectHubView({
                           <MoreHorizontalIcon size={15} />
                         </button>
 
-                        {menuOpen && (
-                          <div className="rc-popover-menu rc-card-menu" role="menu">
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="rc-card-menu-item"
-                              onClick={() => {
-                                setOpenMenuProjectId(null)
-                                onEditProject(project)
-                              }}
+                        {menuOpen &&
+                          cardMenuPos &&
+                          typeof document !== 'undefined' &&
+                          createPortal(
+                            <div
+                              ref={cardMenuRef}
+                              className="rc-popover-menu rc-card-menu"
+                              role="menu"
+                              style={{ top: `${cardMenuPos.top}px`, left: `${cardMenuPos.left}px` }}
                             >
-                              <EditPenIcon size={13} />
-                              <span>编辑材料与设置</span>
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="rc-card-menu-item is-danger"
-                              onClick={() => {
-                                setOpenMenuProjectId(null)
-                                onDeleteProject(project.id)
-                              }}
-                            >
-                              <TrashBinIcon size={13} />
-                              <span>删除项目</span>
-                            </button>
-                          </div>
-                        )}
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="rc-card-menu-item"
+                                onClick={() => {
+                                  setOpenMenuProjectId(null)
+                                  onEditProject(project)
+                                }}
+                              >
+                                <EditPenIcon size={13} />
+                                <span>编辑材料与设置</span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="rc-card-menu-item is-danger"
+                                onClick={() => {
+                                  setOpenMenuProjectId(null)
+                                  onDeleteProject(project.id)
+                                }}
+                              >
+                                <TrashBinIcon size={13} />
+                                <span>删除项目</span>
+                              </button>
+                            </div>,
+                            document.body,
+                          )}
                       </div>
                     </div>
 

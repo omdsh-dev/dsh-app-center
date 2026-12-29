@@ -11,7 +11,7 @@ DSH Desktop (macOS)
 │  ├─ dsh-better-ask-user     Git Submodule：BetterAskUserService extends TypertRemoteService (betterAskUser/*) + 'better-ask-user.embedded-panel' + watchTimeout
 │  ├─ dsh-app-center-ui              独立 UI NPM 包（`dsh-app-center-ui`）：ChatComposer / AgentOutputView / CompactChatDock / QuickEditOverlay / ResizablePanel / UiSelect·UiSwitch·UiInput·UiNumberInput / WorkflowDagCanvas & runWorkflowDag / createBridgeStreamTracker / createVersionedAppStore & scopedStorageKey / initUnifiedTopbar / VoiceButton / MarkdownRich / TimelineView
 │  └─ apps/dsh-app-*          6 款旗舰应用的唯一源码真源与独立可发布 npm 插件包（自动依赖 dsh-app-center 基座 + Git 双层 upstream 3-Way AI 平滑升级；主包仅打包其源码样本供 Agent 参考，不含 ui/dist）
-│     ├─ dsh-app-knowledge-studio  「随记」v2.4.0：Obsidian Vault + TipTap + 单 Loop 入库/OCR/headless extractSource·saveNote + 悬浮胶囊
+│     ├─ dsh-app-knowledge-studio  「随记」v2.4.0：Obsidian Vault + TipTap（静默防抖保存）+ 保原文入库（attachments/ + 3,000 字/300 tok 打标护栏 + IngestQueueCard 分步进度）+ OCR/headless extractSource·saveNote + 悬浮胶囊
 │     ├─ dsh-app-paper-reader      「论文阅读」v2.6.0：书架 + 纯直连翻译 + OCR + 增量上下文 Q&A + DSH 委派研究
 │     ├─ dsh-app-live-island       「执行悬浮窗」v1.2.0 (floating)：三态灵动悬浮窗 + 多会话 Timeline + DSH 快捷指令栏
 │     ├─ dsh-app-snap-pilot        「智能截图」v1.3.0 (floating, cuaPolicy: allow_always)：preCapture 零闪屏区域锚定截屏 + 标注多贴图 + Apple→DeepSeek 两阶段 OCR + 开放动作栏
@@ -113,3 +113,4 @@ DSH Desktop (macOS)
 - **双层 macOS 门禁**：`package.json` `dsh.bundle.platforms` 仅 `["darwin"]`；Host 与 Client 启动门禁仅限 macOS。
 - **双 Swift SHA-256 防漏编 + 零 TCC 守护**：修改任一 `.swift` 文件后必须跑 `./native/build.sh`；`npm run check` 校验双 `.sha256` 指纹与用户 `.app` 零 TCC 约束。
 - **纯主题 Token 与隔离边界**：`src/client/**` 严禁硬编码 hex/rgb；本地视觉原型限 `.html`/`.htm` + `realpath` + ≤ 256 KiB；`headless` 脚本严格 `realpath` 隔离在独立 Node 子进程执行。
+- **APP 数据存储与入库/Token/UX 约定**：大数据量/结构化数据（> 数百条记录、日志、历史、FTS5 全文索引、分块、截图元数据、遥测）优先在 `headless` 脚本中使用 Node 22+ 内置 `node:sqlite` `DatabaseSync` + WAL 存 `<appDir>/data/<name>.db`（参数化查询、`data/` 忽略入库）；入库保原文（非 MD 原件存 `attachments/`，AI 摘要仅放 metadata），辅助 LLM 调用严格截断输入（≤ 3,000 字）并传 `maxTokens`（300–450），后台入库脚本只回传短回执与摘录；异步任务用分步进度卡、自动保存静默落盘（error-only toast）、拖拽遮罩在 `drop`/`dragend`/`blur` 必复位、`dsh-app-center-ui` 窄栏弹层（如 `SessionHistoryPanel`）走 `createPortal(..., document.body)` + `fixed` 视口夹紧。

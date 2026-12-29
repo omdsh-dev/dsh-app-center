@@ -182,6 +182,21 @@ export async function savePersistedProjects(projects: RehearsalProject[]): Promi
   }
 }
 
+const MAX_LOCAL_SESSIONS = 20
+const MAX_LOCAL_MATERIAL_CHARS = 4_000
+
+export function serializeSessionsForLocalCache(sessions: RehearsalSessionRecord[]): string {
+  const compact = sessions.slice(0, MAX_LOCAL_SESSIONS).map((s) => ({
+    ...s,
+    materialText:
+      s.materialText && s.materialText.length > MAX_LOCAL_MATERIAL_CHARS
+        ? `${s.materialText.slice(0, MAX_LOCAL_MATERIAL_CHARS)}…`
+        : s.materialText,
+    slides: s.slides.map(({ capturedDataUrl: _drop, ...rest }) => rest),
+  }))
+  return serializeSessionsPayload(compact)
+}
+
 export async function loadPersistedSessions(): Promise<RehearsalSessionRecord[]> {
   try {
     const path = await resolveSessionsPath()
@@ -190,7 +205,7 @@ export async function loadPersistedSessions(): Promise<RehearsalSessionRecord[]>
       if (res?.ok && res.content) {
         const parsed = parseSessionsPayload(JSON.parse(res.content))
         try {
-          localStorage.setItem(LS_SESSIONS_KEY, serializeSessionsPayload(parsed))
+          localStorage.setItem(LS_SESSIONS_KEY, serializeSessionsForLocalCache(parsed))
         } catch {
           // ignore quota
         }
@@ -213,7 +228,7 @@ export async function loadPersistedSessions(): Promise<RehearsalSessionRecord[]>
 export async function savePersistedSessions(sessions: RehearsalSessionRecord[]): Promise<void> {
   const payload = serializeSessionsPayload(sessions)
   try {
-    localStorage.setItem(LS_SESSIONS_KEY, payload)
+    localStorage.setItem(LS_SESSIONS_KEY, serializeSessionsForLocalCache(sessions))
   } catch {
     // ignore quota
   }

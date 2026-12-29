@@ -136,7 +136,7 @@ export function FloatingIslandApp() {
     dispatch({ type: 'DELTA_DETECTED', notice, nowMs: Date.now() })
   }, [])
 
-  const { snapshot, loading, refreshing, refresh } = useLiveSessions({
+  const { snapshot, loading, refreshing, error, refresh } = useLiveSessions({
     includeHidden: false,
     onDelta: handleDelta,
   })
@@ -257,6 +257,21 @@ export function FloatingIslandApp() {
       alive = false
       unsubSettings?.()
       window.removeEventListener('storage', onStorage)
+    }
+  }, [])
+
+  // Release stuck `hovered` state when a borderless NSPanel loses focus or cursor leaves window rapidly
+  useEffect(() => {
+    const releaseHover = () => {
+      if (stateRef.current.hovered) {
+        dispatch({ type: 'POINTER_LEAVE', nowMs: Date.now() })
+      }
+    }
+    window.addEventListener('blur', releaseHover)
+    document.addEventListener('mouseleave', releaseHover)
+    return () => {
+      window.removeEventListener('blur', releaseHover)
+      document.removeEventListener('mouseleave', releaseHover)
     }
   }, [])
 
@@ -764,6 +779,18 @@ export function FloatingIslandApp() {
           <div className="li-exp-list">
             {loading && expandedList.length === 0 ? (
               <div className="li-empty">正在同步 DSH 会话…</div>
+            ) : error && expandedList.length === 0 ? (
+              <div className="li-empty li-error-state" role="alert">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  className="li-text-btn"
+                  disabled={refreshing}
+                  onClick={() => void refresh(true)}
+                >
+                  {refreshing ? '重试中…' : '重新同步'}
+                </button>
+              </div>
             ) : expandedList.length === 0 ? (
               <div className="li-empty">
                 <span>{effectiveTab === 'active' ? '当前无运行中的会话' : '暂无最近会话'}</span>

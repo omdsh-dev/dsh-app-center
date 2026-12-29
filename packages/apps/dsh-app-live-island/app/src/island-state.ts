@@ -871,6 +871,10 @@ export interface ComposerDispatchPlan {
   autoOpen?: boolean
 }
 
+export const MAX_COMPOSER_ATTACHMENTS = 6
+export const MAX_CLIPBOARD_ATTACHMENT_CHARS = 12_000
+export const MAX_CONTEXT_SUMMARY_CHARS = 1_200
+
 export function resolveComposerDispatch(params: {
   text: string
   target: ComposerTarget
@@ -880,7 +884,7 @@ export function resolveComposerDispatch(params: {
   cwd?: string | null
 }): ComposerDispatchPlan | null {
   const trimmed = params.text.trim()
-  const attachments = params.attachments ?? []
+  const attachments = (params.attachments ?? []).slice(0, MAX_COMPOSER_ATTACHMENTS)
   if (!trimmed && attachments.length === 0) return null
 
   const textAttachments = attachments.filter((a) => a.kind === 'clipboard-text' && a.text?.trim())
@@ -890,7 +894,12 @@ export function resolveComposerDispatch(params: {
 
   const contextLines: string[] = []
   for (const att of textAttachments) {
-    contextLines.push(`[剪贴板文本]\n${att.text!.trim()}`)
+    const rawText = att.text!.trim()
+    const boundedText =
+      rawText.length > MAX_CLIPBOARD_ATTACHMENT_CHARS
+        ? `${rawText.slice(0, MAX_CLIPBOARD_ATTACHMENT_CHARS)}\n…（已截断，原长 ${rawText.length} 字符）`
+        : rawText
+    contextLines.push(`[剪贴板文本]\n${boundedText}`)
   }
   for (const att of imageAttachments) {
     if (att.savedPath) {
@@ -915,6 +924,12 @@ export function resolveComposerDispatch(params: {
       ? `${promptText}\n\n---\n${contextLines.join('\n\n')}`
       : promptText
 
+  const rawSummary = contextLines.length > 0 ? contextLines.join('\n') : ''
+  const contextSummary =
+    rawSummary.length > MAX_CONTEXT_SUMMARY_CHARS
+      ? `${rawSummary.slice(0, MAX_CONTEXT_SUMMARY_CHARS)}…`
+      : rawSummary || undefined
+
   const target = params.target
   if (target.kind === 'session') {
     const exists = params.sessions.some((s) => s.id === target.sessionId)
@@ -937,7 +952,7 @@ export function resolveComposerDispatch(params: {
     title: autoTitle,
     ...(cleanCwd ? { cwd: cleanCwd } : {}),
     prompt: fullPrompt,
-    contextSummary: contextLines.length > 0 ? contextLines.join('\n') : undefined,
+    contextSummary,
     attachments: sdkAttachments,
     model: params.model ?? null,
     autoOpen: false,
