@@ -918,7 +918,7 @@ export function buildThreeWayUpgradePrompt(
   return lines.join('\n')
 }
 
-/* ---------------- Local DSH Plugin Bundle Scaffolding & Registration ---------------- */
+/* ---------------- Standalone DSH Plugin Bundle Scaffolding & Unregistration ---------------- */
 
 export function resolveAppPackageName(manifest: Pick<AppManifestV2, 'id' | 'packageName'>): string {
   const explicit = typeof manifest.packageName === 'string' ? manifest.packageName.trim() : ''
@@ -926,9 +926,13 @@ export function resolveAppPackageName(manifest: Pick<AppManifestV2, 'id' | 'pack
 }
 
 /**
- * Ensures a local/created/installed app directory contains valid DSH plugin bundle
- * files (`package.json`, `cordis.patch.yml`, `plugin-host.js`, `plugin-client.js`,
- * `locale/{zh,en}.json`) without overwriting already-customized bundle files.
+ * Optional publish-time helper that scaffolds DSH plugin bundle files
+ * (`package.json`, `cordis.patch.yml`, `plugin-host.js`, `plugin-client.js`,
+ * `locale/{zh,en}.json`) for an APP being prepared as an independent DSH plugin.
+ *
+ * NOTE: Local/created APPs are managed purely inside App Center and do NOT call
+ * this automatically. Generated `cordis.patch.yml` declares ONLY this APP's own
+ * row (`app-<id>`) so it never causes DSH `bundle-in-use` uninstall deadlocks.
  */
 export function ensureAppBundleScaffolding(
   appDir: string,
@@ -991,13 +995,11 @@ export function ensureAppBundleScaffolding(
   }
   writeFileSync(pkgPath, JSON.stringify(mergedPkg, null, 2) + '\n', 'utf8')
 
-  // 2. cordis.patch.yml
+  // 2. cordis.patch.yml (single-row isolation: NEVER duplicate `app-center` or base rows)
   const patchPath = join(appDir, 'cordis.patch.yml')
   if (!existsSync(patchPath)) {
     const patchContent = [
       '- insert:',
-      '    - id: app-center',
-      '      name: dsh-app-center',
       `    - id: app-${manifest.id}`,
       `      name: ${packageName}`,
       '',

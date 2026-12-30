@@ -57869,6 +57869,7 @@ function apply(ctx) {
   const syncAppBundleConfigs = (apps) => {
     const activePackageNames = /* @__PURE__ */ new Set();
     for (const app of apps) {
+      if (app.source?.kind !== "npm") continue;
       const pkgName = typeof app.packageName === "string" ? app.packageName.trim() : "";
       if (!pkgName || pkgName === "dsh-app-center") continue;
       activePackageNames.add(pkgName);

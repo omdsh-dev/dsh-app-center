@@ -24,7 +24,7 @@
 ├─ app.json             身份、展示形态、声明式 settings、运行时/悬浮窗/快捷键、能力、权限与 provides.actions（schemaVersion: 2）
 ├─ icon.svg             APP 图标（1024×1024，留 ~9% macOS squircle 安全边距）
 ├─ tsconfig.json        strict: true TypeScript 配置
-├─ package.json         build / typecheck / check 脚本（独立 npm 插件同步含 dsh bundle 字段）
+├─ package.json         build / typecheck / check 脚本（纯本地工程，不包含 DSH bundle 字段；仅独立发布的 npm 插件包才声明 dsh.bundle）
 ├─ scripts/build.mjs    esbuild + tsc 极速构建脚本（src/*.ts -> ui/dist/*.js）
 ├─ handlers/            可选：mode: "headless" 对外能力脚本（隔离 Node 子进程，stdin/stdout JSON 协议）
 ├─ data/                运行时用户数据目录（settings.json、小体量 *.json 版本化存储、大数据量 *.db SQLite [WAL 伴生 -wal/-shm]、captures/；被 .gitignore 忽略，升级/还原安全保留）
@@ -169,7 +169,7 @@
 1. **DSH 侧栏融合主视图（`sidebar` / `both`）**：Bridge 经 `/v1/apps/<appId>/t/<token>/ui/<entry>?embedded=1&unifiedTopbar=1&topbarHeight=44&hostRightInset=<px>` 托管并注入 `window.__DSH_APP_EMBED__`；应用调用 `initUnifiedTopbar()` 发送 `dsh-topbar-ready` 后，应用内唯一 `44px` `.dsh-topbar` 与宿主右侧悬浮按钮无缝融合，零双层顶栏。
 2. **Helper 悬浮窗（`floating` 或伴随浮窗）**：由 `DSH App Center Helper.app` 托管为非抢焦 `FloatingNSPanel`（已绘制 `10px` 圆角与阴影）；前端根容器填满 `100% × 100%`、`border-radius: 10px; border: 0; box-shadow: none`，每态保留 `×` 关闭与 `Esc` 退出，页内自动注入 `window.dshFloating`。
 3. **零 TCC 独立 macOS `.app`（`app` / `both`）**：`node scripts/package-app.mjs <appId>` 组装并 ad-hoc 签名至 `~/Applications/<Name>.app`，`Info.plist` 严禁包含 `NSMicrophoneUsageDescription`；`hiddenInset` 独立窗下 SDK 自动注入 `--dsh-safe-top-left: 78px` 与 `--dsh-safe-top-right: 48px`。
-4. **独立 npm 应用插件（`packages/apps/dsh-app-*`）**：支持直接作为 DSH 插件包安装，自动依赖 `dsh-app-center` 基座并通过 Git 双层 `upstream` 支持 3-Way AI 平滑升级。
+4. **独立 npm 应用插件（`packages/apps/dsh-app-*`）**：只有独立发布的 APP 插件才走 DSH 插件体系；其 `cordis.patch.yml` 仅声明自身唯一一行（`id: app-<id>` / `name: dsh-app-<id>`），不重复插入 `app-center` 或底座组件（避免 DSH `bundle-in-use` 卸载互锁），在 `dsh-app-center` 基建启用后通过 `ctx.inject(['appCenter'])` 自动同步并支持 Git 双层 `upstream` + 3-Way AI 平滑升级。本地新建/导入 APP 仅归 APP 中心 `AppRegistry` 管理，不注册进 DSH `pluginManager`。
 
 ## 原生二进制编译约定（`native/build.sh`）
 

@@ -1,57 +1,51 @@
-# dsh-app-center bundle patch (macOS DSH Desktop 0.4.0-rc.1).
+# dsh-app-center infrastructure bundle patch (macOS DSH Desktop 0.4.0-rc.1).
 #
 # - Disables the base `ui-user-questions` row to avoid duplicate slot registration and FIFO
 #   waterfall starvation; `dsh-better-ask-user` dynamically scopes its enhanced behavior
 #   (`all` vs `app-center-only`) and renders vanilla official question cards for out-of-scope sessions.
-# - Inserts singleton dsh-better-ptc, dsh-better-ask-user, @deepseek-ai/dsh-timeline,
-#   remote-API Voice Input (STT -> deepseek-asr) & Read Aloud (TTS -> deepseek-tts), and dsh-app-center.
-# - Inserts two PTC-based App Center creation presets (ordinary & professional) based on
+# - Applies config-only overrides (no `insert` / `name`) for official Voice Input (STT -> deepseek-asr)
+#   and Read Aloud (TTS -> deepseek-tts) rows so `dsh-app-center` never overlaps with DSH built-in
+#   bundles (`@deepseek-ai/dsh-timeline`, `@deepseek-ai/dsh-experimental-voice-input-bundle`,
+#   `@deepseek-ai/dsh-read-aloud-bundle`) and can always be cleanly uninstalled without `bundle-in-use`.
+# - Inserts namespaced fallback companion rows (`app-center-better-ptc`, `app-center-better-ask-user`,
+#   `app-center-genui`) with `disabled: !!js` yield-to-standalone guards:
+#   - When the user has NOT installed the standalone plugin, App Center provides it out of the box.
+#   - When the user HAS installed the standalone plugin (`dsh-better-ptc`, `dsh-better-ask-user`, or
+#     `@changfenhuang/dsh-genui`), the fallback row automatically yields (`disabled: true`) to avoid
+#     duplicate instances while its distinct row ID guarantees zero `bundle-in-use` uninstall lockups
+#     in either direction (uninstalling App Center OR uninstalling the standalone plugin).
+# - Inserts `app-center` and two PTC-based App Center creation presets (ordinary & professional) based on
 #   0.4.0-rc.1 presets/ptc.patch.yml with ONLY `planning` and `tool-schedule` removed, plus
 #   `dsh-better-ask-user/visual-mode` and plugin-local `skills/` scoped strictly to creation mode.
 
 - id: ui-user-questions
   disabled: true
 
+# Prefer remote DeepSeek ASR/TTS when official DSH voice bundles are enabled
+# (config-only patch without `insert`/`name` so it never triggers `bundle-in-use` on uninstall).
+- id: speech-to-text
+  config:
+    defaultProvider: deepseek-asr
+    autoOrder:
+      - deepseek-asr
+      - sensevoice-local
+
+- id: text-to-speech
+  config:
+    defaultProvider: deepseek-tts
+
 - insert:
-    - id: dsh-better-ptc
+    - id: app-center-better-ptc
       name: dsh-better-ptc
+      disabled: !!js "(ctx.get('loader')?.root?.data ?? []).some((e) => e && e.id !== 'app-center-better-ptc' && e.name === 'dsh-better-ptc' && e.disabled !== true)"
 
-    - id: dsh-better-ask-user
+    - id: app-center-better-ask-user
       name: dsh-better-ask-user
+      disabled: !!js "(ctx.get('loader')?.root?.data ?? []).some((e) => e && e.id !== 'app-center-better-ask-user' && e.name === 'dsh-better-ask-user' && e.disabled !== true)"
 
-    - id: genui
+    - id: app-center-genui
       name: '@changfenhuang/dsh-genui'
-
-    # Official Timeline row (Cordis Loader deduplicates identical row ids cleanly via tree.store[id])
-    - id: timeline-experimental
-      name: '@deepseek-ai/dsh-timeline'
-
-    # Remote-API Voice Input (STT) rows (bundled in DSH Desktop 0.4.0-rc.1; deduplicated by row id)
-    - id: speech-to-text
-      name: '@deepseek-ai/dsh-experimental-speech-to-text'
-      config:
-        defaultProvider: deepseek-asr
-        autoOrder:
-          - deepseek-asr
-          - sensevoice-local
-    - id: speech-to-text-deepseek
-      name: '@deepseek-ai/dsh-speech-to-text-deepseek'
-    - id: api-speech-to-text
-      name: '@deepseek-ai/dsh-experimental-api-speech-to-text'
-    - id: ui-voice-input
-      name: '@deepseek-ai/dsh-experimental-client-ui-voice-input'
-
-    # Remote-API Read Aloud (TTS) rows (bundled in DSH Desktop 0.4.0-rc.1; deduplicated by row id)
-    - id: text-to-speech
-      name: '@deepseek-ai/dsh-text-to-speech'
-      config:
-        defaultProvider: deepseek-tts
-    - id: text-to-speech-deepseek
-      name: '@deepseek-ai/dsh-text-to-speech-deepseek'
-    - id: read-aloud
-      name: '@deepseek-ai/dsh-read-aloud'
-    - id: ui-read-aloud
-      name: '@deepseek-ai/dsh-client-ui-read-aloud'
+      disabled: !!js "(ctx.get('loader')?.root?.data ?? []).some((e) => e && e.id !== 'app-center-genui' && e.name === '@changfenhuang/dsh-genui' && e.disabled !== true)"
 
     - id: app-center
       name: dsh-app-center

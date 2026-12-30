@@ -10,21 +10,21 @@ DSH Desktop (macOS)
 │  ├─ dsh-better-ptc          Git Submodule：BetterPtc extends TypertRemoteService (betterPtc/*) + 运行时动态作用域过滤
 │  ├─ dsh-better-ask-user     Git Submodule：BetterAskUserService extends TypertRemoteService (betterAskUser/*) + 'better-ask-user.embedded-panel' + watchTimeout
 │  ├─ dsh-app-center-ui              独立 UI NPM 包（`dsh-app-center-ui`）：ChatComposer / AgentOutputView / CompactChatDock / QuickEditOverlay / ResizablePanel / UiSelect·UiSwitch·UiInput·UiNumberInput / WorkflowDagCanvas & runWorkflowDag / createBridgeStreamTracker / createVersionedAppStore & scopedStorageKey / initUnifiedTopbar / VoiceButton / MarkdownRich / TimelineView
-│  └─ apps/dsh-app-*          6 款旗舰应用的唯一源码真源与独立可发布 npm 插件包（自动依赖 dsh-app-center 基座 + Git 双层 upstream 3-Way AI 平滑升级；主包仅打包其源码样本供 Agent 参考，不含 ui/dist）
+│  └─ apps/dsh-app-*          6 款旗舰应用的唯一源码真源与独立可发布 npm 插件包（cordis.patch.yml 仅声明自身单行 app-<id>，零底座重复 insert，依赖 dsh-app-center 基建 + Git 双层 upstream 3-Way AI 平滑升级；主包仅打包其源码样本供 Agent 参考，不含 ui/dist）
 │     ├─ dsh-app-knowledge-studio  「随记」v2.4.0：Obsidian Vault + TipTap（静默防抖保存）+ 保原文入库（attachments/ + 3,000 字/300 tok 打标护栏 + IngestQueueCard 分步进度）+ OCR/headless extractSource·saveNote + 悬浮胶囊
 │     ├─ dsh-app-paper-reader      「论文阅读」v2.6.0：书架 + 纯直连翻译 + OCR + 增量上下文 Q&A + DSH 委派研究
 │     ├─ dsh-app-live-island       「执行悬浮窗」v1.2.0 (floating)：三态灵动悬浮窗 + 多会话 Timeline + DSH 快捷指令栏
 │     ├─ dsh-app-snap-pilot        「智能截图」v1.3.0 (floating, cuaPolicy: allow_always)：preCapture 零闪屏区域锚定截屏 + 标注多贴图 + Apple→DeepSeek 两阶段 OCR + 开放动作栏
 │     ├─ dsh-app-flow-pilot        「智流」v1.2.0 (cuaPolicy: allow_always)：WorkflowDagCanvas 并行编排 + 定时巡检 + 隔离批处理 + 悬浮接管条
 │     └─ dsh-app-rehearsal-coach   「实战演练」v1.2.0 (cuaPolicy: allow_always)：向导式项目 + Auto-VAD 连续语音对话 + TTS 轮转 + GenUI 评分卡 + 悬浮提词条
-├─ @changfenhuang/dsh-genui   官方 GenUI 依赖包（cordis.patch.yml 挂载 id: genui；Bridge /sdk/genui-assets/:file 离线代理懒加载资源）
+├─ @changfenhuang/dsh-genui   官方 GenUI 依赖包（cordis.patch.yml 以命名空间回退行 id: app-center-genui + disabled: !!js 自动退让守卫挂载；Bridge /sdk/genui-assets/:file 离线代理懒加载资源）
 ├─ native/ (双原生 Swift 二进制 + 双 SHA-256 防漏编门禁)
 │  ├─ AppCenterHelper.swift -> bin/dsh-app-helper (+ .sha256)
 │  │   └─ 唯一常驻 ~/.dsh/app-center/helper/DSH App Center Helper.app (LSUIElement，集中持有麦克风/自适应 VAD 自动监听/截屏/剪贴板/划词/全局热键/悬浮窗)
 │  └─ AppCenterShell.swift  -> bin/dsh-app-shell (+ .sha256)
 │      └─ 零 TCC 通用 APP 外壳（主动拉起 DSH、排障兜底、hiddenInset 安全区）+ --approval-dialog + --build-panel
-├─ dsh-app-center (bundle, exports: . / ./client / ./app-plugin / ./app-plugin-client / ./types / ./typert / ./remote)
-│  ├─ cordis.patch.yml        禁用原生 ui-user-questions + 单例 dsh-better-ptc / dsh-better-ask-user / genui / timeline-experimental / remote STT·TTS / app-center + 双创建预设（挂载 skills/uiux-design + skills/dsh-app-builder）
+├─ dsh-app-center (基础设施 bundle, exports: . / ./client / ./app-plugin / ./app-plugin-client / ./types / ./typert / ./remote)
+│  ├─ cordis.patch.yml        禁用原生 ui-user-questions + 顶层无 insert 纯配置覆写 remote STT·TTS + 命名空间自动退让伴生行 app-center-better-ptc / app-center-better-ask-user / app-center-genui（零官方/独立插件行重叠，防 bundle-in-use 卸载互锁）+ app-center + 双创建预设（挂载 skills/uiux-design + skills/dsh-app-builder）
 │  ├─ index.js  (src/host/) + typert.host.js + typert.remote-client.js + app-plugin.js
 │  │  ├─ 5 域 TypertRemoteService  src/host/services.ts：appCenterApps / appCenterBuilds / appCenterHelper / appCenterSettings（含 watchEvents 实时流） / appCenterCapabilities + 聚合门面 ctx.appCenter
 │  │  ├─ AppCapabilitiesManager    src/host/app-capabilities.ts：Skill 渐进式能力暴露（ctx.skills.registerProvider `dsh-app-center-apps` → `dsh-app-<appId>` + 单一通用工具 `app_center_call`）、策略治理、作用域隔离 `delegate_to_dsh` 与精选 `exposeToSelfRuntime`，以及 headless 隔离 Node 子进程 / ui-rpc WS 执行器

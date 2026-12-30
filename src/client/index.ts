@@ -728,6 +728,7 @@ export function apply(ctx: DshClientContext): void {
   const syncAppBundleConfigs = (apps: readonly AppSummary[]) => {
     const activePackageNames = new Set<string>()
     for (const app of apps) {
+      if (app.source?.kind !== 'npm') continue
       const pkgName = typeof app.packageName === 'string' ? app.packageName.trim() : ''
       if (!pkgName || pkgName === 'dsh-app-center') continue
       activePackageNames.add(pkgName)

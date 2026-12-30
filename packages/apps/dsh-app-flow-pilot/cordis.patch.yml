@@ -1,50 +1,7 @@
 # dsh-app-flow-pilot bundle patch (macOS DSH Desktop 0.4.0-rc.1).
-# Mounts singleton dsh-app-center base rows (deduplicated cleanly by row id in Cordis Loader)
-# plus this APP plugin's own row so installing this plugin standalone brings up App Center base.
-
-- id: ui-user-questions
-  disabled: true
+# Requires the `dsh-app-center` infrastructure bundle; declares ONLY this APP's
+# own row so enabling/disabling/uninstalling never locks other bundles.
 
 - insert:
-    - id: dsh-better-ptc
-      name: dsh-better-ptc
-
-    - id: dsh-better-ask-user
-      name: dsh-better-ask-user
-
-    - id: genui
-      name: '@changfenhuang/dsh-genui'
-
-    - id: timeline-experimental
-      name: '@deepseek-ai/dsh-timeline'
-
-    - id: speech-to-text
-      name: '@deepseek-ai/dsh-experimental-speech-to-text'
-      config:
-        defaultProvider: deepseek-asr
-        autoOrder:
-          - deepseek-asr
-          - sensevoice-local
-    - id: speech-to-text-deepseek
-      name: '@deepseek-ai/dsh-speech-to-text-deepseek'
-    - id: api-speech-to-text
-      name: '@deepseek-ai/dsh-experimental-api-speech-to-text'
-    - id: ui-voice-input
-      name: '@deepseek-ai/dsh-experimental-client-ui-voice-input'
-
-    - id: text-to-speech
-      name: '@deepseek-ai/dsh-text-to-speech'
-      config:
-        defaultProvider: deepseek-tts
-    - id: text-to-speech-deepseek
-      name: '@deepseek-ai/dsh-text-to-speech-deepseek'
-    - id: read-aloud
-      name: '@deepseek-ai/dsh-read-aloud'
-    - id: ui-read-aloud
-      name: '@deepseek-ai/dsh-client-ui-read-aloud'
-
-    - id: app-center
-      name: dsh-app-center
-
     - id: app-flow-pilot
       name: dsh-app-flow-pilot

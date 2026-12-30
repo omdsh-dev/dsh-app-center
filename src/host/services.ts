@@ -180,9 +180,7 @@ import type { PermissionManager } from './permissions.ts'
 import type { AppPluginRegistrationSpec } from './app-plugin.ts'
 import {
   buildThreeWayUpgradePrompt,
-  registerLocalAppBundleWithDsh,
   resetAppToUpstream as resetAppWorkingCopyToUpstream,
-  resolveAppPackageName,
   syncPluginPackage,
   unregisterAppBundleFromDsh,
   type SyncPluginPackageResult,
@@ -648,9 +646,10 @@ export class AppCenterAppsService extends TypertRemoteService {
     if (existsSync(bundlePath)) {
       uninstallBundle(bundlePath, this.deps.registry.applicationsDir)
     }
-    const pkgNameToRemove = manifest.packageName || resolveAppPackageName(manifest)
     await this.deps.capabilities.unregisterApp(appId)
-    await unregisterAppBundleFromDsh(this.deps.ctx, pkgNameToRemove)
+    if (manifest.source?.kind === 'npm' && manifest.packageName) {
+      await unregisterAppBundleFromDsh(this.deps.ctx, manifest.packageName)
+    }
     this.deps.registry.deleteAppRecord(appId, { removeFiles })
     const hotkeys = this.deps.registry.listHotkeys()
     const conflicts = await syncHotkeysToHelper(this.deps, hotkeys)
@@ -796,7 +795,6 @@ export class AppCenterAppsService extends TypertRemoteService {
       },
     )
     await this.deps.capabilities.syncApp(installed.appId)
-    await registerLocalAppBundleWithDsh(this.deps.ctx, installed.appDir, installed.manifest)
     const detail = await this.deps.registry.getAppDetail(
       installed.appId,
       this.deps.ctx,
@@ -904,7 +902,6 @@ export class AppCenterAppsService extends TypertRemoteService {
       skipCodesign: this.deps.skipCodesign,
     })
     await this.deps.capabilities.syncApp(installed.appId)
-    await registerLocalAppBundleWithDsh(this.deps.ctx, installed.appDir, installed.manifest)
     const detail = await this.deps.registry.getAppDetail(
       installed.appId,
       this.deps.ctx,
@@ -1313,7 +1310,6 @@ export class AppCenterBuildsService extends TypertRemoteService {
     const selectedModel = parseModelSelection(request.model)
 
     const draft = this.deps.registry.createDraftApp({ idea, name, mode })
-    await registerLocalAppBundleWithDsh(this.deps.ctx, draft.appDir, draft.manifest)
     const presetId = resolveCreationPresetId(this.deps.ctx, mode)
     const created = await controller.create({
       cwd: draft.appDir,

@@ -134,6 +134,17 @@ function validateAppMetadata(app, errors) {
       errors.push(`${rel} missing required file ${reqFile}`)
     }
   }
+  const patchPath = join(app.pkgDir, 'cordis.patch.yml')
+  if (existsSync(patchPath)) {
+    const patchBody = readFileSync(patchPath, 'utf8').replace(/^\s*#.*$/gm, '')
+    const ids = [...patchBody.matchAll(/^\s+- id:\s*([^\s#]+)\s*$/gm)].map((m) => m[1])
+    const names = [...patchBody.matchAll(/^\s+name:\s*['"]?([^\s'"#]+)['"]?\s*$/gm)].map((m) => m[1])
+    if (ids.length !== 1 || ids[0] !== `app-${app.appId}` || names.length !== 1 || names[0] !== app.packageName) {
+      errors.push(
+        `${rel}/cordis.patch.yml must declare ONLY its own single row (id: app-${app.appId}, name: ${app.packageName}) to avoid DSH bundle-in-use uninstall lockups`,
+      )
+    }
+  }
   const indexSrc = existsSync(join(app.pkgDir, 'index.js')) ? readFileSync(join(app.pkgDir, 'index.js'), 'utf8') : ''
   if (!indexSrc.includes(`version: ${JSON.stringify(app.manifest.version)}`)) {
     errors.push(`${rel}/index.js version is out of sync with app/app.json (${app.manifest.version}); run: node scripts/apps.mjs sync-meta`)

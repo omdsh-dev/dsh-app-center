@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -9210,22 +9211,167 @@ test('v0.11 Smooth Upgrade & Independent Plugin Sync: clean fast-forward, custom
     assert.equal(backupFile.status, 0)
     assert.equal(backupFile.stdout.includes('USER_CUSTOM'), true)
 
-    // 7. Local created app scaffolds DSH bundle & calls pluginManager.installBundle('link:...') / removeBundle on delete
+    // 7. Local created app stays strictly inside App Center (NOT registered with DSH pluginManager)
     const created = await runtime.builds.startCreate({ idea: 'Local Bundle App', name: 'Bundle App' })
-    assert.equal(installedBundles.some((s) => s.startsWith('link:') && s.includes(created.appId)), true)
+    assert.equal(installedBundles.length, 0, 'local created app must NOT call pluginManager.installBundle')
     const createdDir = registry.getAppDir(created.appId)
-    assert.equal(existsSync(join(createdDir, 'cordis.patch.yml')), true)
-    assert.equal(existsSync(join(createdDir, 'plugin-host.js')), true)
-    assert.equal(existsSync(join(createdDir, 'plugin-client.js')), true)
-    assert.equal(existsSync(join(createdDir, 'locale', 'zh.json')), true)
+    assert.equal(existsSync(join(createdDir, 'cordis.patch.yml')), false, 'local created app must NOT copy cordis.patch.yml')
+    assert.equal(existsSync(join(createdDir, 'plugin-host.js')), false, 'local created app must NOT copy plugin-host.js')
+    assert.equal(existsSync(join(createdDir, 'plugin-client.js')), false, 'local created app must NOT copy plugin-client.js')
 
     await runtime.apps.deleteApp({ appId: created.appId, removeFiles: true })
-    assert.equal(removedBundles.includes(`dsh-app-${created.appId}`), true)
+    assert.equal(removedBundles.length, 0, 'deleting a local non-plugin app must NOT call pluginManager.removeBundle')
+
+    // 8. Deleting an independently published npm plugin app DOES call pluginManager.removeBundle(packageName)
+    installedBundles.push('dsh-app-sync-demo')
+    await runtime.apps.deleteApp({ appId: 'sync-demo', removeFiles: true })
+    assert.equal(removedBundles.includes('dsh-app-sync-demo'), true, 'deleting an npm APP plugin must unregister its DSH bundle')
+
+    // 9. Optional publish-time ensureAppBundleScaffolding generates single-row cordis.patch.yml (never inserts app-center)
+    const scaffoldDir = join(upstreamRoot, 'publish-scaffold')
+    mkdirSync(scaffoldDir, { recursive: true })
+    const scaffoldRes = ensureAppBundleScaffolding(scaffoldDir, {
+      schemaVersion: 2,
+      id: 'pub-demo',
+      name: 'Pub Demo',
+      description: 'Standalone plugin',
+      version: '1.0.0',
+      icon: 'icon.svg',
+      runtime: { type: 'native-shell', entry: 'ui/index.html' },
+      capabilities: {},
+    })
+    assert.equal(scaffoldRes.packageName, 'dsh-app-pub-demo')
+    const scaffoldPatch = readFileSync(join(scaffoldDir, 'cordis.patch.yml'), 'utf8')
+    assert.equal(scaffoldPatch.includes('id: app-pub-demo'), true)
+    assert.equal(scaffoldPatch.includes('name: dsh-app-pub-demo'), true)
+    assert.equal(scaffoldPatch.includes('app-center'), false, 'scaffolded plugin cordis.patch.yml must NEVER insert app-center')
   } finally {
     if (runtime) await runtime.dispose()
     await cordisCtx.fiber.dispose()
     rmSync(upstreamRoot, { recursive: true, force: true })
     dirs.cleanup()
+  }
+})
+
+test('cordis.patch.yml uninstall hygiene: zero overlapping insert rows across root, 6 standalone APP plugins, standalone companions, and DSH built-in bundles', () => {
+  const extractInsertedRows = (yamlText) => {
+    const stripped = yamlText.replace(/^\s*#.*$/gm, '')
+    const insertStart = stripped.search(/^-\s+insert:\s*$/m)
+    if (insertStart < 0) return []
+    const afterInsert = stripped.slice(insertStart)
+    // Match top-level items directly under `- insert:` (4-space indented `- id:`)
+    const rows = []
+    const lines = afterInsert.split(/\r?\n/).slice(1)
+    let current = null
+    for (const line of lines) {
+      if (/^-\s+/.test(line)) break // next top-level patch item
+      const idMatch = line.match(/^    -\s+id:\s*([^\s#]+)\s*$/)
+      if (idMatch) {
+        if (current) rows.push(current)
+        current = { id: idMatch[1], name: null, disabledJs: null }
+        continue
+      }
+      const nameMatch = line.match(/^      name:\s*['"]?([^\s'"#]+)['"]?\s*$/)
+      if (nameMatch && current && current.name === null) {
+        current.name = nameMatch[1]
+        continue
+      }
+      const disabledMatch = line.match(/^      disabled:\s*!!js\s+"(.+)"\s*$/)
+      if (disabledMatch && current && current.disabledJs === null) {
+        current.disabledJs = disabledMatch[1]
+      }
+    }
+    if (current) rows.push(current)
+    return rows.filter((r) => r.id && r.name)
+  }
+
+  const bundles = new Map()
+  // Official DSH Desktop built-in bundles that are enabled in default profiles
+  bundles.set('@deepseek-ai/dsh-timeline', [{ id: 'timeline-experimental', name: '@deepseek-ai/dsh-timeline' }])
+  bundles.set('@deepseek-ai/dsh-experimental-voice-input-bundle', [
+    { id: 'speech-to-text', name: '@deepseek-ai/dsh-experimental-speech-to-text' },
+    { id: 'speech-to-text-deepseek', name: '@deepseek-ai/dsh-speech-to-text-deepseek' },
+    { id: 'api-speech-to-text', name: '@deepseek-ai/dsh-experimental-api-speech-to-text' },
+    { id: 'ui-voice-input', name: '@deepseek-ai/dsh-experimental-client-ui-voice-input' },
+  ])
+  bundles.set('@deepseek-ai/dsh-read-aloud-bundle', [
+    { id: 'text-to-speech', name: '@deepseek-ai/dsh-text-to-speech' },
+    { id: 'text-to-speech-deepseek', name: '@deepseek-ai/dsh-text-to-speech-deepseek' },
+    { id: 'read-aloud', name: '@deepseek-ai/dsh-read-aloud' },
+    { id: 'ui-read-aloud', name: '@deepseek-ai/dsh-client-ui-read-aloud' },
+  ])
+  // Standalone 3rd-party companion plugins a user may also install independently
+  bundles.set('dsh-better-ptc', [{ id: 'dsh-better-ptc', name: 'dsh-better-ptc' }])
+  bundles.set('dsh-better-ask-user', [
+    { id: 'dsh-better-ask-user', name: 'dsh-better-ask-user' },
+  ])
+  bundles.set('@changfenhuang/dsh-genui', [{ id: 'genui', name: '@changfenhuang/dsh-genui' }])
+
+  const rootRows = extractInsertedRows(readFileSync(join(PLUGIN_ROOT, 'cordis.patch.yml'), 'utf8'))
+  assert.equal(rootRows.some((r) => r.id === 'app-center' && r.name === 'dsh-app-center'), true)
+  bundles.set('dsh-app-center', rootRows)
+
+  // Verify yield-to-standalone `disabled: !!js` guards on all 3 companion rows
+  const evalDisabled = (expr, rootData) => {
+    const fakeCtx = { get: (k) => (k === 'loader' ? { root: { data: rootData } } : undefined) }
+    return Boolean(new Function('ctx', `return (${expr})`)(fakeCtx))
+  }
+  for (const [fallbackId, pkgName, standaloneId] of [
+    ['app-center-better-ptc', 'dsh-better-ptc', 'dsh-better-ptc'],
+    ['app-center-better-ask-user', 'dsh-better-ask-user', 'dsh-better-ask-user'],
+    ['app-center-genui', '@changfenhuang/dsh-genui', 'genui'],
+  ]) {
+    const row = rootRows.find((r) => r.id === fallbackId && r.name === pkgName)
+    assert.ok(row && row.disabledJs, `root cordis.patch.yml must define disabled: !!js guard on ${fallbackId}`)
+    // 1. Standalone absent -> fallback activates (disabled === false)
+    assert.equal(evalDisabled(row.disabledJs, [{ id: fallbackId, name: pkgName }]), false)
+    // 2. Standalone present before fallback -> fallback yields (disabled === true)
+    assert.equal(
+      evalDisabled(row.disabledJs, [{ id: standaloneId, name: pkgName }, { id: fallbackId, name: pkgName }]),
+      true,
+    )
+    // 3. Standalone present after fallback -> fallback still yields (disabled === true)
+    assert.equal(
+      evalDisabled(row.disabledJs, [{ id: fallbackId, name: pkgName }, { id: standaloneId, name: pkgName }]),
+      true,
+    )
+    // 4. Standalone explicitly disabled -> fallback takes over (disabled === false)
+    assert.equal(
+      evalDisabled(row.disabledJs, [
+        { id: standaloneId, name: pkgName, disabled: true },
+        { id: fallbackId, name: pkgName },
+      ]),
+      false,
+    )
+  }
+
+  const appsDir = join(PLUGIN_ROOT, 'packages', 'apps')
+  for (const entry of readdirSync(appsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith('dsh-app-')) continue
+    const patchPath = join(appsDir, entry.name, 'cordis.patch.yml')
+    const rows = extractInsertedRows(readFileSync(patchPath, 'utf8'))
+    const expectedId = `app-${entry.name.slice('dsh-app-'.length)}`
+    assert.deepEqual(
+      rows.map(({ id, name }) => ({ id, name })),
+      [{ id: expectedId, name: entry.name }],
+      `${entry.name}/cordis.patch.yml must insert ONLY its own unique row`,
+    )
+    bundles.set(entry.name, rows)
+  }
+
+  // Simulate DSH plugin-manager `bundle-in-use` check: no two bundles may share the same (id, name)
+  const ownerByRowKey = new Map()
+  for (const [bundleName, rows] of bundles.entries()) {
+    for (const row of rows) {
+      const key = `${row.id}::${row.name}`
+      const prev = ownerByRowKey.get(key)
+      assert.equal(
+        prev,
+        undefined,
+        `bundle-in-use collision detected: row (${row.id}, ${row.name}) is inserted by both "${prev}" and "${bundleName}"`,
+      )
+      ownerByRowKey.set(key, bundleName)
+    }
   }
 })
 

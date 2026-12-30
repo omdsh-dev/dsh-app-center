@@ -68,9 +68,13 @@ export declare function resetAppToUpstream(registry: AppRegistry, appId: string,
 export declare function buildThreeWayUpgradePrompt(registry: AppRegistry, appId: string, pending: AppPendingUpgradeInfo): string;
 export declare function resolveAppPackageName(manifest: Pick<AppManifestV2, 'id' | 'packageName'>): string;
 /**
- * Ensures a local/created/installed app directory contains valid DSH plugin bundle
- * files (`package.json`, `cordis.patch.yml`, `plugin-host.js`, `plugin-client.js`,
- * `locale/{zh,en}.json`) without overwriting already-customized bundle files.
+ * Optional publish-time helper that scaffolds DSH plugin bundle files
+ * (`package.json`, `cordis.patch.yml`, `plugin-host.js`, `plugin-client.js`,
+ * `locale/{zh,en}.json`) for an APP being prepared as an independent DSH plugin.
+ *
+ * NOTE: Local/created APPs are managed purely inside App Center and do NOT call
+ * this automatically. Generated `cordis.patch.yml` declares ONLY this APP's own
+ * row (`app-<id>`) so it never causes DSH `bundle-in-use` uninstall deadlocks.
  */
 export declare function ensureAppBundleScaffolding(appDir: string, manifest: AppManifestV2): {
     packageName: string;

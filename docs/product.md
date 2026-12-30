@@ -19,8 +19,10 @@ APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安
   - **Tier 1 无状态工具任务**（翻译、摘要、标签、意图分类、单次 JSON）：严格调用直连 LLM API（`DSHApp.llm.complete` / `stream`，共享全局 FIFO 并发队列默认 `20` 与结构化 JSON 原生优先/静默回退/3 次自动纠偏，**零 DSH 会话创建**）。
   - **标准化 DeepSeek 官方工具**：内置 `DSHApp.ocr.recognize`（原生直通 PDF / DOC / DOCX / PPT / PPTX / 常见图片，免本地转换脚本）与 `DSHApp.search.web`（文本 / 文搜图 / 图搜图 + `ctx.web.search` 自动降级）。
   - **Tier 2 多轮交互对话与工具型 Agent**：统一采用**隐藏标签 DSH 会话**（`hidden: true` + `scopeKey`，常规 Q&A 用 `standard` preset，需工具/代码才用 `ptc`），自动从 DSH 主侧栏隐藏；重度研究/代码复现则通过 `DSHApp.dsh.delegateSession` 拉起**可见 DSH 主会话（`hidden: false`）**。
-- **独立可发布 npm 应用插件与平滑升级**：
-  - 6 款旗舰应用作为唯一源码真源独立维护于 `packages/apps/dsh-app-*`，分别作为独立 npm DSH 插件发布并自动依赖 `dsh-app-center` 基座；采用 Git 驱动的双层 `upstream` 与 **3-Way AI 平滑升级**，升级与「还原官方版本」始终安全保留 `<appDir>/data/` 用户数据。
+- **两层插件边界（APP Center 作为基建，仅独立发布的 APP 走 DSH 插件体系）**：
+  - `dsh-app-center` 本体是纯基建插件，不与 DSH 官方内置 bundle 重复声明组件行，支持随时独立启停与卸载；
+  - 6 款旗舰应用作为唯一源码真源独立维护于 `packages/apps/dsh-app-*`，分别作为独立 npm DSH 插件发布（`cordis.patch.yml` 仅声明自身单行 `app-<id>`，启用 `dsh-app-center` 基建后通过 `ctx.inject(['appCenter'])` 自动接入），支持随时一键卸载且不互锁，并采用 Git 双层 `upstream` + **3-Way AI 平滑升级**安全保留 `<appDir>/data/` 用户数据；
+  - 本地自建或通过 GitHub / 压缩包 / 本地目录导入的 APP 仅由 APP 中心内部管理，不再自动写入 DSH 系统插件列表。
 - **「积木架 + 示范样本」创作体系**：
   - 结合 `dsh-app-center-ui` 全套生产积木（`ChatComposer`、`AgentOutputView`、`UiSelect`/`UiSwitch`/`UiInput`、无上限 `ResizablePanel`、`WorkflowDagCanvas`、`createBridgeStreamTracker`、`createVersionedAppStore`、`initUnifiedTopbar`）、声明式 `app.json` `settings` 与 6 大内置源码示范样本按需索引（主包仅打入轻量源码样本，不含 `ui/dist`），让 AI 快速交付高一致性、新手友好的生产级 APP。
 

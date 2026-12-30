@@ -211,13 +211,26 @@ const patch = patchRaw.replace(/^\s*#.*$/gm, '')
 check(/^-\s+insert:/m.test(patch), 'cordis.patch.yml must contain an insert entry')
 check(/^\s+- id:\s*app-center\s*$/m.test(patch), 'cordis.patch.yml must insert id app-center')
 check(/^\s+name:\s*dsh-app-center\s*$/m.test(patch), 'cordis.patch.yml must insert name dsh-app-center')
-check(/^\s+- id:\s*dsh-better-ptc\s*$/m.test(patch), 'cordis.patch.yml must insert singleton dsh-better-ptc')
-check(/^\s+- id:\s*dsh-better-ask-user\s*$/m.test(patch), 'cordis.patch.yml must insert dsh-better-ask-user')
+check(/^[ \t]+- id:\s*app-center-better-ptc\s*$/m.test(patch), 'cordis.patch.yml must insert namespaced app-center-better-ptc')
+check(/^[ \t]+- id:\s*app-center-better-ask-user\s*$/m.test(patch), 'cordis.patch.yml must insert namespaced app-center-better-ask-user')
 check(
-  /^\s+- id:\s*genui\s*$/m.test(patch) && /name:\s*['"]?@changfenhuang\/dsh-genui['"]?/.test(patch),
-  'cordis.patch.yml must insert genui (@changfenhuang/dsh-genui)',
+  /^[ \t]+- id:\s*app-center-genui\s*$/m.test(patch) && /name:\s*['"]?@changfenhuang\/dsh-genui['"]?/.test(patch),
+  'cordis.patch.yml must insert namespaced app-center-genui (@changfenhuang/dsh-genui)',
 )
-check(/^\s+- id:\s*timeline-experimental\s*$/m.test(patch), 'cordis.patch.yml must ensure timeline-experimental row')
+const insertSectionIdx = patch.search(/^-\s+insert:\s*$/m)
+const insertSection = insertSectionIdx >= 0 ? patch.slice(insertSectionIdx) : ''
+check(
+  !/^[ \t]+- id:\s*(dsh-better-ptc|dsh-better-ask-user|genui)\s*$/m.test(insertSection),
+  'cordis.patch.yml must namespace companion rows (app-center-*) to avoid bundle-in-use collision with standalone plugins',
+)
+check(
+  (insertSection.match(/ctx\.get\('loader'\)\?\.root\?\.data/g) || []).length >= 3,
+  'cordis.patch.yml companion rows must use disabled: !!js yield-to-standalone guards',
+)
+check(
+  !/^[ \t]+- id:\s*(timeline-experimental|speech-to-text|speech-to-text-deepseek|api-speech-to-text|ui-voice-input|text-to-speech|text-to-speech-deepseek|read-aloud|ui-read-aloud)\s*$/m.test(insertSection),
+  'cordis.patch.yml must NOT insert official DSH built-in bundle rows (timeline/STT/TTS) to prevent bundle-in-use uninstall lockups',
+)
 check(/^\s+- id:\s*preset-app-center-ordinary\s*$/m.test(patch), 'cordis.patch.yml must insert preset-app-center-ordinary')
 check(/^\s+- id:\s*preset-app-center-professional\s*$/m.test(patch), 'cordis.patch.yml must insert preset-app-center-professional')
 check(/^\s+id:\s*app-center-ordinary\s*$/m.test(patch), 'cordis.patch.yml must define preset id app-center-ordinary')
@@ -232,8 +245,14 @@ check((patch.match(/@deepseek-ai\/dsh-tool-todo/g) || []).length === 2, 'both pr
 check((patch.match(/@deepseek-ai\/dsh-tool-goal/g) || []).length === 2, 'both presets must keep tool-goal')
 check((patch.match(/dsh-better-ask-user\/visual-mode/g) || []).length === 2, 'both presets must mount dsh-better-ask-user/visual-mode')
 check((patch.match(/resolve\('dsh-app-center\/package\.json'\)\), 'skills'\)/g) || []).length === 2, 'both creation presets must mount plugin-local skills/uiux-design customSkillDirs')
-check(/^\s+- id:\s*speech-to-text\s*$/m.test(patch) && /defaultProvider:\s*deepseek-asr/.test(patch), 'cordis.patch.yml must enable remote STT (deepseek-asr)')
-check(/^\s+- id:\s*text-to-speech\s*$/m.test(patch) && /defaultProvider:\s*deepseek-tts/.test(patch), 'cordis.patch.yml must enable remote TTS (deepseek-tts)')
+check(
+  /^-\s+id:\s*speech-to-text\s*$/m.test(patch) && /defaultProvider:\s*deepseek-asr/.test(patch),
+  'cordis.patch.yml must provide top-level config-only override for remote STT (deepseek-asr)',
+)
+check(
+  /^-\s+id:\s*text-to-speech\s*$/m.test(patch) && /defaultProvider:\s*deepseek-tts/.test(patch),
+  'cordis.patch.yml must provide top-level config-only override for remote TTS (deepseek-tts)',
+)
 check(!patch.includes('tool-schedule'), 'creation presets must strip tool-schedule')
 check(!patch.includes('dsh-plan-mode') && !/^\s+- id:\s*planning\s*$/m.test(patch), 'creation presets must strip planning / plan-mode')
 check(
@@ -282,6 +301,24 @@ if (existsSync(packageAppsRoot)) {
       )
       for (const reqFile of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'locale/zh.json', 'locale/en.json']) {
         check(existsSync(join(root, pkgRel, reqFile)), `${pkgRel} missing required file ${reqFile}`)
+      }
+      const subPatchPath = join(root, pkgRel, 'cordis.patch.yml')
+      if (existsSync(subPatchPath)) {
+        const subPatch = readFileSync(subPatchPath, 'utf8').replace(/^\s*#.*$/gm, '')
+        const appIdFromPkg = entry.name.slice('dsh-app-'.length)
+        const insertedIds = [...subPatch.matchAll(/^\s+- id:\s*([^\s#]+)\s*$/gm)].map((m) => m[1])
+        const insertedNames = [...subPatch.matchAll(/^\s+name:\s*['"]?([^\s'"#]+)['"]?\s*$/gm)].map((m) => m[1])
+        check(
+          insertedIds.length === 1 &&
+            insertedIds[0] === `app-${appIdFromPkg}` &&
+            insertedNames.length === 1 &&
+            insertedNames[0] === entry.name,
+          `${pkgRel}/cordis.patch.yml must declare ONLY its own single row (id: app-${appIdFromPkg}, name: ${entry.name}) to prevent bundle-in-use uninstall lockups`,
+        )
+        check(
+          !/\b(app-center|dsh-app-center|dsh-better-ptc|dsh-better-ask-user|dsh-genui|timeline-experimental|speech-to-text|text-to-speech|ui-user-questions)\b/.test(subPatch),
+          `${pkgRel}/cordis.patch.yml must NOT duplicate dsh-app-center or shared/official bundle rows`,
+        )
       }
       for (const jsFile of ['index.js', 'client.js']) {
         const abs = join(root, pkgRel, jsFile)
@@ -753,7 +790,11 @@ if (appTemplate !== undefined) {
   check(appTemplate.icon === 'icon.svg' && existsSync(join(root, 'templates/app/icon.svg')), 'app template icon must exist')
   check(appTemplate.runtime?.type === 'native-shell' && appTemplate.runtime?.entry === 'ui/index.html', 'app template must declare native-shell runtime entry ui/index.html')
   check(typeof appTemplate.capabilities === 'object' && appTemplate.capabilities?.agent === true, 'app template must declare capabilities with agent enabled')
+  check(appTemplate.packageName === undefined, 'templates/app/app.json must NOT declare packageName (local apps are not auto-registered as DSH bundles)')
   check(!JSON.stringify(appTemplate).includes('TODO'), 'app template must not contain raw TODO tokens')
+}
+for (const forbidden of ['templates/app/cordis.patch.yml', 'templates/app/plugin-host.js', 'templates/app/plugin-client.js']) {
+  check(!existsSync(join(root, forbidden)), `${forbidden} must NOT exist in local starter template (only independently published APP plugins use DSH bundle scaffolding)`)
 }
 
 /* ---------------- Shared Types & Typert Contracts ---------------- */
