@@ -384,107 +384,15 @@ function needsFloatingEntry(archetype) {
   return archetype === 'floating-capsule' || archetype === 'menubar-popover' || archetype === 'dual-window'
 }
 
-function buildBuildScriptContent(hasFloating) {
-  const entries = hasFloating
-    ? `{ main: 'src/main.ts', floating: 'src/floating.ts' }`
-    : `{ main: 'src/main.ts' }`
-  return `/**
- * TypeScript build & typecheck script for this DSH App.
- * Compiles strict TypeScript under \`src/*.ts\` into \`ui/dist/*.js\` via esbuild.
- * Resolves esbuild/tsc from local node_modules, dsh-app-center plugin root, or PATH.
- */
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLUGIN_ROOT_FALLBACK = process.env.DSH_APP_CENTER_PLUGIN_ROOT || ${JSON.stringify(PLUGIN_ROOT)}
-const args = new Set(process.argv.slice(2))
-const runCheck = args.has('--check') || args.has('--typecheck-only')
-const typecheckOnly = args.has('--typecheck-only')
-
-const ENTRIES = ${entries}
-
-function resolvePackage(pkgName) {
-  const roots = [ROOT, PLUGIN_ROOT_FALLBACK]
-  for (const base of roots) {
-    const pkgJson = join(base, 'package.json')
-    if (!existsSync(pkgJson)) continue
-    try {
-      const req = createRequire(pkgJson)
-      return req.resolve(pkgName)
-    } catch {
-      // try next root
-    }
+function buildBuildScriptContent() {
+  const templateBuildPath = join(PLUGIN_ROOT, 'templates', 'app', 'scripts', 'build.mjs')
+  if (existsSync(templateBuildPath)) {
+    return readFileSync(templateBuildPath, 'utf8').replace(
+      '__DSH_APP_CENTER_PLUGIN_ROOT_FALLBACK__',
+      PLUGIN_ROOT,
+    )
   }
-  return null
-}
-
-function resolveTscBin() {
-  const candidates = [
-    join(ROOT, 'node_modules', '.bin', 'tsc'),
-    join(PLUGIN_ROOT_FALLBACK, 'node_modules', '.bin', 'tsc'),
-  ]
-  for (const c of candidates) {
-    if (existsSync(c)) return c
-  }
-  return 'tsc'
-}
-
-function ensureLocalDepsIfMissing() {
-  if (resolvePackage('esbuild')) return
-  console.log('[app-build] esbuild not found in plugin cache; installing devDependencies locally...')
-  const install = spawnSync('npm', ['install', '--no-audit', '--no-fund'], {
-    cwd: ROOT,
-    stdio: 'inherit',
-  })
-  if (install.status !== 0) {
-    throw new Error('Failed to install esbuild/typescript devDependencies.')
-  }
-}
-
-if (runCheck) {
-  const tscBin = resolveTscBin()
-  const tc = spawnSync(tscBin, ['-p', join(ROOT, 'tsconfig.json'), '--noEmit'], {
-    cwd: ROOT,
-    stdio: 'inherit',
-  })
-  if (tc.status !== 0) {
-    process.exit(tc.status ?? 1)
-  }
-  console.log('[app-build] TypeScript typecheck passed.')
-  if (typecheckOnly) process.exit(0)
-}
-
-ensureLocalDepsIfMissing()
-const esbuildPath = resolvePackage('esbuild')
-if (!esbuildPath) {
-  console.error('[app-build] Could not resolve esbuild.')
-  process.exit(1)
-}
-const req = createRequire(import.meta.url)
-const esbuild = req(esbuildPath)
-
-const outDir = join(ROOT, 'ui', 'dist')
-mkdirSync(outDir, { recursive: true })
-
-for (const [name, relEntry] of Object.entries(ENTRIES)) {
-  const entryAbs = join(ROOT, relEntry)
-  if (!existsSync(entryAbs)) continue
-  await esbuild.build({
-    entryPoints: [entryAbs],
-    outfile: join(outDir, \`\${name}.js\`),
-    bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    target: 'safari16',
-    sourcemap: 'inline',
-  })
-  console.log(\`[app-build] Built ui/dist/\${name}.js <- \${relEntry}\`)
-}
-`
+  throw new Error(`Missing starter build script template: ${templateBuildPath}`)
 }
 
 function buildTypesDts() {
@@ -546,18 +454,11 @@ function buildMainHtml(archetype, name) {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${safeName}</title>
   <link rel="stylesheet" href="/sdk/dsh-ui.css" />
+  <link rel="stylesheet" href="./dist/main.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body${isFloatingOnly ? ' class="dsh-transparent"' : ''}>
-  <div class="dsh-page">
-    <header class="dsh-topbar" data-dsh-drag>
-      <div class="dsh-topbar-left" data-dsh-no-drag>
-        <span id="app-title" class="dsh-topbar-title">${safeName}</span>
-      </div>
-      <div class="dsh-topbar-right" data-dsh-no-drag></div>
-    </header>
-    <main id="app" class="app-shell"></main>
-  </div>
+  <div id="root"></div>
   <script src="/sdk/dsh-app-sdk.js"></script>
   <script src="/sdk/dsh-ui.js"></script>
   <script src="./dist/main.js"></script>
@@ -575,6 +476,7 @@ function buildFloatingHtml(archetype, name) {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${safeName}</title>
   <link rel="stylesheet" href="/sdk/dsh-ui.css" />
+  <link rel="stylesheet" href="./dist/floating.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body class="dsh-transparent" data-archetype="${escapeHtml(archetype)}">
@@ -677,6 +579,20 @@ textarea:focus-visible {
   padding: ${archetype === 'desktop-widget' ? '14px' : '16px 20px'};
   gap: 12px;
   overflow-y: auto;
+}
+
+.app-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ui-ink-2);
+}
+
+.reply-card {
+  min-height: 120px;
+  padding: 16px;
+  border-radius: var(--ui-radius-card, 12px);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-card);
 }
 
 /* Floating / widget surface — zero double border/shadow against native FloatingContainerView */
@@ -993,6 +909,7 @@ ui/dist/
 data/
 .dsh-feedback/
 prototypes/
+.tsconfig.dsh-check*.json
 .DS_Store
 *.log
 `
@@ -1008,7 +925,7 @@ function buildAppAgentsMd(name, archetype, displayMode, hasMainView) {
 - **构建与检查**：
   \`\`\`sh
   npm run check   # tsc --noEmit 类型检查 + esbuild 构建 ui/dist/*.js
-  npm run build   # 编译 src/*.ts -> ui/dist/*.js
+  npm run build   # 编译 src/*.{ts,tsx} -> ui/dist/*.js
   \`\`\`
 - **Git 版本控制**：每次完成功能实现或迭代修改，请使用 \`git status\` / \`git diff\` 复核并提交清晰 commit，保障可维护与可回滚。
 `
@@ -1132,6 +1049,7 @@ function main() {
           module: 'ESNext',
           moduleResolution: 'bundler',
           moduleDetection: 'force',
+          jsx: 'react-jsx',
           lib: ['ES2022', 'DOM', 'DOM.Iterable'],
           strict: true,
           noEmit: true,
@@ -1160,7 +1078,15 @@ function main() {
           typecheck: 'node scripts/build.mjs --typecheck-only',
           check: 'node scripts/build.mjs --check',
         },
+        dependencies: {
+          'dsh-app-center-ui': '^0.1.0',
+          'lucide-react': '^1.96.0',
+          react: '^19.0.0',
+          'react-dom': '^19.0.0',
+        },
         devDependencies: {
+          '@types/react': '^19.0.0',
+          '@types/react-dom': '^19.0.0',
           esbuild: '^0.25.0',
           typescript: '^5.8.0',
         },
@@ -1171,14 +1097,31 @@ function main() {
     'utf8',
   )
 
-  writeFileSync(join(appDir, 'scripts', 'build.mjs'), buildBuildScriptContent(hasFloating), 'utf8')
+  writeFileSync(join(appDir, 'scripts', 'build.mjs'), buildBuildScriptContent(), 'utf8')
   writeFileSync(join(appDir, 'src', 'types.d.ts'), buildTypesDts(), 'utf8')
+  writeFileSync(
+    join(appDir, 'src', 'css.d.ts'),
+    `declare module '*.css' {\n  const styles: Record<string, string>\n  export default styles\n}\n`,
+    'utf8',
+  )
   writeFileSync(join(appDir, '.gitignore'), buildGitignore(), 'utf8')
   writeIfAllowed('AGENTS.md', buildAppAgentsMd(appName, opts.archetype, resolvedDisplayMode, hasMainView))
 
+  const useReactStarter =
+    opts.archetype === 'workbench' ||
+    opts.archetype === 'compact-utility' ||
+    opts.archetype === 'dual-window'
+  const templateAppTsxPath = join(PLUGIN_ROOT, 'templates', 'app', 'src', 'App.tsx')
+  const templateMainTsPath = join(PLUGIN_ROOT, 'templates', 'app', 'src', 'main.ts')
+
   writeIfAllowed('ui/index.html', buildMainHtml(opts.archetype, appName))
   writeIfAllowed('ui/styles.css', buildStarterCss(opts.archetype))
-  writeIfAllowed('src/main.ts', buildMainTs(opts.archetype, appId, appName))
+  if (useReactStarter && existsSync(templateAppTsxPath) && existsSync(templateMainTsPath)) {
+    writeIfAllowed('src/App.tsx', readFileSync(templateAppTsxPath, 'utf8'))
+    writeIfAllowed('src/main.ts', readFileSync(templateMainTsPath, 'utf8'))
+  } else {
+    writeIfAllowed('src/main.ts', buildMainTs(opts.archetype, appId, appName))
+  }
 
   if (hasFloating) {
     writeIfAllowed('ui/floating.html', buildFloatingHtml(opts.archetype, appName))

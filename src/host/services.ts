@@ -11,8 +11,8 @@
  */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { Context, Service } from '@deepseek-ai/cordis'
 import {
@@ -23,6 +23,7 @@ import {
 } from '@deepseek-ai/dsh-typert-protocol'
 import {
   ALL_HOTKEY_INPUT_SOURCES,
+  APP_CENTER_HUB_APP_ID,
   CURRENT_ONBOARDING_VERSION,
   SYSTEM_HOTKEY_APP_ID,
   normalizePluginScopes,
@@ -54,6 +55,8 @@ import {
   type DefaultCuaPolicy,
   type DeleteAppRequest,
   type DeleteAppResult,
+  type DeleteHubSessionRequest,
+  type DeleteHubSessionResult,
   type DelegatedSessionInfo,
   type DiagnosticsReport,
   type DismissPendingUpgradeRequest,
@@ -93,6 +96,7 @@ import {
   type ListCapabilityCatalogResult,
   type ListHiddenSessionIdsResult,
   type ListHotkeysResult,
+  type ListHubSessionsResult,
   type LiveBuildActivity,
   type ModelCatalogPayload,
   type OpenAppFloatingRequest,
@@ -136,6 +140,8 @@ import {
   type SetPluginScopesResult,
   type StartCreateRequest,
   type StartCreateResult,
+  type StartHubChatRequest,
+  type StartHubChatResult,
   type StartIterateRequest,
   type StartIterateResult,
   type StartUpgradeAppRequest,
@@ -150,6 +156,8 @@ import {
   type UpdateCapabilitiesRequest,
   type UpdateCapabilityPolicyRequest,
   type UpdateCapabilityPolicyResult,
+  type UpdateHubSessionRequest,
+  type UpdateHubSessionResult,
   type UpdateInstalledAppRequest,
   type UserMode,
 } from '../shared/types.ts'
@@ -164,7 +172,7 @@ import {
   type DirectLlmCompleteResult,
   type DirectLlmRequestOptions,
 } from './bridge.ts'
-import { installBuiltinApp, listBuiltinApps } from './builtins.ts'
+import { installBuiltinApp, listBuiltinApps, readBuiltinAppManifest } from './builtins.ts'
 import { autoFixDiagnostics, runDiagnostics } from './diagnostics.ts'
 import type { HelperManager } from './helper-manager.ts'
 import { AppInstaller, pickLocalInstallPathMacOS } from './installer.ts'
@@ -187,13 +195,16 @@ import {
 } from './plugin-sync.ts'
 import {
   buildCreateInitialPrompt,
+  buildHubInitialPrompt,
   buildIterateInitialPrompt,
   presetIdForMode,
+  type HubInstalledAppBrief,
 } from './presets.ts'
 import type { AppRegistry } from './registry.ts'
 import {
   getHostService,
   type DshHostContext,
+  type DshPluginManagerService,
   type DshSessionController,
 } from './types-dsh.ts'
 import { readVisualHtmlFile } from './visual-files.ts'
@@ -486,6 +497,42 @@ async function syncHotkeysToHelper(
   return [...localConflicts, ...synced.conflicts]
 }
 
+async function reconcileDiskAppsAndNotify(deps: AppCenterRuntimeDeps): Promise<boolean> {
+  const reconciled = await deps.capabilities.reconcileDiscoveredApps({ emitEvent: true })
+  if (!reconciled.changed) return false
+  const appIdHint = reconciled.addedAppIds[0] ?? reconciled.removedAppIds[0]
+  emitCordisEvent(deps.ctx, 'app-center/apps-changed', {
+    ...(appIdHint ? { appId: appIdHint } : {}),
+    reason: 'disk-discovered',
+  })
+  deps.events.push({
+    type: 'apps-changed',
+    ...(appIdHint ? { appId: appIdHint } : {}),
+    reason: 'disk-discovered',
+    timestamp: Date.now(),
+  })
+  if (reconciled.hotkeysChanged) {
+    deps.events.push({
+      type: 'hotkeys-changed',
+      hotkeys: reconciled.hotkeys,
+      conflicts: reconciled.conflicts,
+      timestamp: Date.now(),
+    })
+    if (deps.helperManager) {
+      const hm = deps.helperManager
+      void hm
+        .getStatus()
+        .then((status) => {
+          if (status.running) {
+            void hm.syncHotkeys(reconciled.hotkeys).catch(() => {})
+          }
+        })
+        .catch(() => {})
+    }
+  }
+  return true
+}
+
 /* ---------------- Domain 1: AppCenterAppsService (`appCenterApps/*`) ---------------- */
 
 export class AppCenterAppsService extends TypertRemoteService {
@@ -512,6 +559,7 @@ export class AppCenterAppsService extends TypertRemoteService {
 
   @Remote
   async listApps(_signal?: AbortSignal): Promise<ListAppsResult> {
+    await reconcileDiskAppsAndNotify(this.deps)
     const apps = await this.deps.registry.listAppSummaries(this.deps.ctx, this.bridgeHttpUrl())
     return { apps }
   }
@@ -894,32 +942,162 @@ export class AppCenterAppsService extends TypertRemoteService {
       request.displayMode === 'floating'
         ? request.displayMode
         : undefined
-    const installed = installBuiltinApp(this.deps.registry, builtinId, {
-      displayMode,
-      overwrite: request.overwrite === true,
-      preserveDisplayMode: request.overwrite === true && !displayMode,
-      shellBinaryPath: this.deps.shellBinaryPath,
-      skipCodesign: this.deps.skipCodesign,
-    })
-    await this.deps.capabilities.syncApp(installed.appId)
+    const overwrite = request.overwrite === true
+    const preferLocal = request.preferLocal === true
+    const preferRemote = request.preferRemote === true
+
+    const loadedBuiltin = readBuiltinAppManifest(this.deps.registry.pluginRoot, builtinId)
+    const packageName = loadedBuiltin?.manifest.packageName?.trim()
+    const targetAppId = loadedBuiltin?.manifest.id || builtinId
+    const existingBeforeInstall = this.deps.registry.readManifest(targetAppId)
+    const resolvedFallbackMode: AppDisplayMode =
+      displayMode ??
+      (overwrite && existingBeforeInstall?.displayMode
+        ? existingBeforeInstall.displayMode
+        : loadedBuiltin
+          ? resolveDisplayMode(loadedBuiltin.manifest, false)
+          : 'sidebar')
+
+    let installedAppId: string | null = null
+    let installedSource: 'pluginManager' | 'npm' | 'builtin' = 'builtin'
+
+    // Tier 1: Prefer official DSH pluginManager.installBundle(packageName) when available
+    if (!preferLocal && packageName) {
+      const pm = getHostService<DshPluginManagerService>(this.deps.ctx, 'pluginManager')
+      if (pm && typeof pm.installBundle === 'function') {
+        const beforeManifest = existingBeforeInstall
+        const beforeUpdatedAt = beforeManifest?.updatedAt
+        const beforeVersion = beforeManifest?.version
+        const wasAlreadyNpm = beforeManifest?.source?.kind === 'npm'
+        try {
+          await pm.installBundle(packageName)
+          // Wait briefly for the newly installed plugin's host entry to call registerAppPlugin()
+          const deadline = Date.now() + 6000
+          while (Date.now() < deadline) {
+            const synced = this.deps.registry.readManifest(targetAppId)
+            if (
+              synced &&
+              (!beforeManifest ||
+                synced.updatedAt !== beforeUpdatedAt ||
+                synced.version !== beforeVersion ||
+                (!wasAlreadyNpm && synced.source?.kind === 'npm'))
+            ) {
+              installedAppId = targetAppId
+              installedSource = 'pluginManager'
+              break
+            }
+            await new Promise((r) => setTimeout(r, 120))
+          }
+          if (installedAppId && displayMode) {
+            const current = this.deps.registry.readManifest(installedAppId)
+            if (current && current.displayMode !== displayMode) {
+              this.deps.registry.updateAppMeta(
+                { appId: installedAppId, displayMode },
+                {
+                  shellBinaryPath: this.deps.shellBinaryPath,
+                  skipCodesign: this.deps.skipCodesign,
+                  quitRunningApp: this.deps.quitRunningApp,
+                },
+              )
+            }
+          }
+        } catch (err) {
+          console.warn(
+            `[dsh-app-center] Tier-1 pluginManager.installBundle("${packageName}") failed, falling back:`,
+            err,
+          )
+        }
+      }
+    }
+
+    // Tier 2: Fallback to npm tarball install when pluginManager did not complete & local prebuilt dist is absent (or preferRemote=true)
+    const localDistDir = loadedBuiltin ? join(loadedBuiltin.dir, 'ui', 'dist') : ''
+    const hasLocalPrebuiltDist =
+      Boolean(localDistDir) &&
+      existsSync(localDistDir) &&
+      readdirSync(localDistDir).some((f) => f.endsWith('.js'))
+
+    if (
+      !installedAppId &&
+      !preferLocal &&
+      packageName &&
+      process.env.DSH_APP_CENTER_DISABLE_REMOTE_INSTALL !== '1' &&
+      (preferRemote || !hasLocalPrebuiltDist)
+    ) {
+      let stagingId: string | null = null
+      try {
+        const preview = await this.deps.installer.inspectInstallSource({
+          sourceType: 'npm',
+          location: packageName,
+        })
+        stagingId = preview.stagingId
+        const matchIdx = Math.max(
+          0,
+          preview.candidates.findIndex((c) => c.id === targetAppId),
+        )
+        const confirmed = this.deps.installer.confirmInstallApp(
+          {
+            stagingId: preview.stagingId,
+            candidateIndex: matchIdx,
+            appId: targetAppId,
+            displayMode: resolvedFallbackMode,
+            overwrite,
+          },
+          {
+            shellBinaryPath: this.deps.shellBinaryPath,
+            skipCodesign: this.deps.skipCodesign,
+          },
+        )
+        installedAppId = confirmed.appId
+        installedSource = 'npm'
+        stagingId = null
+      } catch (err) {
+        if (stagingId) {
+          try {
+            this.deps.installer.cancelStaging(stagingId)
+          } catch {
+            // ignore cleanup error
+          }
+        }
+        console.warn(
+          `[dsh-app-center] Tier-2 npm tarball install for "${packageName}" failed, falling back to local source:`,
+          err,
+        )
+      }
+    }
+
+    // Tier 3: Offline / local dev repository fallback
+    if (!installedAppId) {
+      const installed = installBuiltinApp(this.deps.registry, builtinId, {
+        displayMode,
+        overwrite,
+        preserveDisplayMode: overwrite && !displayMode,
+        shellBinaryPath: this.deps.shellBinaryPath,
+        skipCodesign: this.deps.skipCodesign,
+      })
+      installedAppId = installed.appId
+      installedSource = 'builtin'
+    }
+
+    await this.deps.capabilities.syncApp(installedAppId)
     const detail = await this.deps.registry.getAppDetail(
-      installed.appId,
+      installedAppId,
       this.deps.ctx,
       this.bridgeHttpUrl(),
     )
     if (!detail) {
       throw new RemoteError(
         'app-center/internal',
-        `Built-in app "${installed.appId}" could not be loaded.`,
+        `Built-in app "${installedAppId}" could not be loaded.`,
         {},
       )
     }
     const hotkeys = this.deps.registry.listHotkeys()
     const conflicts = await syncHotkeysToHelper(this.deps, hotkeys)
     this.deps.events.push({ type: 'hotkeys-changed', hotkeys, conflicts, timestamp: Date.now() })
-    this.emitAppsChanged(installed.appId, 'install-builtin')
+    this.emitAppsChanged(installedAppId, 'install-builtin')
     await runLifecycleHooks(this.deps.lifecycleHooks, (h) =>
-      h.afterInstall?.({ appId: installed.appId, source: 'builtin' }),
+      h.afterInstall?.({ appId: installedAppId!, source: installedSource }),
     )
     return { app: detail.app }
   }
@@ -1149,6 +1327,7 @@ export class AppCenterCapabilitiesService extends TypertRemoteService {
     if (includeDisabled) {
       assertOwnerRemote(this.ctx, 'appCenterCapabilities/listCatalog(includeDisabled)')
     }
+    await reconcileDiskAppsAndNotify(this.deps)
     return { apps: this.deps.capabilities.listCatalog({ includeDisabled }) }
   }
 
@@ -1163,6 +1342,7 @@ export class AppCenterCapabilitiesService extends TypertRemoteService {
     if (includeDisabled) {
       assertOwnerRemote(this.ctx, 'appCenterCapabilities/listCapabilities(includeDisabled)')
     }
+    await reconcileDiskAppsAndNotify(this.deps)
     return {
       capabilities: this.deps.capabilities.listCapabilities({ appId, includeDisabled }),
     }
@@ -1376,6 +1556,220 @@ export class AppCenterBuildsService extends TypertRemoteService {
       sessionId,
       presetId,
     }
+  }
+
+  @Remote
+  async startHubChat(
+    request: StartHubChatRequest,
+    _signal?: AbortSignal,
+  ): Promise<StartHubChatResult> {
+    assertOwnerRemote(this.ctx, 'appCenterBuilds/startHubChat')
+    const prompt = typeof request?.prompt === 'string' ? request.prompt.trim() : ''
+    if (!prompt) {
+      throw new RemoteError(
+        'app-center/bad-request',
+        'Please enter a message for the App Center Hub Agent.',
+        { field: 'prompt' },
+      )
+    }
+    const controller = getHostService<DshSessionController>(this.deps.ctx, 'sessionController')
+    if (!controller) {
+      throw new RemoteError('app-center/unavailable', 'DSH sessionController is unavailable.', {
+        service: 'sessionController',
+      })
+    }
+
+    const mode: UserMode =
+      request.mode === 'ordinary' || request.mode === 'professional'
+        ? request.mode
+        : (this.deps.registry.getMode() ?? 'ordinary')
+    const skipSelfVerify = request.skipSelfVerify === true
+    const selectedModel = parseModelSelection(request.model)
+    const mentionedAppIds = Array.isArray(request.mentionedAppIds)
+      ? Array.from(
+          new Set(
+            request.mentionedAppIds
+              .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+              .map((x) => x.trim()),
+          ),
+        )
+      : []
+
+    this.deps.registry.ensureDataDirs()
+    const presetId = resolveCreationPresetId(this.deps.ctx, mode)
+    const hubCwd = this.deps.registry.appsDir
+
+    const created = await controller.create({
+      cwd: hubCwd,
+      agentPreset: presetId,
+    })
+    const sessionId = created.sessionId ?? created.id
+    if (!sessionId) {
+      throw new RemoteError('app-center/internal', 'DSH failed to create a hub session.', {})
+    }
+
+    if (selectedModel && typeof controller.selectModel === 'function') {
+      try {
+        await controller.selectModel({
+          sessionId,
+          provider: selectedModel.provider,
+          model: selectedModel.model,
+          ...(selectedModel.reasoningEffort ? { reasoningEffort: selectedModel.reasoningEffort } : {}),
+        })
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    // Build concise installed apps + callable capabilities brief for Hub Agent
+    const installedBriefs: HubInstalledAppBrief[] = []
+    for (const id of this.deps.registry.listAppIds()) {
+      const manifest = this.deps.registry.readManifest(id)
+      if (!manifest) continue
+      const policy = this.deps.registry.resolveAppCapabilityPolicy(id, manifest)
+      const callableActions = (manifest.provides?.actions ?? [])
+        .filter((act) => {
+          const flags = policy.actions[act.name]
+          return flags?.allowOtherApps === true || flags?.allowDsh === true
+        })
+        .map((act) => ({
+          name: act.name,
+          title: act.title,
+          description: act.description,
+          mode: act.mode,
+          readOnly: act.readOnly,
+          inputSchema: act.inputSchema,
+        }))
+      installedBriefs.push({
+        id: manifest.id,
+        name: manifest.name,
+        description: manifest.description,
+        appDir: this.deps.registry.getAppDir(manifest.id),
+        displayMode: resolveDisplayMode(manifest, false),
+        callableActions,
+      })
+    }
+
+    const cleanFirstLine = prompt.split(/\r?\n/)[0]?.trim() || 'APP 中心对话'
+    const sessionTitle =
+      cleanFirstLine.length > 36 ? `${cleanFirstLine.slice(0, 35)}…` : cleanFirstLine
+
+    // Explicitly visible (`hidden: false`) so it stays synchronized with DSH left main sidebar
+    this.deps.registry.tagSession(sessionId, APP_CENTER_HUB_APP_ID, 'build', presetId, {
+      title: sessionTitle,
+      initialPrompt: prompt,
+      hidden: false,
+    })
+    if (typeof controller.rename === 'function') {
+      void Promise.resolve(controller.rename({ sessionId, title: sessionTitle })).catch(() => {})
+    }
+
+    const initialText = buildHubInitialPrompt({
+      prompt,
+      mode,
+      appsDir: this.deps.registry.appsDir,
+      pluginRoot: this.deps.registry.pluginRoot,
+      installedApps: installedBriefs,
+      mentionedAppIds,
+      skipSelfVerify,
+    })
+
+    const promptSignal = new AbortController().signal
+    void Promise.resolve(
+      controller.prompt(
+        {
+          sessionId,
+          requestId: randomUUID(),
+          content: [{ type: 'text', text: initialText }],
+          mode: 'queue',
+        },
+        promptSignal,
+      ),
+    ).catch(() => {})
+
+    emitCordisEvent(this.deps.ctx, 'app-center/build-activity', {
+      sessionId,
+      appId: APP_CENTER_HUB_APP_ID,
+    })
+    this.deps.events.push({
+      type: 'build-activity',
+      sessionId,
+      appId: APP_CENTER_HUB_APP_ID,
+      timestamp: Date.now(),
+    })
+
+    return {
+      sessionId,
+      presetId,
+      cwd: hubCwd,
+      title: sessionTitle,
+      appId: APP_CENTER_HUB_APP_ID,
+    }
+  }
+
+  @Remote
+  async listHubSessions(signal?: AbortSignal): Promise<ListHubSessionsResult> {
+    const effectiveSignal = signal ?? new AbortController().signal
+    const hostSessions = await this.deps.registry.discoverAllHostSessions(
+      this.deps.ctx,
+      effectiveSignal,
+    )
+    const sessions = await this.deps.registry.listHubSessions(this.deps.ctx, hostSessions)
+    return { sessions }
+  }
+
+  @Remote
+  async updateHubSession(
+    request: UpdateHubSessionRequest,
+    _signal?: AbortSignal,
+  ): Promise<UpdateHubSessionResult> {
+    assertOwnerRemote(this.ctx, 'appCenterBuilds/updateHubSession')
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : ''
+    if (!sessionId) {
+      throw new RemoteError('app-center/bad-request', 'sessionId is required.', { field: 'sessionId' })
+    }
+    const existingTag = this.deps.registry.getSessionTag(sessionId)
+    if (!existingTag) {
+      this.deps.registry.tagSession(sessionId, APP_CENTER_HUB_APP_ID, 'build', undefined, {
+        ...(typeof request.title === 'string' ? { title: request.title } : {}),
+        ...(typeof request.pinned === 'boolean' ? { pinned: request.pinned } : {}),
+        hidden: false,
+      })
+    } else {
+      this.deps.registry.updateSessionTag(sessionId, {
+        ...(typeof request.title === 'string' ? { title: request.title } : {}),
+        ...(typeof request.pinned === 'boolean' ? { pinned: request.pinned } : {}),
+      })
+    }
+
+    if (typeof request.title === 'string' && request.title.trim()) {
+      const controller = getHostService<DshSessionController>(this.deps.ctx, 'sessionController')
+      if (typeof controller?.rename === 'function') {
+        void Promise.resolve(
+          controller.rename({ sessionId, title: request.title.trim() }),
+        ).catch(() => {})
+      }
+    }
+
+    const sessions = await this.deps.registry.listHubSessions(this.deps.ctx)
+    const session = sessions.find((s) => s.id === sessionId) ?? null
+    this.deps.events.push({ type: 'state-invalidated', reason: 'hub-session', timestamp: Date.now() })
+    return { session }
+  }
+
+  @Remote
+  async deleteHubSession(
+    request: DeleteHubSessionRequest,
+    _signal?: AbortSignal,
+  ): Promise<DeleteHubSessionResult> {
+    assertOwnerRemote(this.ctx, 'appCenterBuilds/deleteHubSession')
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : ''
+    if (!sessionId) {
+      throw new RemoteError('app-center/bad-request', 'sessionId is required.', { field: 'sessionId' })
+    }
+    const deleted = this.deps.registry.dismissHubSession(sessionId)
+    this.deps.events.push({ type: 'state-invalidated', reason: 'hub-session', timestamp: Date.now() })
+    return { deleted }
   }
 
   @Remote
@@ -1664,10 +2058,14 @@ export class AppCenterBuildsService extends TypertRemoteService {
           activeSubagents,
         }
 
+    await reconcileDiskAppsAndNotify(this.deps)
+
     const tag = this.deps.registry.getSessionTag(sessionId)
     let bundleInstalled: boolean | undefined
     let appName: string | undefined
-    if (tag?.appId) {
+    if (tag?.appId === APP_CENTER_HUB_APP_ID) {
+      appName = tag.title || 'APP 中心助手'
+    } else if (tag?.appId) {
       const manifest = this.deps.registry.readManifest(tag.appId)
       if (manifest) {
         appName = manifest.name
@@ -1716,7 +2114,12 @@ export class AppCenterBuildsService extends TypertRemoteService {
       sessionCwd = found?.cwd ?? found?.header?.cwd
     }
 
-    const appDir = appId ? this.deps.registry.getAppDir(appId) : undefined
+    const appDir =
+      appId === APP_CENTER_HUB_APP_ID
+        ? this.deps.registry.appsDir
+        : appId
+          ? this.deps.registry.getAppDir(appId)
+          : undefined
     return readVisualHtmlFile({
       visualPath,
       sessionCwd,
@@ -2451,14 +2854,16 @@ export class AppCenterSettingsService extends TypertRemoteService {
   @Remote
   async getState(signal?: AbortSignal): Promise<AppCenterStatePayload> {
     const effectiveSignal = signal ?? new AbortController().signal
+    await reconcileDiskAppsAndNotify(this.deps)
     const bridgeHttpUrl = this.deps.bridge.getStatus()?.httpUrl
     const hostSessions = await this.deps.registry.discoverAllHostSessions(
       this.deps.ctx,
       effectiveSignal,
     )
-    const [apps, activeBuilds, voice, appModelsRes, helperStatus] = await Promise.all([
+    const [apps, activeBuilds, hubSessions, voice, appModelsRes, helperStatus] = await Promise.all([
       this.deps.registry.listAppSummaries(this.deps.ctx, bridgeHttpUrl),
       this.deps.registry.listActiveBuilds(this.deps.ctx, hostSessions, this.deps.liveActivity),
+      this.deps.registry.listHubSessions(this.deps.ctx, hostSessions),
       getVoiceStatus(this.deps.ctx),
       resolveAppModelsState(this.deps.ctx, this.deps.registry),
       this.deps.helperManager ? this.deps.helperManager.getStatus() : Promise.resolve(undefined),
@@ -2477,6 +2882,7 @@ export class AppCenterSettingsService extends TypertRemoteService {
       bridge: this.deps.bridge.getStatus(),
       apps,
       activeBuilds,
+      hubSessions,
       pendingApprovals: this.deps.permissions.listPendingApprovals(),
       pendingNav: this.deps.registry.peekPendingNav(),
       speechAvailable: voice.sttAvailable,

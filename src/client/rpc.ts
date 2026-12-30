@@ -27,6 +27,7 @@ import {
   type ConsumePendingNavResult,
   type CreationPromptStatus,
   type DeleteAppResult,
+  type DeleteHubSessionResult,
   type DiagnosticsReport,
   type DismissPendingUpgradeResult,
   type DshClientContext,
@@ -42,6 +43,7 @@ import {
   type ListCapabilityCatalogResult,
   type ListHiddenSessionIdsResult,
   type ListHotkeysResult,
+  type ListHubSessionsResult,
   type ModelBridge,
   type ModelCatalogItem,
   type ModelCatalogPayload,
@@ -71,12 +73,14 @@ import {
   type SetPluginScopesResult,
   type SpeechBridge,
   type StartCreateResult,
+  type StartHubChatResult,
   type StartIterateResult,
   type StartUpgradeAppResult,
   type SyncVoiceRemoteResult,
   type TestHotkeyResult,
   type UpdateAppSettingsResult,
   type UpdateCapabilityPolicyResult,
+  type UpdateHubSessionResult,
   type UserMode,
   type VisualAskQuestion,
 } from './types'
@@ -481,6 +485,14 @@ export function createAppCenterApi(
     // ---- appCenterBuilds ----
     startCreate: (input) =>
       invokeRemote<StartCreateResult>(ctx, 'appCenterBuilds', 'startCreate', [input]),
+    startHubChat: (input) =>
+      invokeRemote<StartHubChatResult>(ctx, 'appCenterBuilds', 'startHubChat', [input]),
+    listHubSessions: () =>
+      invokeRemote<ListHubSessionsResult>(ctx, 'appCenterBuilds', 'listHubSessions', []),
+    updateHubSession: (input) =>
+      invokeRemote<UpdateHubSessionResult>(ctx, 'appCenterBuilds', 'updateHubSession', [input]),
+    deleteHubSession: (input) =>
+      invokeRemote<DeleteHubSessionResult>(ctx, 'appCenterBuilds', 'deleteHubSession', [input]),
     startIterate: (input) =>
       invokeRemote<StartIterateResult>(ctx, 'appCenterBuilds', 'startIterate', [input]),
     openBuildPanel: (input) =>

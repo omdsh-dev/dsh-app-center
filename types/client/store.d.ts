@@ -14,7 +14,8 @@
  */
 import { type BakedActions, type EngineStoreHandle, type EngineStoreInstance } from '@deepseek-ai/dsh-client-store';
 import { type ToastItem } from './Toast';
-import { type ActiveBuildSummary, type AppCapabilityCatalogEntry, type AppCenterStatePayload, type AppModelsState, type AppSummary, type BridgeStatusInfo, type BuiltinAppCatalogItem, type CapabilityApprovalRequest, type DefaultCuaPolicy, type DelegatedSessionInfo, type ExposedCapabilityInfo, type GlobalHotkeyBinding, type HelperStatusInfo, type HotkeyConflictInfo, type LlmQueueStats, type PendingNavIntent, type PluginScopes, type UserMode, type VoiceStatusInfo } from './types';
+import { type ActiveBuildSummary, type AppCapabilityCatalogEntry, type AppCenterStatePayload, type AppModelsState, type AppSummary, type BridgeStatusInfo, type BuiltinAppCatalogItem, type CapabilityApprovalRequest, type DefaultCuaPolicy, type DelegatedSessionInfo, type ExposedCapabilityInfo, type GlobalHotkeyBinding, type HelperStatusInfo, type HotkeyConflictInfo, type HubSessionItem, type LlmQueueStats, type PendingNavIntent, type PluginScopes, type UserMode, type VoiceStatusInfo } from './types';
+export type AppCenterHomeTab = 'installed' | 'discover';
 export type AppCenterPageView = {
     kind: 'list';
 } | {
@@ -33,6 +34,8 @@ export type AppCenterPageView = {
     sessionId?: string;
     appId?: string;
     appName?: string;
+    mentionedAppIds?: string[];
+    openHistory?: boolean;
     iterateApp?: {
         appId: string;
         appName: string;
@@ -45,6 +48,7 @@ export interface AppCenterNotice {
 export interface AppCenterStoreState {
     apps: AppSummary[];
     activeBuilds: ActiveBuildSummary[];
+    hubSessions: HubSessionItem[];
     mode: UserMode | null;
     onboardingCompletedVersion: number;
     currentOnboardingVersion: number;
@@ -74,6 +78,7 @@ export interface AppCenterStoreState {
     hydrated: boolean;
     reopenedOnboarding: boolean;
     activeView: AppCenterPageView;
+    homeTab: AppCenterHomeTab;
     selectedAppId: string | null;
     installModalOpen: boolean;
     editingApp: AppSummary | null;
@@ -85,6 +90,8 @@ export type AppCenterStoreActions = {
     setApps: (draft: AppCenterStoreState, apps: AppSummary[]) => void;
     upsertApp: (draft: AppCenterStoreState, app: AppSummary) => void;
     setActiveBuilds: (draft: AppCenterStoreState, builds: ActiveBuildSummary[]) => void;
+    setHubSessions: (draft: AppCenterStoreState, sessions: HubSessionItem[]) => void;
+    setHomeTab: (draft: AppCenterStoreState, tab: AppCenterHomeTab) => void;
     setMode: (draft: AppCenterStoreState, mode: UserMode | null) => void;
     setOnboarding: (draft: AppCenterStoreState, completedVersion: number, currentVersion?: number) => void;
     setReopenedOnboarding: (draft: AppCenterStoreState, open: boolean) => void;

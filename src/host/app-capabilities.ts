@@ -26,6 +26,9 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { jsonSchemaToZod, sanitizeJsonSchema } from '../shared/json-schema-zod.ts'
 import {
   APP_CENTER_CALL_TOOL_NAME,
+  APP_CENTER_HUB_APP_ID,
+  PRESET_ORDINARY_ID,
+  PRESET_PROFESSIONAL_ID,
   buildAppSkillName,
   buildDshToolName,
   buildSelfRuntimeToolName,
@@ -37,6 +40,8 @@ import {
   type CapabilityInvokeResult,
   type DelegatedSessionInfo,
   type ExposedCapabilityInfo,
+  type GlobalHotkeyBinding,
+  type HotkeyConflictInfo,
   type ModelSelectionChoice,
   type ResolvedAppCapabilityPolicy,
   type UpdateCapabilityPolicyRequest,
@@ -352,6 +357,8 @@ export class AppCapabilitiesManager {
   private disposeUniversalCallRegistration: (() => void) | null = null
   private disposeDelegateInclusion: (() => void) | null = null
   private disposeSelfRuntimeInclusion: (() => void) | null = null
+  private lastDiskAppsSignature = ''
+  private lastKnownAppIds = new Set<string>()
   private disposed = false
 
   constructor(options: AppCapabilitiesManagerOptions) {
@@ -360,9 +367,33 @@ export class AppCapabilitiesManager {
     this.bridge = options.bridge
     this.options = options
     this.universalCallTool = this.buildUniversalCallTool()
+    const initialSnap = this.captureDiskAppsSnapshot()
+    this.lastDiskAppsSignature = initialSnap.signature
+    this.lastKnownAppIds = initialSnap.appIds
 
     this.bindToolsService()
     this.bindSkillsService()
+  }
+
+  private captureDiskAppsSnapshot(): { signature: string; appIds: Set<string> } {
+    const ids = this.registry.listAppIds()
+    const appIds = new Set<string>(ids)
+    const parts: string[] = []
+    for (const appId of ids) {
+      const manifest = this.registry.readManifest(appId)
+      if (!manifest) {
+        parts.push(`${appId}:invalid`)
+        continue
+      }
+      parts.push(`${appId}|${JSON.stringify(manifest)}`)
+    }
+    return { signature: parts.join('\n'), appIds }
+  }
+
+  private refreshDiskSnapshot(): void {
+    const snap = this.captureDiskAppsSnapshot()
+    this.lastDiskAppsSignature = snap.signature
+    this.lastKnownAppIds = snap.appIds
   }
 
   /* ---------------- DSH Tools Reactive Binding ---------------- */
@@ -630,7 +661,7 @@ export class AppCapabilitiesManager {
       const heading = action.title ? `### \`${action.name}\` — ${action.title}` : `### \`${action.name}\``
       const audiences: string[] = []
       if (allowDsh) audiences.push('DSH main chat')
-      if (allowOtherApps) audiences.push('other App Center apps')
+      if (allowOtherApps) audiences.push('App Center Hub & other App Center apps')
       lines.push(
         heading,
         '',
@@ -714,6 +745,9 @@ export class AppCapabilitiesManager {
     if (callerAppId) {
       return this.listCapabilitiesForApp(callerAppId).length > 0
     }
+    if (this.isAppCenterHubScope(scope)) {
+      return this.hasAnySkillCallableAction()
+    }
     return this.hasAnyDshEnabledAction()
   }
 
@@ -796,6 +830,14 @@ export class AppCapabilitiesManager {
                 `App "${callerAppId}" is not authorized to invoke "${appId}/${actionName}".`,
             )
           }
+        } else if (this.isAppCenterHubScope(exec?.agent)) {
+          const livePolicy = this.getPolicy(appId)
+          const flags = livePolicy.actions[actionName]
+          if (flags?.allowOtherApps !== true && flags?.allowDsh !== true) {
+            throw new Error(
+              `Capability "${appId}/${actionName}" is disabled for App Center Hub and DSH calls.`,
+            )
+          }
         } else {
           const livePolicy = this.getPolicy(appId)
           if (livePolicy.actions[actionName]?.allowDsh !== true) {
@@ -871,6 +913,59 @@ export class AppCapabilitiesManager {
       }
       this.disposeUniversalCallRegistration = null
     }
+  }
+
+  /**
+   * Returns true when `scope` belongs to an App Center Hub session
+   * (tagged `appId === APP_CENTER_HUB_APP_ID && role === 'build'` and not delegated,
+   * or an untagged session running under an App Center preset).
+   * Hub sessions are authorized at the same tier as inter-app calls (`allowOtherApps || allowDsh`),
+   * while external normal DSH chats, per-app build sessions, and delegated sessions remain
+   * strictly gated by `allowDsh` (preventing preset-based privilege escalation).
+   */
+  private isAppCenterHubScope(scope: unknown): boolean {
+    if (!scope || typeof scope !== 'object') return false
+    const rec = scope as Record<string, unknown>
+    const sessionObj =
+      rec.session && typeof rec.session === 'object'
+        ? (rec.session as Record<string, unknown>)
+        : undefined
+    const configObj =
+      rec.config && typeof rec.config === 'object'
+        ? (rec.config as Record<string, unknown>)
+        : undefined
+    const headerObj =
+      sessionObj?.header && typeof sessionObj.header === 'object'
+        ? (sessionObj.header as Record<string, unknown>)
+        : undefined
+
+    // 1. Tag-first authorization: explicit session tags always take precedence over preset strings
+    const candidates = [rec.id, rec.sessionId, sessionObj?.id]
+    for (const candidate of candidates) {
+      if (typeof candidate !== 'string' || !candidate) continue
+      const tag = this.registry.getSessionTag(candidate)
+      if (!tag) continue
+      if (tag.delegated === true) return false
+      return tag.appId === APP_CENTER_HUB_APP_ID && tag.role === 'build'
+    }
+
+    // 2. Untagged session fallback (e.g. direct App Center preset scope before tag exists)
+    const presetCandidates = [
+      rec.preset,
+      rec.agentPreset,
+      rec.presetId,
+      sessionObj?.agentPreset,
+      sessionObj?.preset,
+      configObj?.agentPreset,
+      configObj?.preset,
+      headerObj?.agentPreset,
+    ]
+    for (const p of presetCandidates) {
+      if (p === PRESET_ORDINARY_ID || p === PRESET_PROFESSIONAL_ID) {
+        return true
+      }
+    }
+    return false
   }
 
   private resolveRuntimeAppIdFromScope(scope: unknown): string | null {
@@ -1181,6 +1276,7 @@ export class AppCapabilitiesManager {
 
   async syncAll(): Promise<void> {
     if (this.disposed) return
+    this.refreshDiskSnapshot()
     this.invalidateSelfRuntimeToolsCache()
     this.syncUniversalCallFallbackRegistration()
     this.invalidateSkillsCatalog()
@@ -1194,6 +1290,7 @@ export class AppCapabilitiesManager {
 
   async syncApp(appId: string, emitEvent = true): Promise<void> {
     if (this.disposed) return
+    this.refreshDiskSnapshot()
     this.invalidateSelfRuntimeToolsCache(appId)
     this.syncUniversalCallFallbackRegistration()
     this.invalidateSkillsCatalog()
@@ -1206,6 +1303,7 @@ export class AppCapabilitiesManager {
   }
 
   async unregisterApp(appId: string, emitEvent = true): Promise<void> {
+    this.refreshDiskSnapshot()
     this.invalidateSelfRuntimeToolsCache(appId)
     this.syncUniversalCallFallbackRegistration()
     this.invalidateSkillsCatalog()
@@ -1215,6 +1313,86 @@ export class AppCapabilitiesManager {
       // ignore
     }
     if (emitEvent) this.notifyChanged(appId)
+  }
+
+  /**
+   * Detects apps created, removed, or modified directly on disk under `appsDir`
+   * (e.g. scaffolded by the Hub Agent via `init-app.mjs` without going through RPC)
+   * and immediately refreshes dynamic Skills, universal/self-runtime tools, and
+   * default hotkeys without requiring a DSH restart.
+   */
+  async reconcileDiscoveredApps(options?: {
+    emitEvent?: boolean
+  }): Promise<{
+    changed: boolean
+    addedAppIds: string[]
+    removedAppIds: string[]
+    hotkeysChanged: boolean
+    hotkeys: GlobalHotkeyBinding[]
+    conflicts: HotkeyConflictInfo[]
+  }> {
+    if (this.disposed) {
+      return {
+        changed: false,
+        addedAppIds: [],
+        removedAppIds: [],
+        hotkeysChanged: false,
+        hotkeys: [],
+        conflicts: [],
+      }
+    }
+    const next = this.captureDiskAppsSnapshot()
+    if (next.signature === this.lastDiskAppsSignature) {
+      return {
+        changed: false,
+        addedAppIds: [],
+        removedAppIds: [],
+        hotkeysChanged: false,
+        hotkeys: [],
+        conflicts: [],
+      }
+    }
+
+    const addedAppIds: string[] = []
+    for (const id of next.appIds) {
+      if (!this.lastKnownAppIds.has(id)) addedAppIds.push(id)
+    }
+    const removedAppIds: string[] = []
+    for (const id of this.lastKnownAppIds) {
+      if (!next.appIds.has(id)) removedAppIds.push(id)
+    }
+
+    this.lastDiskAppsSignature = next.signature
+    this.lastKnownAppIds = next.appIds
+
+    let hotkeysChanged = false
+    let hotkeys: GlobalHotkeyBinding[] = []
+    let conflicts: HotkeyConflictInfo[] = []
+    try {
+      const beforeHotkeysJson = JSON.stringify(this.registry.listHotkeys())
+      for (const removedId of removedAppIds) {
+        this.registry.removeHotkeysForApp(removedId)
+      }
+      const synced = this.registry.syncAllAppDefaultHotkeys()
+      hotkeys = synced.hotkeys
+      conflicts = synced.conflicts
+      hotkeysChanged = JSON.stringify(hotkeys) !== beforeHotkeysJson
+    } catch {
+      // non-fatal
+    }
+
+    this.invalidateSelfRuntimeToolsCache()
+    this.syncUniversalCallFallbackRegistration()
+    this.invalidateSkillsCatalog()
+    try {
+      this.activeToolsService?.notifyChange?.()
+    } catch {
+      // ignore
+    }
+    if (options?.emitEvent !== false) {
+      this.notifyChanged(undefined)
+    }
+    return { changed: true, addedAppIds, removedAppIds, hotkeysChanged, hotkeys, conflicts }
   }
 
   async dispose(): Promise<void> {

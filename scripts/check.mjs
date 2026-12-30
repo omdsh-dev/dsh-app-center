@@ -96,6 +96,8 @@ const requiredFiles = [
   'skills/dsh-app-builder/references/01-windows-and-frameless.md',
   'skills/dsh-app-builder/references/02-files-and-components.md',
   'skills/dsh-app-builder/references/03-ai-voice-and-quick-edit.md',
+  'skills/dsh-app-builder/references/04-uiux-and-interaction-patterns.md',
+  'skills/dsh-app-builder/references/05-builtin-reference-samples.md',
   'skills/uiux-design/SKILL.md',
   'skills/uiux-design/assets/tokens.css',
   'skills/uiux-design/references/01-visual-language.md',
@@ -774,13 +776,86 @@ try {
   check(false, 'could not parse client locale dictionaries from ' + localeSourcePath + ': ' + error.message)
 }
 
-/* ---------------- Prompts ---------------- */
+/* ---------------- Prompts, Skills & SDK API Reference Guards ---------------- */
 const ordinaryPrompt = read('prompts/ordinary-user.md')
 const professionalPrompt = read('prompts/professional-user.md')
 check(ordinaryPrompt.includes('visualPath') && ordinaryPrompt.includes('ask_user_question'), 'prompts/ordinary-user.md must require visualPath with ask_user_question')
 check(ordinaryPrompt.includes('DSHApp') && ordinaryPrompt.includes('WKWebView'), 'prompts/ordinary-user.md must specify preset WKWebView shell + DSHApp')
 check(professionalPrompt.includes('visualPath') && professionalPrompt.includes('ask_user_question'), 'prompts/professional-user.md must mention visualPath with ask_user_question')
 check(professionalPrompt.includes('dsh-app-cli.mjs') && professionalPrompt.includes('runtime.json'), 'prompts/professional-user.md must document language-neutral Bridge/CLI option')
+
+{
+  const collectTextFiles = (relDir, exts) => {
+    const absDir = join(root, relDir)
+    if (!existsSync(absDir)) return []
+    const out = []
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (entry.name === 'node_modules' || entry.name === 'dist') continue
+          walk(full)
+        } else if (entry.isFile() && exts.test(entry.name) && !entry.name.endsWith('.test.mjs')) {
+          out.push(full)
+        }
+      }
+    }
+    walk(absDir)
+    return out
+  }
+
+  // Guard against wrong SDK method name `DSHApp.capabilities.call(` (real API is `DSHApp.capabilities.invoke(`)
+  const capCallTargets = [
+    ...collectTextFiles('src', /\.(ts|tsx|mjs)$/),
+    ...collectTextFiles('prompts', /\.md$/),
+    ...collectTextFiles('skills', /\.(md|mjs|ts|tsx)$/),
+    ...collectTextFiles('docs', /\.md$/),
+    ...collectTextFiles('templates', /\.(md|ts|tsx|mjs|html)$/),
+  ]
+  for (const file of capCallTargets) {
+    const content = readFileSync(file, 'utf8')
+    const rel = file.slice(root.length + 1)
+    check(
+      !/DSHApp\.capabilities\.call\s*\(/.test(content),
+      `${rel} must use DSHApp.capabilities.invoke(...) instead of non-existent DSHApp.capabilities.call(...)`,
+    )
+  }
+
+  // Guard against stale removed `builtin-apps/` paths in agent prompts, skills, presets & templates
+  const stalePathTargets = [
+    ...collectTextFiles('prompts', /\.md$/),
+    ...collectTextFiles('skills', /\.(md|mjs|ts|tsx)$/),
+    ...collectTextFiles('templates', /\.(md|ts|tsx|mjs|html)$/),
+    join(root, 'src/host/presets.ts'),
+  ]
+  for (const file of stalePathTargets) {
+    if (!existsSync(file)) continue
+    const content = readFileSync(file, 'utf8')
+    const rel = file.slice(root.length + 1)
+    check(
+      !content.includes('builtin-apps/'),
+      `${rel} must not reference removed stale path "builtin-apps/" (use packages/apps/dsh-app-*/app/)`,
+    )
+    check(
+      !/src\/\*\.ts\b/.test(content),
+      `${rel} must use src/*.{ts,tsx} instead of legacy src/*.ts`,
+    )
+  }
+
+  // Guard DSH host token bridge for all 4 dsh-app-center-ui portaled overlays
+  const clientStyles = read('src/client/styles.ts')
+  for (const portalSel of [
+    '.dui-root.dui-trigger-popover-portaled',
+    '.dui-root.dui-history-drawer-portaled',
+    '.dui-root.dui-ui-select-menu-portaled',
+    '.dui-root.dui-model-popover-portaled',
+  ]) {
+    check(
+      clientStyles.includes(portalSel),
+      `src/client/styles.ts must provide DSH host token bridge for ${portalSel}`,
+    )
+  }
+}
 
 /* ---------------- App Starter Template (v2) ---------------- */
 const appTemplate = readJson('templates/app/app.json')

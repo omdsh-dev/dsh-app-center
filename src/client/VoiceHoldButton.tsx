@@ -74,6 +74,7 @@ export function VoiceHoldButton({
   disabled = false,
   compact = false,
   mode = 'hybrid',
+  variant = 'pill',
   transcribeAudioOverride,
   onTranscript,
 }: VoiceHoldButtonProps) {
@@ -447,14 +448,17 @@ export function VoiceHoldButton({
             : idleLabel
 
   const barMultipliers = [0.55, 0.95, 0.72, 1, 0.6]
+  const isIdleIcon = variant === 'icon' && (phase === 'idle' || !canUseSpeech)
 
   return (
     <span
-      className={
-        compact
-          ? 'dsh-app-center-voice-capsule dsh-app-center-voice-capsule-compact'
-          : 'dsh-app-center-voice-capsule'
-      }
+      className={[
+        'dsh-app-center-voice-capsule',
+        compact ? 'dsh-app-center-voice-capsule-compact' : '',
+        isIdleIcon ? 'dsh-app-center-voice-capsule-icon' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       data-state={capsuleState}
       title={tooltip}
     >
@@ -529,10 +533,12 @@ export function VoiceHoldButton({
           </>
         ) : (
           <>
-            <MicIcon size={14} />
-            <span className="dsh-app-center-voice-text">
-              {!canUseSpeech ? t('voiceUnavailable') : idleLabel}
-            </span>
+            <MicIcon size={isIdleIcon ? 15 : 14} />
+            {!isIdleIcon && (
+              <span className="dsh-app-center-voice-text">
+                {!canUseSpeech ? t('voiceUnavailable') : idleLabel}
+              </span>
+            )}
           </>
         )}
       </button>

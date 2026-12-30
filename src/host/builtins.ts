@@ -244,14 +244,18 @@ export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] 
       manifest.runtime?.hotkeys?.[0]?.shortcut?.trim() ||
       undefined
     const installedVersion = installedManifest?.version
+    const semverCmp = installedManifest
+      ? compareSemver(manifest.version, installedVersion ?? '0.0.0')
+      : 0
     const missingBundledMeta = Boolean(
       installedManifest &&
+        semverCmp >= 0 &&
+        installedManifest.source?.kind !== 'created' &&
         ((manifest.settings && manifest.settings.length > 0 && !(installedManifest.settings && installedManifest.settings.length > 0)) ||
           (manifest.packageName && !installedManifest.packageName)),
     )
     const hasUpdate = Boolean(
-      installedManifest &&
-        (compareSemver(manifest.version, installedVersion ?? '0.0.0') > 0 || missingBundledMeta),
+      installedManifest && (semverCmp > 0 || missingBundledMeta),
     )
 
     items.push({
@@ -259,6 +263,7 @@ export function listBuiltinApps(registry: AppRegistry): BuiltinAppCatalogItem[] 
       name: manifest.name,
       description: manifest.description,
       version: manifest.version,
+      ...(manifest.packageName ? { packageName: manifest.packageName } : {}),
       category: manifest.category,
       highlights: manifest.highlights,
       icon: manifest.icon,

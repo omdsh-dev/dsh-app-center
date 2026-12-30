@@ -1,17 +1,17 @@
 /**
- * Version B Tactile Miniature macOS Desktop Preview Cards (`StarterPreviewGrid.tsx`).
- * Reused in BOTH Empty Home (`apps.length === 0`) and CreateStudio Stage 1.
- * Clean shadow-ring cards over soft `--ui-bg-subtle` backdrops with crisp
- * macOS desktop mini-artworks and right-aligned form-factor metadata.
+ * Compact Modern Creative Prompt Starters (`StarterPreviewGrid.tsx`).
+ * Clean, lightweight clickable cards (soft icon + short title + 1-line scenario)
+ * that fill and focus the top Hero Agent Omnibox without bulky miniature mockups.
  */
 import React from 'react'
+import { ArrowUpRight, Folder, Mic, Sun, Timer } from 'lucide-react'
 import type { TranslateFn } from './types'
 
-type StarterPreviewKind = 'floating' | 'menubar' | 'window' | 'utility'
+type StarterIconKind = 'voice' | 'brief' | 'tidy' | 'timer'
 
 interface StarterCardSpec {
   id: string
-  kind: StarterPreviewKind
+  iconKind: StarterIconKind
   nameKey: string
   formKey: string
   descKey: string
@@ -21,7 +21,7 @@ interface StarterCardSpec {
 const STARTERS: readonly StarterCardSpec[] = [
   {
     id: 'voice-buddy',
-    kind: 'floating',
+    iconKind: 'voice',
     nameKey: 'starterVoiceName',
     formKey: 'starterVoiceForm',
     descKey: 'starterVoiceDesc',
@@ -29,7 +29,7 @@ const STARTERS: readonly StarterCardSpec[] = [
   },
   {
     id: 'morning-brief',
-    kind: 'menubar',
+    iconKind: 'brief',
     nameKey: 'starterMorningName',
     formKey: 'starterMorningForm',
     descKey: 'starterMorningDesc',
@@ -37,7 +37,7 @@ const STARTERS: readonly StarterCardSpec[] = [
   },
   {
     id: 'desk-tidy',
-    kind: 'window',
+    iconKind: 'tidy',
     nameKey: 'starterTidyName',
     formKey: 'starterTidyForm',
     descKey: 'starterTidyDesc',
@@ -45,7 +45,7 @@ const STARTERS: readonly StarterCardSpec[] = [
   },
   {
     id: 'pure-pomo',
-    kind: 'utility',
+    iconKind: 'timer',
     nameKey: 'starterPomoName',
     formKey: 'starterPomoForm',
     descKey: 'starterPomoDesc',
@@ -53,119 +53,54 @@ const STARTERS: readonly StarterCardSpec[] = [
   },
 ]
 
-function MiniaturePreview({ kind, t }: { kind: StarterPreviewKind; t: TranslateFn }) {
-  if (kind === 'floating') {
-    return (
-      <div className="dsh-app-center-mini-stage" aria-hidden="true">
-        <div className="dsh-app-center-mini-float">
-          <div className="dsh-app-center-mini-float-head">
-            <span className="dsh-app-center-mini-title">{t('starterVoiceName')}</span>
-            <span className="dsh-app-center-mini-kbd">⌥ Space</span>
-          </div>
-          <div className="dsh-app-center-mini-float-row">
-            <span className="dsh-app-center-mini-dot" data-tone="accent" />
-            <span className="dsh-app-center-mini-wave">
-              <span style={{ height: '6px', opacity: 0.5 }} />
-              <span style={{ height: '13px' }} />
-              <span style={{ height: '8px', opacity: 0.78 }} />
-              <span style={{ height: '11px' }} />
-              <span style={{ height: '5px', opacity: 0.5 }} />
-            </span>
-            <span className="dsh-app-center-mini-muted">{t('starterVoicePreviewHint')}</span>
-          </div>
-        </div>
-      </div>
-    )
+function StarterIcon({ kind }: { kind: StarterIconKind }) {
+  const props = { size: 15, strokeWidth: 1.75, 'aria-hidden': true as const }
+  switch (kind) {
+    case 'voice':
+      return <Mic {...props} />
+    case 'brief':
+      return <Sun {...props} />
+    case 'tidy':
+      return <Folder {...props} />
+    case 'timer':
+      return <Timer {...props} />
   }
-
-  if (kind === 'menubar') {
-    return (
-      <div className="dsh-app-center-mini-stage dsh-app-center-mini-stage-menubar" aria-hidden="true">
-        <div className="dsh-app-center-mini-menubar">
-          <span className="dsh-app-center-mini-tray-mark" />
-          <span className="dsh-app-center-num">09:00</span>
-        </div>
-        <div className="dsh-app-center-mini-popover-wrap">
-          <div className="dsh-app-center-mini-popover">
-            <div className="dsh-app-center-mini-popover-head">
-              <span className="dsh-app-center-mini-title">{t('starterMorningPreviewTitle')}</span>
-              <span className="dsh-app-center-mini-play">{t('starterMorningPreviewPlay')}</span>
-            </div>
-            <div className="dsh-app-center-mini-skel" style={{ width: '84%' }} />
-            <div className="dsh-app-center-mini-skel" style={{ width: '62%' }} />
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (kind === 'window') {
-    return (
-      <div className="dsh-app-center-mini-stage" aria-hidden="true">
-        <div className="dsh-app-center-mini-window">
-          <div className="dsh-app-center-mini-winbar">
-            <span className="dsh-app-center-mini-traffic" />
-            <span className="dsh-app-center-mini-traffic" />
-            <span className="dsh-app-center-mini-traffic" />
-            <span className="dsh-app-center-mini-winmeta dsh-app-center-num">
-              {t('starterTidyPreviewStatus')}
-            </span>
-          </div>
-          <div className="dsh-app-center-mini-winbody">
-            <div className="dsh-app-center-mini-winrow">
-              <span className="dsh-app-center-mini-dot" data-tone="success" />
-              <span className="dsh-app-center-mini-skel" style={{ width: '62%' }} />
-            </div>
-            <div className="dsh-app-center-mini-winrow">
-              <span className="dsh-app-center-mini-dot" data-tone="accent" />
-              <span className="dsh-app-center-mini-skel" style={{ width: '78%' }} />
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="dsh-app-center-mini-stage" aria-hidden="true">
-      <div className="dsh-app-center-mini-timer">
-        <div className="dsh-app-center-mini-timer-digits dsh-app-center-num">24:58</div>
-        <div className="dsh-app-center-mini-timer-caption">{t('starterPomoPreviewCaption')}</div>
-        <div className="dsh-app-center-mini-timer-track">
-          <div className="dsh-app-center-mini-timer-fill" />
-        </div>
-      </div>
-    </div>
-  )
 }
 
 export interface StarterPreviewGridProps {
   t: TranslateFn
+  hideHeading?: boolean
   onSelectIdea: (idea: string) => void
 }
 
-export function StarterPreviewGrid({ t, onSelectIdea }: StarterPreviewGridProps) {
+export function StarterPreviewGrid({ t, hideHeading = false, onSelectIdea }: StarterPreviewGridProps) {
   return (
     <div className="dsh-app-center-starter-section">
-      <div className="dsh-app-center-quick-label">{t('starterSectionHeading')}</div>
+      {!hideHeading && <div className="dsh-app-center-quick-label">{t('starterSectionHeading')}</div>}
       <div className="dsh-app-center-starter-grid">
         {STARTERS.map((starter) => (
           <button
             key={starter.id}
             type="button"
-            className="dsh-app-center-preview-card"
+            className="dsh-app-center-starter-card"
             onClick={() => onSelectIdea(t(starter.promptKey))}
           >
-            <MiniaturePreview kind={starter.kind} t={t} />
-            <div className="dsh-app-center-preview-foot">
-              <div className="dsh-app-center-preview-head">
-                <div className="dsh-app-center-preview-name">{t(starter.nameKey)}</div>
-                <span className="dsh-app-center-preview-form dsh-app-center-num">
-                  {t(starter.formKey)}
-                </span>
-              </div>
-              <p className="dsh-app-center-preview-desc">{t(starter.descKey)}</p>
+            <div className="dsh-app-center-starter-card-head">
+              <span className="dsh-app-center-starter-icon" aria-hidden="true">
+                <StarterIcon kind={starter.iconKind} />
+              </span>
+              <span className="dsh-app-center-starter-title">{t(starter.nameKey)}</span>
+              <ArrowUpRight
+                size={13}
+                strokeWidth={1.75}
+                className="dsh-app-center-starter-arrow"
+                aria-hidden="true"
+              />
             </div>
+            <p className="dsh-app-center-starter-desc">{t(starter.descKey)}</p>
+            <span className="dsh-app-center-starter-meta dsh-app-center-num">
+              {t(starter.formKey)}
+            </span>
           </button>
         ))}
       </div>

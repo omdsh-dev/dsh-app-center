@@ -39,12 +39,15 @@ import {
   type GlobalHotkeyBinding,
   type HelperStatusInfo,
   type HotkeyConflictInfo,
+  type HubSessionItem,
   type LlmQueueStats,
   type PendingNavIntent,
   type PluginScopes,
   type UserMode,
   type VoiceStatusInfo,
 } from './types'
+
+export type AppCenterHomeTab = 'installed' | 'discover'
 
 export type AppCenterPageView =
   | { kind: 'list' }
@@ -58,6 +61,8 @@ export type AppCenterPageView =
       sessionId?: string
       appId?: string
       appName?: string
+      mentionedAppIds?: string[]
+      openHistory?: boolean
       iterateApp?: { appId: string; appName: string }
     }
 
@@ -70,6 +75,7 @@ export interface AppCenterStoreState {
   // Synced backend state
   apps: AppSummary[]
   activeBuilds: ActiveBuildSummary[]
+  hubSessions: HubSessionItem[]
   mode: UserMode | null
   onboardingCompletedVersion: number
   currentOnboardingVersion: number
@@ -98,6 +104,7 @@ export interface AppCenterStoreState {
   hydrated: boolean
   reopenedOnboarding: boolean
   activeView: AppCenterPageView
+  homeTab: AppCenterHomeTab
   selectedAppId: string | null
   installModalOpen: boolean
   editingApp: AppSummary | null
@@ -110,6 +117,8 @@ export type AppCenterStoreActions = {
   setApps: (draft: AppCenterStoreState, apps: AppSummary[]) => void
   upsertApp: (draft: AppCenterStoreState, app: AppSummary) => void
   setActiveBuilds: (draft: AppCenterStoreState, builds: ActiveBuildSummary[]) => void
+  setHubSessions: (draft: AppCenterStoreState, sessions: HubSessionItem[]) => void
+  setHomeTab: (draft: AppCenterStoreState, tab: AppCenterHomeTab) => void
   setMode: (draft: AppCenterStoreState, mode: UserMode | null) => void
   setOnboarding: (
     draft: AppCenterStoreState,
@@ -176,6 +185,7 @@ export function createInitialAppCenterState(
   return {
     apps: [],
     activeBuilds: [],
+    hubSessions: [],
     mode: options?.initialMode ?? null,
     onboardingCompletedVersion: options?.initialOnboardingVersion ?? 0,
     currentOnboardingVersion: CURRENT_ONBOARDING_VERSION,
@@ -203,6 +213,7 @@ export function createInitialAppCenterState(
     hydrated: false,
     reopenedOnboarding: false,
     activeView: { kind: 'list' },
+    homeTab: 'installed',
     selectedAppId: null,
     installModalOpen: false,
     editingApp: null,
@@ -232,6 +243,9 @@ export function createAppCenterStore(options?: CreateAppCenterStoreOptions): {
           draft.builtinApps = payload.builtinApps
         }
         draft.activeBuilds = Array.isArray(payload.activeBuilds) ? payload.activeBuilds : []
+        if (Array.isArray(payload.hubSessions)) {
+          draft.hubSessions = payload.hubSessions
+        }
         draft.bridge = payload.bridge ?? null
         draft.voice = payload.voice ?? null
         draft.paths = payload.paths ?? null
@@ -295,6 +309,12 @@ export function createAppCenterStore(options?: CreateAppCenterStoreOptions): {
       },
       setActiveBuilds: (draft, builds) => {
         draft.activeBuilds = builds
+      },
+      setHubSessions: (draft, sessions) => {
+        draft.hubSessions = sessions
+      },
+      setHomeTab: (draft, tab) => {
+        draft.homeTab = tab
       },
       setMode: (draft, mode) => {
         draft.mode = mode

@@ -41,6 +41,8 @@ import type {
   CreationPromptStatus,
   DeleteAppRequest,
   DeleteAppResult,
+  DeleteHubSessionRequest,
+  DeleteHubSessionResult,
   DiagnosticsReport,
   DismissPendingUpgradeRequest,
   DismissPendingUpgradeResult,
@@ -68,6 +70,7 @@ import type {
   ListCapabilityCatalogResult,
   ListHiddenSessionIdsResult,
   ListHotkeysResult,
+  ListHubSessionsResult,
   ModelCatalogPayload,
   OpenAppFloatingRequest,
   OpenBuildPanelRequest,
@@ -108,6 +111,8 @@ import type {
   SetPluginScopesResult,
   StartCreateRequest,
   StartCreateResult,
+  StartHubChatRequest,
+  StartHubChatResult,
   StartIterateRequest,
   StartIterateResult,
   StartUpgradeAppRequest,
@@ -121,6 +126,8 @@ import type {
   UpdateCapabilitiesRequest,
   UpdateCapabilityPolicyRequest,
   UpdateCapabilityPolicyResult,
+  UpdateHubSessionRequest,
+  UpdateHubSessionResult,
   UpdateInstalledAppRequest,
 } from './types.ts'
 
@@ -174,6 +181,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 
   interface TypertRemoteNamespaceAppCenterBuilds {
     startCreate: (request: StartCreateRequest, signal?: AbortSignal) => Promise<RemoteResult<StartCreateResult>>
+    startHubChat: (request: StartHubChatRequest, signal?: AbortSignal) => Promise<RemoteResult<StartHubChatResult>>
+    listHubSessions: (signal?: AbortSignal) => Promise<RemoteResult<ListHubSessionsResult>>
+    updateHubSession: (request: UpdateHubSessionRequest, signal?: AbortSignal) => Promise<RemoteResult<UpdateHubSessionResult>>
+    deleteHubSession: (request: DeleteHubSessionRequest, signal?: AbortSignal) => Promise<RemoteResult<DeleteHubSessionResult>>
     startIterate: (request: StartIterateRequest, signal?: AbortSignal) => Promise<RemoteResult<StartIterateResult>>
     openBuildPanel: (request: OpenBuildPanelRequest, signal?: AbortSignal) => Promise<RemoteResult<OpenBuildPanelResult>>
     getCreationPromptStatus: (request: GetCreationPromptStatusRequest, signal?: AbortSignal) => Promise<RemoteResult<CreationPromptStatus>>
@@ -244,6 +255,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'appCenterCapabilities/updatePolicy': TypertRemoteNamespaceAppCenterCapabilities['updatePolicy']
 
     'appCenterBuilds/startCreate': TypertRemoteNamespaceAppCenterBuilds['startCreate']
+    'appCenterBuilds/startHubChat': TypertRemoteNamespaceAppCenterBuilds['startHubChat']
+    'appCenterBuilds/listHubSessions': TypertRemoteNamespaceAppCenterBuilds['listHubSessions']
+    'appCenterBuilds/updateHubSession': TypertRemoteNamespaceAppCenterBuilds['updateHubSession']
+    'appCenterBuilds/deleteHubSession': TypertRemoteNamespaceAppCenterBuilds['deleteHubSession']
     'appCenterBuilds/startIterate': TypertRemoteNamespaceAppCenterBuilds['startIterate']
     'appCenterBuilds/openBuildPanel': TypertRemoteNamespaceAppCenterBuilds['openBuildPanel']
     'appCenterBuilds/getCreationPromptStatus': TypertRemoteNamespaceAppCenterBuilds['getCreationPromptStatus']
@@ -573,6 +588,33 @@ export const APP_CENTER_REMOTE_SPEC: TypertRemoteSpec = {
       S.StartCreateRequestSchema,
       S.StartCreateResultSchema,
     ),
+    'appCenterBuilds/startHubChat': unaryWithRequest(
+      'appCenterBuilds',
+      'startHubChat',
+      'Start a visible App Center Hub Agent session able to orchestrate @mentioned apps, edit apps, or create new apps.',
+      S.StartHubChatRequestSchema,
+      S.StartHubChatResultSchema,
+    ),
+    'appCenterBuilds/listHubSessions': unaryNoArgs(
+      'appCenterBuilds',
+      'listHubSessions',
+      'List all visible App Center Hub and app build conversations for history navigation.',
+      S.ListHubSessionsResultSchema,
+    ),
+    'appCenterBuilds/updateHubSession': unaryWithRequest(
+      'appCenterBuilds',
+      'updateHubSession',
+      'Rename or pin/unpin an App Center Hub or build conversation.',
+      S.UpdateHubSessionRequestSchema,
+      S.UpdateHubSessionResultSchema,
+    ),
+    'appCenterBuilds/deleteHubSession': unaryWithRequest(
+      'appCenterBuilds',
+      'deleteHubSession',
+      'Remove an App Center Hub or build conversation from history.',
+      S.DeleteHubSessionRequestSchema,
+      S.DeleteHubSessionResultSchema,
+    ),
     'appCenterBuilds/startIterate': unaryWithRequest(
       'appCenterBuilds',
       'startIterate',
@@ -821,6 +863,10 @@ export type AppCenterRemoteMethods = {
   readonly 'appCenterCapabilities/updatePolicy': TypertRemoteMethod<{ readonly request: UpdateCapabilityPolicyRequest }, UpdateCapabilityPolicyResult>
 
   readonly 'appCenterBuilds/startCreate': TypertRemoteMethod<{ readonly request: StartCreateRequest }, StartCreateResult>
+  readonly 'appCenterBuilds/startHubChat': TypertRemoteMethod<{ readonly request: StartHubChatRequest }, StartHubChatResult>
+  readonly 'appCenterBuilds/listHubSessions': TypertRemoteMethod<Record<string, never>, ListHubSessionsResult>
+  readonly 'appCenterBuilds/updateHubSession': TypertRemoteMethod<{ readonly request: UpdateHubSessionRequest }, UpdateHubSessionResult>
+  readonly 'appCenterBuilds/deleteHubSession': TypertRemoteMethod<{ readonly request: DeleteHubSessionRequest }, DeleteHubSessionResult>
   readonly 'appCenterBuilds/startIterate': TypertRemoteMethod<{ readonly request: StartIterateRequest }, StartIterateResult>
   readonly 'appCenterBuilds/openBuildPanel': TypertRemoteMethod<{ readonly request: OpenBuildPanelRequest }, OpenBuildPanelResult>
   readonly 'appCenterBuilds/getCreationPromptStatus': TypertRemoteMethod<{ readonly request: GetCreationPromptStatusRequest }, CreationPromptStatus>

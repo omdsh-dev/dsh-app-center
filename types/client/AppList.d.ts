@@ -1,17 +1,24 @@
 /**
- * Home / App Library (`AppList.tsx`):
- * Clean single-view home for installed apps:
- * - Installed apps render in calm shadow-ring cards (squircle icon + title + concise
- *   description + primary Open/Summon CTA + subtle Settings gear / Edit / Chat modify
- *   + pending upgrade badge).
- * - Empty state shows Instant Studio (`IdeaComposer`) + 4 tactile macOS desktop
- *   preview starters (`StarterPreviewGrid`).
- * - Official flagship APPs are distributed as independent NPM DSH plugins (`dsh-app-*`)
- *   and installed via DSH Plugin Market or the "安装应用" modal.
+ * Refactored Agent-Native App Center Home (`AppList.tsx`):
+ * Modeled after 随记's calm `HomeHub` + `/uiux-design` production standards:
+ *   1. Clean Borderless Top Bar: Title + live running indicator | History + Import + Settings gear
+ *      (General / Professional mode switching lives cleanly inside Settings).
+ *   2. Centered Spacious Hero Agent Omnibox (`ChatComposer variant="hero"`):
+ *      - ALWAYS visible on top as the single Agent launcher for creating, modifying,
+ *        composing, and invoking APPs.
+ *      - `@` mentions installed APPs (attaching clean context chips);
+ *        `/` opens grouped slash commands;
+ *        6 flagship reference samples are injected automatically by Host.
+ *   3. Below the Omnibox: Segmented Tabs (`已安装` | `发现`) + contextual search:
+ *      - `已安装`: Calm shadow-ring app cards with Open/Summon, `@` quick-mention, Settings, Edit, Iterate.
+ *      - `发现`: Official 6 Flagship Apps (1-click install / update / open +「二创」remix to omnibox)
+ *               + External Import banner (GitHub / npm / archive / local).
+ *   (On-demand Smart Recommendations live directly beneath the Hero Omnibox.)
  */
 import React from 'react';
 import type { AppCenterRenderSlot } from './contract/slots';
-import { type ActiveBuildSummary, type AppSummary, type CapabilityApprovalDecision, type CapabilityApprovalRequest, type ModelBridge, type ModelSelectionChoice, type SpeechBridge, type TranslateFn } from './types';
+import type { AppCenterHomeTab } from './store';
+import { type ActiveBuildSummary, type AppSummary, type BuiltinAppCatalogItem, type CapabilityApprovalDecision, type CapabilityApprovalRequest, type HubSessionItem, type ModelBridge, type ModelSelectionChoice, type SpeechBridge, type TranslateFn } from './types';
 export interface AppListProps {
     modelBridge?: ModelBridge;
     speechBridge?: SpeechBridge;
@@ -20,17 +27,27 @@ export interface AppListProps {
     headingId: string;
     headingRef: React.RefObject<HTMLHeadingElement | null>;
     apps: readonly AppSummary[];
+    builtinApps: readonly BuiltinAppCatalogItem[];
     activeBuilds: readonly ActiveBuildSummary[];
+    hubSessions: readonly HubSessionItem[];
+    homeTab: AppCenterHomeTab;
+    onHomeTabChange: (tab: AppCenterHomeTab) => void;
     loading: boolean;
     speechAvailable: boolean;
     pendingApprovals: readonly CapabilityApprovalRequest[];
     onOpenSettings: () => void;
     onOpenInstallModal: () => void;
-    onStartCreate: (initialIdea?: string) => void;
-    onInstantCreate: (idea: string, opts?: {
-        skipSelfVerify?: boolean;
-        model?: ModelSelectionChoice | null;
-    }) => Promise<void>;
+    onOpenHubWorkspace: (opts?: {
+        openHistory?: boolean;
+        sessionId?: string;
+    }) => void;
+    onStartHubChat: (payload: {
+        prompt: string;
+        mentionedAppIds: string[];
+        skipSelfVerify: boolean;
+        model: ModelSelectionChoice | null;
+    }) => Promise<boolean | void>;
+    onInstallBuiltin: (item: BuiltinAppCatalogItem, overwrite?: boolean) => Promise<void>;
     onResumeBuild: (build: ActiveBuildSummary) => void;
     onOpenDetail: (appId: string) => void;
     onOpenSidebarApp: (app: AppSummary) => void;
@@ -41,4 +58,4 @@ export interface AppListProps {
     onIterateApp: (app: AppSummary) => void;
     onResolveApproval: (approvalId: string, decision: CapabilityApprovalDecision) => Promise<void>;
 }
-export declare function AppList({ modelBridge, speechBridge, renderSlot, t, headingId, headingRef, apps, activeBuilds, loading, speechAvailable, pendingApprovals, onOpenSettings, onOpenInstallModal, onStartCreate, onInstantCreate, onResumeBuild, onOpenDetail, onOpenSidebarApp, onOpenFloatingApp, onLaunchApp, onQuitApp, onEditApp, onIterateApp, onResolveApproval, }: AppListProps): React.JSX.Element;
+export declare function AppList({ modelBridge, speechBridge, renderSlot, t, headingId, headingRef, apps, builtinApps, activeBuilds, hubSessions, homeTab, onHomeTabChange, loading, speechAvailable, pendingApprovals, onOpenSettings, onOpenInstallModal, onOpenHubWorkspace, onStartHubChat, onInstallBuiltin, onResumeBuild, onOpenDetail, onOpenSidebarApp, onOpenFloatingApp, onLaunchApp, onIterateApp, onResolveApproval, }: AppListProps): React.JSX.Element;

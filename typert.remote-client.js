@@ -414,6 +414,7 @@ var BuiltinAppCatalogItemSchema = z.object({
   name: z.string(),
   description: z.string(),
   version: z.string(),
+  packageName: z.string().optional(),
   category: z.string().optional(),
   highlights: z.array(z.string()).optional(),
   icon: z.string().optional(),
@@ -479,6 +480,19 @@ var ActiveBuildSummarySchema = z.object({
   detail: z.string().optional(),
   updatedAt: z.string().optional()
 }).describe("Live summary of an active app build or iteration session.");
+var HubSessionItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  appId: z.string().optional(),
+  appName: z.string().optional(),
+  initialPrompt: z.string().optional(),
+  preview: z.string().optional(),
+  running: z.boolean(),
+  pinned: z.boolean().optional(),
+  messageCount: z.number().optional(),
+  createdAt: z.union([z.string(), z.number()]).optional(),
+  updatedAt: z.union([z.string(), z.number()]).optional()
+}).describe("Visible App Center Hub or app build conversation entry for history list.");
 var DiagnosticCheckItemSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -521,6 +535,7 @@ var AppCenterStatePayloadSchema = z.object({
   bridge: BridgeStatusInfoSchema.nullable(),
   apps: z.array(AppSummarySchema),
   activeBuilds: z.array(ActiveBuildSummarySchema).optional(),
+  hubSessions: z.array(HubSessionItemSchema).optional(),
   pendingApprovals: z.array(CapabilityApprovalRequestSchema),
   pendingNav: PendingNavIntentSchema.nullable().optional(),
   speechAvailable: z.boolean(),
@@ -674,7 +689,9 @@ var ListBuiltinAppsResultSchema = z.object({ builtins: z.array(BuiltinAppCatalog
 var InstallBuiltinAppRequestSchema = z.object({
   builtinId: z.string().min(1).describe("Built-in flagship app identifier."),
   displayMode: AppDisplayModeSchema.optional(),
-  overwrite: z.boolean().optional()
+  overwrite: z.boolean().optional(),
+  preferLocal: z.boolean().optional(),
+  preferRemote: z.boolean().optional()
 });
 var PickLocalInstallPathRequestSchema = z.object({
   kind: z.enum(["directory", "archive", "file"]).describe("Whether to pick a folder, archive file, or regular file.")
@@ -780,6 +797,38 @@ var StartCreateResultSchema = z.object({
   appDir: z.string(),
   sessionId: z.string(),
   presetId: z.string()
+});
+var StartHubChatRequestSchema = z.object({
+  prompt: z.string().min(1).describe("User message for the App Center Hub Agent."),
+  mode: UserModeSchema.optional(),
+  mentionedAppIds: z.array(z.string()).optional().describe("Installed app IDs explicitly mentioned via @."),
+  skipSelfVerify: z.boolean().optional(),
+  model: ModelSelectionChoiceSchema.optional()
+});
+var StartHubChatResultSchema = z.object({
+  sessionId: z.string(),
+  presetId: z.string(),
+  cwd: z.string(),
+  title: z.string(),
+  appId: z.string().optional(),
+  appName: z.string().optional()
+});
+var ListHubSessionsResultSchema = z.object({
+  sessions: z.array(HubSessionItemSchema)
+});
+var UpdateHubSessionRequestSchema = z.object({
+  sessionId: z.string().min(1),
+  title: z.string().optional(),
+  pinned: z.boolean().optional()
+});
+var UpdateHubSessionResultSchema = z.object({
+  session: HubSessionItemSchema.nullable()
+});
+var DeleteHubSessionRequestSchema = z.object({
+  sessionId: z.string().min(1)
+});
+var DeleteHubSessionResultSchema = z.object({
+  deleted: z.boolean()
 });
 var StartIterateRegionSchema = z.object({
   x: z.number().optional(),
@@ -1220,6 +1269,33 @@ var APP_CENTER_REMOTE_SPEC = {
       "Scaffold a new app workspace and launch a guided creation agent session.",
       StartCreateRequestSchema,
       StartCreateResultSchema
+    ),
+    "appCenterBuilds/startHubChat": unaryWithRequest(
+      "appCenterBuilds",
+      "startHubChat",
+      "Start a visible App Center Hub Agent session able to orchestrate @mentioned apps, edit apps, or create new apps.",
+      StartHubChatRequestSchema,
+      StartHubChatResultSchema
+    ),
+    "appCenterBuilds/listHubSessions": unaryNoArgs(
+      "appCenterBuilds",
+      "listHubSessions",
+      "List all visible App Center Hub and app build conversations for history navigation.",
+      ListHubSessionsResultSchema
+    ),
+    "appCenterBuilds/updateHubSession": unaryWithRequest(
+      "appCenterBuilds",
+      "updateHubSession",
+      "Rename or pin/unpin an App Center Hub or build conversation.",
+      UpdateHubSessionRequestSchema,
+      UpdateHubSessionResultSchema
+    ),
+    "appCenterBuilds/deleteHubSession": unaryWithRequest(
+      "appCenterBuilds",
+      "deleteHubSession",
+      "Remove an App Center Hub or build conversation from history.",
+      DeleteHubSessionRequestSchema,
+      DeleteHubSessionResultSchema
     ),
     "appCenterBuilds/startIterate": unaryWithRequest(
       "appCenterBuilds",

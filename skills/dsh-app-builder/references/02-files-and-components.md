@@ -4,9 +4,9 @@
 
 ---
 
-## 1. `dsh-app-center-ui` 积木总览
+## 1. `dsh-app-center-ui` 积木总览（零等待开箱即用）
 
-导入样式：`import 'dsh-app-center-ui/styles.css'`（或加载零构建浏览器包 `./browser` → `window.DSHAppUI`）。
+新建与脚手架生成的 APP 已原生支持 **React + TSX + `dsh-app-center-ui` + `lucide-react`**（`scripts/build.mjs` 自动优先从插件根目录或共享缓存 `~/.dsh/app-center/deps` 解析依赖，零等待直编；同时兼容纯 `.ts` 入口）。导入样式：`import 'dsh-app-center-ui/styles.css'`（或加载零构建浏览器包 `./browser` → `window.DSHAppUI`）。
 
 | 积木 / 工具 | 用途与关键特性 |
 |---|---|

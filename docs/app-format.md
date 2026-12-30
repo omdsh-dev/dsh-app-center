@@ -25,7 +25,7 @@
 ├─ icon.svg             APP 图标（1024×1024，留 ~9% macOS squircle 安全边距）
 ├─ tsconfig.json        strict: true TypeScript 配置
 ├─ package.json         build / typecheck / check 脚本（纯本地工程，不包含 DSH bundle 字段；仅独立发布的 npm 插件包才声明 dsh.bundle）
-├─ scripts/build.mjs    esbuild + tsc 极速构建脚本（src/*.ts -> ui/dist/*.js）
+├─ scripts/build.mjs    esbuild + tsc 极速构建脚本（src/*.{ts,tsx} -> ui/dist/*.js）
 ├─ handlers/            可选：mode: "headless" 对外能力脚本（隔离 Node 子进程，stdin/stdout JSON 协议）
 ├─ data/                运行时用户数据目录（settings.json、小体量 *.json 版本化存储、大数据量 *.db SQLite [WAL 伴生 -wal/-shm]、captures/；被 .gitignore 忽略，升级/还原安全保留）
 ├─ src/

@@ -8,10 +8,14 @@ description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本
 > 作用域：仅在 `app-center-ordinary` 与 `app-center-professional` 创建预设中自动挂载。
 > **按需查阅原则**：首回合**不要**盲目读完所有 `references/*.md` 或示范样本；先看本页速查与路由表，只在涉及对应专项形态/能力或同类参考实现时按需读取！
 
-## 1. Fast-Track 极速工作流
+## 1. Fast-Track 极速工作流（中枢调度 + 积木拼装）
 
-1. **默认工作台零配置开跑**：草稿目录已预置严格 TypeScript + esbuild + Git + 统一 `44px` 顶栏 + `data/` 版本化存储骨架 + 声明式 `settings` 示例（`displayMode: "sidebar"`、`hasMainView: true`）。直接改 `src/*.ts` → 跑 `npm run check` 即在 DSH 侧栏生效，无需重跑 `init-app.mjs` 或等待 `.app` 打包。
-2. **非工作台形态用一键脚手架**：
+1. **中枢能力调度（`@APP` / 跨应用协作）**：在 APP 中心中枢会话中，Agent 与已安装 APP 享有同级互调权限（放行 `allowOtherApps || allowDsh`）。当用户希望调度或串联已安装 APP 完成任务时，加载对应 `dsh-app-<appId>` Skill 并调用 `app_center_call({ appId, action, input })`，**不要**额外创建空 APP 目录。
+2. **默认工作台原生支持 React + TSX + `dsh-app-center-ui` 零等待开跑**：
+   - 草稿目录与 `init-app.mjs` 均已预置 `jsx: "react-jsx"`、严格 TypeScript（`strict: true`）、esbuild、Git、统一 `44px` 顶栏、`data/` 版本化存储与声明式 `settings`（`displayMode: "sidebar"`、`hasMainView: true`）。
+   - `scripts/build.mjs` 自动识别 `src/main.tsx`/`src/main.ts` 与 `src/floating.tsx`/`src/floating.ts`，并自动零等待优先解析插件本体与共享缓存（`~/.dsh/app-center/deps`）中的 `dsh-app-center-ui`、`react`、`react-dom`、`lucide-react`、`esbuild`、`typescript`（仅缺失时按需安装一次）。
+   - 直接照着「随记」等示范源码复用 `dsh-app-center-ui` 积木 → 跑 `npm run check` 即在 DSH 侧栏生效。
+3. **初始化新 APP 或切换形态用一键脚手架**：
    ```sh
    node <pluginRoot>/skills/dsh-app-builder/scripts/init-app.mjs \
      --app-dir <appDir> \
@@ -19,10 +23,10 @@ description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本
      [--display-mode <sidebar|app|both|floating>] [--name "<应用名>"] [--cua] --force
    ```
    - 默认 `displayMode`：`workbench` / `compact-utility` → `sidebar`；`dual-window` → `both`；`floating-capsule` → `floating`（`hasMainView: false`）；`menubar-popover` / `desktop-widget` → `app`（`hasMainView: false`）。
-3. **Smart Gate（智能原型确认）**：
+4. **Smart Gate（智能原型确认）**：
    - **需求清晰单一**：最多 1 次轻量确认（1 份 `prototypes/*.html` + `ask_user_question` 附 `visualPath`）；若毫无歧义或用户指定「由 AI 自主决定」则直接构建。
    - **存在明显 UX 路线分歧**：才写 **2 份** `prototypes/*.html` 分别绑定 `option.visualPath`（单选项 HTML 内严禁再画切换 Tab 或确认按钮）。
-   - **迭代未说明改动**：先纯文本 `ask_user_question`（`allowTextOnly: true`）问清；来自原位/圈选速改且指令明确时直接改并热重载。
+   - **迭代未说明改动**：先纯文本 `ask_user_question`（`allowTextOnly: true`）问清；来自原位/圈选速改或 `@APP` 明确指令时直接改并热重载。
 
 ## 2. 按需查阅路由表（On-Demand References）
 
@@ -56,5 +60,5 @@ description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本
    - 对外能力声明在 `app.json` `provides.actions`，系统自动以动态 Skill `dsh-app-<appId>` + 唯一通用工具 `app_center_call({ appId, action, input })` 暴露（零全局工具膨胀）；写盘动作优先 `mode: "headless"`；`exposeToSelfRuntime` 仅限本应用极少数核心工具。
    - 麦克风、截屏、全局快捷键与悬浮窗全部由单一常驻 `DSH App Center Helper.app` 托管，用户 `.app` 永不声明 TCC 权限。
 6. **强制严格 TS + Git + 最小交付验证**：
-   - 全部业务代码写在 `src/*.ts`（`strict: true`），编译至 `ui/dist/*.js`（`.gitignore` 忽略 `ui/dist/`、`node_modules/`、`data/`）；交付前运行 `npm run check` 并 `git commit`。
+   - 全部业务代码写在 `src/*.{ts,tsx}`（`strict: true`），编译至 `ui/dist/*.js`（`.gitignore` 忽略 `ui/dist/`、`node_modules/`、`data/`）；交付前运行 `npm run check` 并 `git commit`。
    - `displayMode: "sidebar" | "floating"`：`npm run check` 通过即刻生效；`displayMode: "app" | "both"`：首次或改配置跑 `node <pluginRoot>/scripts/package-app.mjs <appId> --relaunch`（仅改前端跑 `--reload-ui`）。

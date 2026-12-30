@@ -1,4 +1,4 @@
-import { APP_CENTER_CALL_TOOL_NAME, buildAppSkillName, type AppCapabilityCatalogEntry, type CapabilityInvokeOptions, type CapabilityInvokeResult, type DelegatedSessionInfo, type ExposedCapabilityInfo, type ModelSelectionChoice, type ResolvedAppCapabilityPolicy, type UpdateCapabilityPolicyRequest } from '../shared/types.js';
+import { APP_CENTER_CALL_TOOL_NAME, buildAppSkillName, type AppCapabilityCatalogEntry, type CapabilityInvokeOptions, type CapabilityInvokeResult, type DelegatedSessionInfo, type ExposedCapabilityInfo, type GlobalHotkeyBinding, type HotkeyConflictInfo, type ModelSelectionChoice, type ResolvedAppCapabilityPolicy, type UpdateCapabilityPolicyRequest } from '../shared/types.js';
 import type { AppRegistry } from './registry.js';
 import { type DshHostContext } from './types-dsh.js';
 export declare const DELEGATE_TO_DSH_TOOL_NAME = "delegate_to_dsh";
@@ -74,8 +74,12 @@ export declare class AppCapabilitiesManager {
     private disposeUniversalCallRegistration;
     private disposeDelegateInclusion;
     private disposeSelfRuntimeInclusion;
+    private lastDiskAppsSignature;
+    private lastKnownAppIds;
     private disposed;
     constructor(options: AppCapabilitiesManagerOptions);
+    private captureDiskAppsSnapshot;
+    private refreshDiskSnapshot;
     private bindToolsService;
     private detachToolsService;
     private bindSkillsService;
@@ -92,6 +96,15 @@ export declare class AppCapabilitiesManager {
     private buildUniversalCallTool;
     private registerUniversalCallTool;
     private syncUniversalCallFallbackRegistration;
+    /**
+     * Returns true when `scope` belongs to an App Center Hub session
+     * (tagged `appId === APP_CENTER_HUB_APP_ID && role === 'build'` and not delegated,
+     * or an untagged session running under an App Center preset).
+     * Hub sessions are authorized at the same tier as inter-app calls (`allowOtherApps || allowDsh`),
+     * while external normal DSH chats, per-app build sessions, and delegated sessions remain
+     * strictly gated by `allowDsh` (preventing preset-based privilege escalation).
+     */
+    private isAppCenterHubScope;
     private resolveRuntimeAppIdFromScope;
     private resolveDelegationAppIdFromScope;
     private buildDelegateToDshTool;
@@ -107,6 +120,22 @@ export declare class AppCapabilitiesManager {
     syncAll(): Promise<void>;
     syncApp(appId: string, emitEvent?: boolean): Promise<void>;
     unregisterApp(appId: string, emitEvent?: boolean): Promise<void>;
+    /**
+     * Detects apps created, removed, or modified directly on disk under `appsDir`
+     * (e.g. scaffolded by the Hub Agent via `init-app.mjs` without going through RPC)
+     * and immediately refreshes dynamic Skills, universal/self-runtime tools, and
+     * default hotkeys without requiring a DSH restart.
+     */
+    reconcileDiscoveredApps(options?: {
+        emitEvent?: boolean;
+    }): Promise<{
+        changed: boolean;
+        addedAppIds: string[];
+        removedAppIds: string[];
+        hotkeysChanged: boolean;
+        hotkeys: GlobalHotkeyBinding[];
+        conflicts: HotkeyConflictInfo[];
+    }>;
     dispose(): Promise<void>;
     getPolicy(appId: string): ResolvedAppCapabilityPolicy;
     updatePolicy(request: UpdateCapabilityPolicyRequest): Promise<ResolvedAppCapabilityPolicy>;

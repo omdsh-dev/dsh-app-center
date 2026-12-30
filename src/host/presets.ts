@@ -1,11 +1,12 @@
 /**
- * Creation & Iteration Agent Preset Helpers (concise, deduplicated, fast-track).
+ * Hub, Creation & Iteration Agent Preset Helpers (concise, deduplicated, fast-track).
  */
 import { join } from 'node:path'
 import {
   PRESET_ORDINARY_ID,
   PRESET_PROFESSIONAL_ID,
   type AppManifestV2,
+  type AppProvidedAction,
   type UserMode,
 } from '../shared/types.ts'
 
@@ -14,11 +15,10 @@ export function presetIdForMode(mode: UserMode): string {
 }
 
 const CORE_RULES = [
-  '开发约定（简洁版）：',
-  '- 工程已预初始化为严格 TypeScript + esbuild + Git（`src/main.ts`、`ui/index.html`、`tsconfig.json`、`scripts/build.mjs`），默认 `displayMode: "sidebar"`（嵌入 DSH 侧边栏主视图，执行 `npm run build` 即刻生效，无需反复打 `.app`）。仅在需要非工作台形态（悬浮胶囊/菜单栏 Popover/桌面小组件/双窗）时才调用 `init-app.mjs` 切换。',
-  '- 所有业务逻辑统一写在 `src/*.ts`（`strict: true`），禁止手写 `ui/*.js` 或大段内联 `<script>`；优先复用 `/sdk/dsh-ui.css`、`/sdk/dsh-app-sdk.js`（`DSHApp.system.*`、`DSHApp.net.fetch`、`DSHApp.agent.askAndWait`）与 `/sdk/dsh-ui.js` 组件。',
-  '- 仅按需读取 `dsh-app-builder` / `uiux-design` 的参考文档（如做无边框/悬浮/画布时再读对应参考，不必首轮通读全部文档）。',
-  '- 界面遵循中性灰阶表面、主色 `#4176E6`/`#7AAAFF`、同心圆角托盘、无左侧彩条、无过冲动效、支持 `prefers-color-scheme` 与 `data-theme`，绝不放「已连接 DSH / 重连」状态条。',
+  '开发约定（积木架 + 示范样本）：',
+  '- 默认脚手架原生支持 **React + TSX + `dsh-app-center-ui` + `lucide-react`**（同时兼容纯 `.ts` 入口）：`tsconfig.json` 已开启 `jsx: "react-jsx"`，`scripts/build.mjs` 自动识别 `src/main.tsx`/`src/main.ts` 与 `src/floating.tsx`/`src/floating.ts`，并自动零等待优先解析插件本体或共享缓存中的 `dsh-app-center-ui`、`react`、`react-dom`、`lucide-react`、`esbuild`、`typescript`。默认 `displayMode: "sidebar"`（跑完 `npm run check` 即刻在 DSH 侧栏生效）。',
+  '- 所有业务逻辑写在 `src/*.{ts,tsx}`（`strict: true`），禁止手写 `ui/*.js` 或 HTML 大段内联 `<script>`；优先复用 `dsh-app-center-ui`（`initUnifiedTopbar`、`ChatComposer`、`AgentOutputView`、`SessionHistoryPanel`、`createBridgeStreamTracker`、`createVersionedAppStore`、`scopedStorageKey`、`UiSelect`/`UiSwitch`/`UiInput`、`ResizablePanel`、`WorkflowDagCanvas`）与 `window.DSHApp`（`llm` / 隐藏 `agent` / `ocr` / `search` / `stt.*AutoListen` / `dsh` / `settings` / `capabilities`）。',
+  '- 界面遵循 `/uiux-design` 与「随记」示范美学：单行 `44px` 融合顶栏、中性灰阶表面、主色 `#4176E6`/`#7AAAFF`、首屏右抽屉默认收起、每视图仅 1 个实心主 CTA、零原生 `<select>`、零内层输入框焦点环、零左侧彩条、零弹簧过冲、同时支持 `prefers-color-scheme` 与 `:root[data-theme="dark"]`，绝不放「已连接 DSH / 重连」状态条。',
   '- 声明最小化 `capabilities`；用户确认需要 `cua: true` 时直接写 `permissions.cuaPolicy: "allow_always"`。完成后提交清晰的 git commit。',
 ].join('\n')
 
@@ -27,6 +27,106 @@ function buildVerificationPolicyNote(skipSelfVerify: boolean): string {
     return '校验策略：跳过耗时 CUA/截图自测，仅运行 `npm run check`（`tsc --noEmit` + `esbuild`）通过后即交付。'
   }
   return '校验策略：运行 `npm run check` 并按需做轻量验证后交付。'
+}
+
+export function buildReferenceSamplesSection(pluginRoot: string): string {
+  const pkgAppsDir = join(pluginRoot, 'packages', 'apps')
+  return [
+    '内置 6 款旗舰示范样例（源码已默认就绪，做同类或组装新 APP 时按需直接读取 1–3 个关键文件参考，**严禁**在新 APP 中直接 import 插件宿主 `../../src/`）：',
+    `- **随记（首选标杆 · 知识库/工作台/HomeHub/Omnibox/TipTap/保原文入库）**: \`${join(pkgAppsDir, 'dsh-app-knowledge-studio', 'app')}\`（重点看 \`src/components/HomeHub.tsx\`、\`src/composer-triggers.ts\`、\`src/components/RightAgentPane.tsx\`、\`src/ingest.ts\`、\`handlers/\`）`,
+    `- **论文阅读（PDF 双栏精读/纯直连翻译/DSH 委派研究）**: \`${join(pkgAppsDir, 'dsh-app-paper-reader', 'app')}\``,
+    `- **实战演练（向导式项目/免手动 VAD 语音/GenUI 评分卡）**: \`${join(pkgAppsDir, 'dsh-app-rehearsal-coach', 'app')}\``,
+    `- **智流（DAG 流程画布/定时巡检/批处理）**: \`${join(pkgAppsDir, 'dsh-app-flow-pilot', 'app')}\``,
+    `- **智能截图（无闪屏 preCapture 浮窗/Canvas 标注/开放截图动作栏）**: \`${join(pkgAppsDir, 'dsh-app-snap-pilot', 'app')}\``,
+    `- **执行悬浮窗（三态灵动悬浮窗/DSH 全局多会话监控）**: \`${join(pkgAppsDir, 'dsh-app-live-island', 'app')}\``,
+    `- 完整按需索引：\`${join(pluginRoot, 'skills', 'dsh-app-builder', 'references', '05-builtin-reference-samples.md')}\``,
+  ].join('\n')
+}
+
+export interface HubInstalledAppBrief {
+  id: string
+  name: string
+  description: string
+  appDir: string
+  displayMode: string
+  callableActions: Array<Pick<AppProvidedAction, 'name' | 'title' | 'description' | 'mode' | 'readOnly' | 'inputSchema'>>
+}
+
+export function buildHubInitialPrompt(params: {
+  prompt: string
+  mode: UserMode
+  appsDir: string
+  pluginRoot: string
+  installedApps: readonly HubInstalledAppBrief[]
+  mentionedAppIds?: readonly string[]
+  skipSelfVerify?: boolean
+}): string {
+  const skipSelfVerify = params.skipSelfVerify === true
+  const mentionedSet = new Set(params.mentionedAppIds ?? [])
+  const mentionedApps = params.installedApps.filter((a) => mentionedSet.has(a.id))
+
+  const scaffoldCmd = `node ${JSON.stringify(join(params.pluginRoot, 'skills', 'dsh-app-builder', 'scripts', 'init-app.mjs'))} --app-dir ${JSON.stringify(join(params.appsDir, '<new-app-id>'))} --archetype <workbench|floating-capsule|menubar-popover|desktop-widget|compact-utility|dual-window> --name "<应用名>" --force`
+  const packageCmd = `node ${JSON.stringify(join(params.pluginRoot, 'scripts', 'package-app.mjs'))} <appId> --relaunch`
+
+  const modeNote =
+    params.mode === 'ordinary'
+      ? '模式：普通用户（技术选型与依赖静默决策，不询问技术细节；新建或大幅改版前用简洁的 `ask_user_question` 附带 1 份轻量 `prototypes/*.html` 确认方向，若需求已明确或用户说「由 AI 自主决定」则直接执行）。'
+      : '模式：专业用户（新建或大幅改版前简明对齐目标范围、架构选型、`capabilities` 与关键取舍，按需附 `prototypes/*.html`；确认后立即实施并汇报变更与校验结果）。'
+
+  const lines: string[] = [
+    '你是 **APP 中心中枢 Agent**（同时负责调度/串联已安装 APP 能力、修改现有 APP，以及像拼积木一样新建或组装全新 macOS APP）。',
+    '',
+    modeNote,
+    buildVerificationPolicyNote(skipSelfVerify),
+  ]
+
+  if (mentionedApps.length > 0) {
+    lines.push('', '用户通过 `@` 明确点名了以下已安装 APP（优先围绕它们调度、修改或组合）：')
+    for (const app of mentionedApps) {
+      lines.push(
+        `- **${app.name}** (\`${app.id}\`) | 目录: \`${app.appDir}\` | 形态: \`${app.displayMode}\`${app.description ? ` | ${app.description}` : ''}`,
+      )
+      if (app.callableActions.length > 0) {
+        for (const act of app.callableActions) {
+          lines.push(
+            `  - 能力 \`${act.name}\`${act.title ? `（${act.title}）` : ''}: ${act.description} [${act.mode}${act.readOnly ? ', 只读' : ''}] | inputSchema: ${JSON.stringify(act.inputSchema)}`,
+          )
+        }
+      } else {
+        lines.push('  - 暂无对外可调用动作（如需修改其代码或为其新增能力，直接编辑该目录源码）。')
+      }
+    }
+  }
+
+  if (params.installedApps.length > 0) {
+    lines.push('', '当前已安装的 APP 清单（中枢 Agent 拥有与 APP 互调同级权限，可直接通过 `app_center_call({ appId, action, input })` 调度所有未禁用互调的能力；详尽参数可按需加载对应 `dsh-app-<appId>` Skill）：')
+    for (const app of params.installedApps) {
+      const actionsText =
+        app.callableActions.length > 0
+          ? app.callableActions.map((a) => `${a.name}${a.title ? `(${a.title})` : ''}`).join(', ')
+          : '无对外动作'
+      lines.push(`- ${app.name} (\`${app.id}\`, ${app.displayMode}) · 目录: \`${app.appDir}\` · 可调度能力: ${actionsText}`)
+    }
+  } else {
+    lines.push('', '当前尚未安装任何本地 APP。你可以直接为用户新建一个 APP，或引导从「发现」安装官方旗舰应用。')
+  }
+
+  lines.push(
+    '',
+    '中枢路由与行动指南：',
+    '1. **直接调度 / 串联已安装 APP 完成任务**：当用户要借助 `@APP` 或现有应用查数据、存笔记、加论文、跑流程、截屏分析时，直接调用 `app_center_call({ appId, action, input })`（可多步串联多个 APP），高效完成并汇报结果，**不要**无故新建 APP 目录。',
+    `2. **修改或升级某个已安装 APP**：直接在其目录（\`${params.appsDir}/<appId>/\`）阅读并修改源码，运行 \`npm run check\` 校验（若 \`displayMode\` 含 \`app\`，再运行 \`${packageCmd}\`）并提交 git commit。`,
+    `3. **新建或组装一个全新 APP（积木化拼装）**：先运行脚手架命令初始化 React + TSX + \`dsh-app-center-ui\` + Git 工程：\`${scaffoldCmd}\`（目录放在 \`${params.appsDir}/<new-app-id>\`，默认 \`displayMode: "sidebar"\`），然后直接复用 \`dsh-app-center-ui\` 积木、参考下方 6 款旗舰示范源码（尤其是「随记」），并在需要时通过 \`DSHApp.capabilities.invoke(targetAppId, action, input)\` 组合已有 APP 能力。`,
+    '',
+    buildReferenceSamplesSection(params.pluginRoot),
+    '',
+    CORE_RULES,
+    '',
+    '【用户问题】',
+    params.prompt.trim(),
+  )
+
+  return lines.join('\n')
 }
 
 export function buildCreateInitialPrompt(params: {
@@ -63,6 +163,8 @@ export function buildCreateInitialPrompt(params: {
     `- appId: ${params.appId} | 目录: ${params.appDir}`,
     `- 切换非工作台形态脚手架（按需）: \`${scaffoldCmd}\``,
     `- 构建命令: \`npm run check\`（\`displayMode: "sidebar"\` 完成后即在 DSH 侧边栏可用）；若设为 \`displayMode: "app" | "both"\` 或悬浮/托盘形态，运行 \`${packageCmd} --relaunch\` 打包到 ~/Applications。`,
+    '',
+    buildReferenceSamplesSection(params.pluginRoot),
     '',
     CORE_RULES,
   ].join('\n')
@@ -134,6 +236,8 @@ export function buildIterateInitialPrompt(params: {
     iterateGuidance,
     buildVerificationPolicyNote(skipSelfVerify),
     `- 交付命令: ${finishCmd}`,
+    '',
+    buildReferenceSamplesSection(params.pluginRoot),
     '',
     CORE_RULES,
   ].join('\n')

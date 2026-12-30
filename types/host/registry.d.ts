@@ -1,4 +1,4 @@
-import { type ActiveBuildSummary, type AppCapabilities, type AppCapabilityPolicyOverride, type AppDetail, type AppDisplayMode, type AppFormFactor, type AppManifestV2, type AppModelsConfig, type AppPendingUpgradeInfo, type AppSessionInfo, type AppSessionRole, type AppSettingField, type AppSummary, type CuaPolicy, type DefaultCuaPolicy, type GlobalHotkeyBinding, type HotkeyConflictInfo, type ModelSelectionChoice, type PendingNavIntent, type PluginScopes, type ResolvedAppCapabilityPolicy, type UserMode } from '../shared/types.js';
+import { type ActiveBuildSummary, type AppCapabilities, type AppCapabilityPolicyOverride, type AppDetail, type AppDisplayMode, type AppFormFactor, type AppManifestV2, type AppModelsConfig, type AppPendingUpgradeInfo, type AppSessionInfo, type AppSessionRole, type AppSettingField, type AppSummary, type CuaPolicy, type DefaultCuaPolicy, type GlobalHotkeyBinding, type HotkeyConflictInfo, type HubSessionItem, type ModelSelectionChoice, type PendingNavIntent, type PluginScopes, type ResolvedAppCapabilityPolicy, type UserMode } from '../shared/types.js';
 import type { LiveActivityTracker } from './live-activity.js';
 import { type DshHostContext, type DshSessionListEntry } from './types-dsh.js';
 export interface SessionTagRecord {
@@ -13,6 +13,7 @@ export interface SessionTagRecord {
     cwd?: string;
     preview?: string;
     pinned?: boolean;
+    dismissed?: boolean;
     messageCount?: number;
     createdAt: string;
     updatedAt?: string;
@@ -178,6 +179,7 @@ export declare class AppRegistry {
         messageCount?: number;
     }): SessionTagRecord | null;
     deleteSessionTag(sessionId: string): boolean;
+    dismissHubSession(sessionId: string): boolean;
     listHiddenSessionIds(): string[];
     tagDelegatedSession(sessionId: string, appId: string, info: {
         title: string;
@@ -203,6 +205,11 @@ export declare class AppRegistry {
     private buildSummary;
     countActiveSubagents(parentSessionId: string, ctx?: DshHostContext, signal?: AbortSignal): Promise<number>;
     listActiveBuilds(ctx?: DshHostContext, prefetchedSessions?: DshSessionListEntry[], liveActivity?: LiveActivityTracker): Promise<ActiveBuildSummary[]>;
+    /**
+     * Lists all visible App Center Hub & App Build/Iterate conversations (`role === 'build'`)
+     * across `__app_center_hub__` and all installed apps, sorted pinned-first then newest-first.
+     */
+    listHubSessions(ctx?: DshHostContext, prefetchedSessions?: DshSessionListEntry[]): Promise<HubSessionItem[]>;
     listAppSummaries(ctx?: DshHostContext, bridgeHttpUrl?: string): Promise<AppSummary[]>;
     getAppDetail(appId: string, ctx?: DshHostContext, bridgeHttpUrl?: string): Promise<AppDetail | null>;
     deleteAppRecord(appId: string, options?: {

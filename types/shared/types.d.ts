@@ -20,6 +20,7 @@ export interface PluginScopes {
 }
 export declare const SYSTEM_HOTKEY_APP_ID = "__system__";
 export declare const HOTKEY_RUNNER_APP_ID = "__hotkey_runner__";
+export declare const APP_CENTER_HUB_APP_ID = "__app_center_hub__";
 export type HotkeyScope = 'system' | 'app';
 export type HotkeyInputSource = 'prompt' | 'screenshot-screen' | 'screenshot-region' | 'clipboard' | 'selection' | 'voice';
 export declare const ALL_HOTKEY_INPUT_SOURCES: readonly HotkeyInputSource[];
@@ -172,6 +173,7 @@ export interface BuiltinAppCatalogItem {
     name: string;
     description: string;
     version: string;
+    packageName?: string;
     category?: string;
     highlights?: string[];
     icon?: string;
@@ -596,6 +598,19 @@ export interface ActiveBuildSummary {
     detail?: string;
     updatedAt?: string;
 }
+export interface HubSessionItem {
+    id: string;
+    title: string;
+    appId?: string;
+    appName?: string;
+    initialPrompt?: string;
+    preview?: string;
+    running: boolean;
+    pinned?: boolean;
+    messageCount?: number;
+    createdAt?: string | number;
+    updatedAt?: string | number;
+}
 export interface LiveBuildActivity {
     phase: 'thinking' | 'tool' | 'subagent' | 'approval' | 'question' | 'idle';
     toolName?: string;
@@ -885,6 +900,7 @@ export interface AppCenterStatePayload {
     bridge: BridgeStatusInfo | null;
     apps: AppSummary[];
     activeBuilds?: ActiveBuildSummary[];
+    hubSessions?: HubSessionItem[];
     pendingApprovals: CapabilityApprovalRequest[];
     pendingNav?: PendingNavIntent | null;
     speechAvailable: boolean;
@@ -1037,6 +1053,8 @@ export interface InstallBuiltinAppRequest {
     builtinId: string;
     displayMode?: AppDisplayMode;
     overwrite?: boolean;
+    preferLocal?: boolean;
+    preferRemote?: boolean;
 }
 export interface PickLocalInstallPathRequest {
     kind: 'directory' | 'archive' | 'file';
@@ -1153,6 +1171,38 @@ export interface StartCreateResult {
     appDir: string;
     sessionId: string;
     presetId: string;
+}
+export interface StartHubChatRequest {
+    prompt: string;
+    mode?: UserMode;
+    mentionedAppIds?: string[];
+    skipSelfVerify?: boolean;
+    model?: ModelSelectionChoice;
+}
+export interface StartHubChatResult {
+    sessionId: string;
+    presetId: string;
+    cwd: string;
+    title: string;
+    appId?: string;
+    appName?: string;
+}
+export interface ListHubSessionsResult {
+    sessions: HubSessionItem[];
+}
+export interface UpdateHubSessionRequest {
+    sessionId: string;
+    title?: string;
+    pinned?: boolean;
+}
+export interface UpdateHubSessionResult {
+    session: HubSessionItem | null;
+}
+export interface DeleteHubSessionRequest {
+    sessionId: string;
+}
+export interface DeleteHubSessionResult {
+    deleted: boolean;
 }
 export interface StartIterateRegion {
     x?: number;

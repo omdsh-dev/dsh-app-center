@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import {
   ALL_HOTKEY_INPUT_SOURCES,
+  APP_CENTER_HUB_APP_ID,
   SYSTEM_HOTKEY_APP_ID,
   deriveHasMainView,
   normalizeAppSettingsSchema,
@@ -58,6 +59,7 @@ import {
   type HotkeyScope,
   type HotkeyWorkflowStep,
   type HotkeyWorkflowStepKind,
+  type HubSessionItem,
   type ModelSelectionChoice,
   type PendingNavIntent,
   type PluginScopes,
@@ -97,6 +99,7 @@ export interface SessionTagRecord {
   cwd?: string
   preview?: string
   pinned?: boolean
+  dismissed?: boolean
   messageCount?: number
   createdAt: string
   updatedAt?: string
@@ -1359,8 +1362,9 @@ export class AppRegistry {
       }
     }
 
-    // Directly scaffold strict TypeScript + esbuild + Git project so creation agent
-    // does not waste turns overwriting the starter template with init-app.mjs --force.
+    // Directly scaffold strict React + TSX + `dsh-app-center-ui` + esbuild + Git project
+    // (compatible with both `.tsx` and pure `.ts` entries) so creation/hub agents can build
+    // immediately with zero `npm install` wait.
     mkdirSync(join(appDir, 'src'), { recursive: true })
     mkdirSync(join(appDir, 'ui'), { recursive: true })
     mkdirSync(join(appDir, 'scripts'), { recursive: true })
@@ -1371,6 +1375,7 @@ export class AppRegistry {
         module: 'ESNext',
         moduleResolution: 'bundler',
         moduleDetection: 'force',
+        jsx: 'react-jsx',
         lib: ['ES2022', 'DOM', 'DOM.Iterable'],
         strict: true,
         noEmit: true,
@@ -1386,114 +1391,70 @@ export class AppRegistry {
       version: '0.1.0',
       private: true,
       type: 'module',
+      description: params.idea.trim().slice(0, 200),
       scripts: {
         build: 'node scripts/build.mjs',
         typecheck: 'node scripts/build.mjs --typecheck-only',
         check: 'node scripts/build.mjs --check',
       },
+      dependencies: {
+        'dsh-app-center-ui': '^0.1.0',
+        'lucide-react': '^1.96.0',
+        react: '^19.0.0',
+        'react-dom': '^19.0.0',
+      },
+      devDependencies: {
+        '@types/react': '^19.0.0',
+        '@types/react-dom': '^19.0.0',
+        esbuild: '^0.25.0',
+        typescript: '^5.8.0',
+      },
     })
 
-    const buildScript = `/**
- * TypeScript build & typecheck script (strict TS -> ui/dist/*.js via esbuild).
- */
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PLUGIN_ROOT_FALLBACK = ${JSON.stringify(this.pluginRoot)}
-const args = new Set(process.argv.slice(2))
-const runCheck = args.has('--check') || args.has('--typecheck-only')
-const typecheckOnly = args.has('--typecheck-only')
-const ENTRIES = { main: 'src/main.ts' }
-
-function resolvePackage(pkgName) {
-  for (const base of [ROOT, PLUGIN_ROOT_FALLBACK]) {
-    const pkgJson = join(base, 'package.json')
-    if (!existsSync(pkgJson)) continue
-    try {
-      return createRequire(pkgJson).resolve(pkgName)
-    } catch {
-      // try next root
+    const templateBuildPath = join(this.pluginRoot, 'templates', 'app', 'scripts', 'build.mjs')
+    if (existsSync(templateBuildPath)) {
+      const buildScript = readFileSync(templateBuildPath, 'utf8').replace(
+        '__DSH_APP_CENTER_PLUGIN_ROOT_FALLBACK__',
+        this.pluginRoot,
+      )
+      writeFileSync(join(appDir, 'scripts', 'build.mjs'), buildScript, 'utf8')
     }
-  }
-  return null
-}
 
-function resolveTscBin() {
-  for (const c of [
-    join(ROOT, 'node_modules', '.bin', 'tsc'),
-    join(PLUGIN_ROOT_FALLBACK, 'node_modules', '.bin', 'tsc'),
-  ]) {
-    if (existsSync(c)) return c
-  }
-  return 'tsc'
-}
-
-if (runCheck) {
-  const tc = spawnSync(resolveTscBin(), ['-p', join(ROOT, 'tsconfig.json'), '--noEmit'], {
-    cwd: ROOT,
-    stdio: 'inherit',
-  })
-  if (tc.status !== 0) process.exit(tc.status ?? 1)
-  if (typecheckOnly) process.exit(0)
-}
-
-const esbuildPath = resolvePackage('esbuild')
-if (!esbuildPath) {
-  console.error('[app-build] Could not resolve esbuild.')
-  process.exit(1)
-}
-const esbuild = createRequire(import.meta.url)(esbuildPath)
-const outDir = join(ROOT, 'ui', 'dist')
-mkdirSync(outDir, { recursive: true })
-
-for (const [name, relEntry] of Object.entries(ENTRIES)) {
-  const entryAbs = join(ROOT, relEntry)
-  if (!existsSync(entryAbs)) continue
-  await esbuild.build({
-    entryPoints: [entryAbs],
-    outfile: join(outDir, \`\${name}.js\`),
-    bundle: true,
-    format: 'iife',
-    platform: 'browser',
-    target: 'safari16',
-    sourcemap: 'inline',
-  })
-}
-`
-    writeFileSync(join(appDir, 'scripts', 'build.mjs'), buildScript, 'utf8')
-
-    writeFileSync(
-      join(appDir, 'src', 'types.d.ts'),
-      `/// <reference path="../sdk/dsh-app-sdk.d.ts" />\n\nexport interface DshUiApi {\n  __initialized?: boolean\n  toast(message: string, tone?: 'info' | 'success' | 'error', durationMs?: number): void\n}\n\ndeclare global {\n  interface Window {\n    DSHUI?: DshUiApi\n  }\n}\n`,
-      'utf8',
-    )
+    if (!existsSync(join(appDir, 'src', 'css.d.ts'))) {
+      writeFileSync(
+        join(appDir, 'src', 'css.d.ts'),
+        `declare module '*.css' {\n  const styles: Record<string, string>\n  export default styles\n}\n`,
+        'utf8',
+      )
+    }
 
     const safeHtmlName = displayName.replace(/[<>&"]/g, '')
-    writeFileSync(
-      join(appDir, 'src', 'main.ts'),
-      `/**\n * ${safeHtmlName} — Main entrypoint (strict TypeScript).\n */\nconst root = document.getElementById('app')\n\nfunction render(): void {\n  if (!root) return\n  root.innerHTML = \`\n    <section class="dsh-tray">\n      <div class="dsh-card" style="display:flex;flex-direction:column;gap:8px;">\n        <div style="font-size:15px;font-weight:600;color:var(--ui-ink-1);">${safeHtmlName}</div>\n        <p style="margin:0;font-size:13px;color:var(--ui-ink-2);">TypeScript 工程已就绪。</p>\n      </div>\n    </section>\n  \`\n}\n\nrender()\nexport {}\n`,
-      'utf8',
-    )
+    const indexHtmlPath = join(appDir, 'ui', 'index.html')
+    if (existsSync(indexHtmlPath)) {
+      const html = readFileSync(indexHtmlPath, 'utf8').replace(
+        /<title>[\s\S]*?<\/title>/i,
+        `<title>${safeHtmlName}</title>`,
+      )
+      writeFileSync(indexHtmlPath, html, 'utf8')
+    } else {
+      writeFileSync(
+        indexHtmlPath,
+        `<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1" />\n  <title>${safeHtmlName}</title>\n  <link rel="stylesheet" href="/sdk/dsh-ui.css" />\n  <link rel="stylesheet" href="./dist/main.css" />\n  <link rel="stylesheet" href="./styles.css" />\n</head>\n<body>\n  <div id="root"></div>\n  <script src="/sdk/dsh-app-sdk.js"></script>\n  <script src="/sdk/dsh-ui.js"></script>\n  <script src="./dist/main.js"></script>\n</body>\n</html>\n`,
+        'utf8',
+      )
+    }
 
-    writeFileSync(
-      join(appDir, 'ui', 'styles.css'),
-      `html, body {\n  margin: 0;\n  padding: 0;\n  height: 100%;\n  overflow: hidden;\n}\n\nbody {\n  display: flex;\n  flex-direction: column;\n}\n\n.app-shell {\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  padding: 16px;\n  gap: 12px;\n  overflow-y: auto;\n}\n`,
-      'utf8',
-    )
-
-    writeFileSync(
-      join(appDir, 'ui', 'index.html'),
-      `<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1" />\n  <title>${safeHtmlName}</title>\n  <link rel="stylesheet" href="/sdk/dsh-ui.css" />\n  <link rel="stylesheet" href="./styles.css" />\n</head>\n<body>\n  <dsh-titlebar title="${safeHtmlName}"></dsh-titlebar>\n  <div id="app" class="app-shell"></div>\n  <script src="/sdk/dsh-app-sdk.js"></script>\n  <script src="/sdk/dsh-ui.js"></script>\n  <script src="./dist/main.js"></script>\n</body>\n</html>\n`,
-      'utf8',
-    )
+    if (!existsSync(join(appDir, 'src', 'main.ts'))) {
+      writeFileSync(
+        join(appDir, 'src', 'main.ts'),
+        `/**\n * ${safeHtmlName} — Main entrypoint (strict TypeScript).\n */\nconst root = document.getElementById('root') || document.getElementById('app')\n\nfunction render(): void {\n  if (!root) return\n  root.innerHTML = \`\n    <section class="dsh-tray">\n      <div class="dsh-card" style="display:flex;flex-direction:column;gap:8px;">\n        <div style="font-size:15px;font-weight:600;color:var(--ui-ink-1);">${safeHtmlName}</div>\n        <p style="margin:0;font-size:13px;color:var(--ui-ink-2);">TypeScript 工程已就绪。</p>\n      </div>\n    </section>\n  \`\n}\n\nrender()\nexport {}\n`,
+        'utf8',
+      )
+    }
 
     writeFileSync(
       join(appDir, '.gitignore'),
-      `node_modules/\nui/dist/\n.dsh-feedback/\nprototypes/\n.DS_Store\n*.log\n`,
+      `node_modules/\nui/dist/\ndata/\n.dsh-feedback/\nprototypes/\n.tsconfig.dsh-check*.json\n.DS_Store\n*.log\n`,
       'utf8',
     )
 
@@ -1944,7 +1905,7 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
       messageCount?: number
     },
   ): SessionTagRecord | null {
-    if (!sessionId || !isValidAppId(appId)) return null
+    if (!sessionId || (appId !== APP_CENTER_HUB_APP_ID && !isValidAppId(appId))) return null
     const tags = this.readSessionTags()
     const prev = tags[sessionId]
     const now = new Date().toISOString()
@@ -2035,6 +1996,25 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
     const tags = this.readSessionTags()
     if (!Object.hasOwn(tags, sessionId)) return false
     delete tags[sessionId]
+    this.writeSessionTags(tags)
+    return true
+  }
+
+  dismissHubSession(sessionId: string): boolean {
+    if (!sessionId) return false
+    const tags = this.readSessionTags()
+    const prev = tags[sessionId]
+    const now = new Date().toISOString()
+    tags[sessionId] = prev
+      ? { ...prev, dismissed: true, pinned: false, updatedAt: now }
+      : {
+          appId: APP_CENTER_HUB_APP_ID,
+          role: 'build',
+          hidden: false,
+          dismissed: true,
+          createdAt: now,
+          updatedAt: now,
+        }
     this.writeSessionTags(tags)
     return true
   }
@@ -2417,15 +2397,45 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
     liveActivity?: LiveActivityTracker,
   ): Promise<ActiveBuildSummary[]> {
     const ids = this.listAppIds()
-    if (ids.length === 0) return []
     const hostSessions = prefetchedSessions ?? (await this.discoverAllHostSessions(ctx))
     const active: ActiveBuildSummary[] = []
+    const seenIds = new Set<string>()
+
+    // 1. Running App Center Hub sessions (`__app_center_hub__`)
+    const hubSessions = await this.listHubSessions(ctx, hostSessions)
+    for (const hs of hubSessions) {
+      if (!hs.running || seenIds.has(hs.id)) continue
+      seenIds.add(hs.id)
+      const updatedIso =
+        typeof hs.updatedAt === 'number'
+          ? new Date(hs.updatedAt).toISOString()
+          : typeof hs.updatedAt === 'string'
+            ? hs.updatedAt
+            : undefined
+      const snap = liveActivity
+        ? liveActivity.snapshot(hs.id, { running: true, activeSubagents: 0, pendingInput: [] })
+        : undefined
+      active.push({
+        appId: hs.appId || APP_CENTER_HUB_APP_ID,
+        appName: hs.appName || hs.title || 'APP 中心助手',
+        sessionId: hs.id,
+        title: hs.title,
+        initialPrompt: hs.initialPrompt,
+        running: true,
+        phase: snap?.phase,
+        detail: snap?.detail,
+        updatedAt: updatedIso,
+      })
+    }
+
+    // 2. Running per-app build sessions (fallback for untagged sessions matched by cwd)
     for (const id of ids) {
       const manifest = this.readManifest(id)
       if (!manifest) continue
       const sessions = await this.listSessionsForApp(id, ctx, hostSessions)
       for (const s of sessions.build) {
-        if (!s.running) continue
+        if (!s.running || seenIds.has(s.id)) continue
+        seenIds.add(s.id)
         const updatedIso =
           typeof s.updatedAt === 'number'
             ? new Date(s.updatedAt).toISOString()
@@ -2450,6 +2460,111 @@ for (const [name, relEntry] of Object.entries(ENTRIES)) {
     }
     active.sort((a, b) => toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt))
     return active
+  }
+
+  /**
+   * Lists all visible App Center Hub & App Build/Iterate conversations (`role === 'build'`)
+   * across `__app_center_hub__` and all installed apps, sorted pinned-first then newest-first.
+   */
+  async listHubSessions(
+    ctx?: DshHostContext,
+    prefetchedSessions?: DshSessionListEntry[],
+  ): Promise<HubSessionItem[]> {
+    const tags = this.readSessionTags()
+    const hostSessions = prefetchedSessions ?? (await this.discoverAllHostSessions(ctx))
+    const hostById = new Map<string, DshSessionListEntry>()
+    for (const entry of hostSessions) {
+      if (isChildSessionEntry(entry)) continue
+      const sid = entry.id ?? entry.sessionId
+      if (sid && !hostById.has(sid)) hostById.set(sid, entry)
+    }
+
+    const manifestNameCache = new Map<string, string>()
+    const resolveAppName = (appId: string | undefined): string | undefined => {
+      if (!appId || appId === APP_CENTER_HUB_APP_ID) return undefined
+      if (manifestNameCache.has(appId)) return manifestNameCache.get(appId)
+      const m = this.readManifest(appId)
+      const name = m?.name || appId
+      manifestNameCache.set(appId, name)
+      return name
+    }
+
+    const seen = new Set<string>()
+    const items: HubSessionItem[] = []
+
+    // 1. All tagged `role === 'build'` sessions (both hub and per-app)
+    for (const [sid, tag] of Object.entries(tags)) {
+      if (!tag) continue
+      if (tag.dismissed === true) {
+        seen.add(sid)
+        continue
+      }
+      if (tag.role !== 'build' || tag.delegated === true) continue
+      seen.add(sid)
+      const host = hostById.get(sid)
+      const dshTitle =
+        (isMeaningfulSessionTitle(host?.title) ? cleanSessionTitle(host?.title) : undefined) ||
+        (isMeaningfulSessionTitle(host?.name) ? cleanSessionTitle(host?.name) : undefined) ||
+        (isMeaningfulSessionTitle(host?.header?.title)
+          ? cleanSessionTitle(host?.header?.title)
+          : undefined)
+      const tagTitle = isMeaningfulSessionTitle(tag.title) ? cleanSessionTitle(tag.title) : undefined
+      const title =
+        tagTitle ||
+        dshTitle ||
+        truncatePromptAsTitle(tag.initialPrompt) ||
+        'APP 中心对话'
+      const entryUpdated = host?.updatedAt ?? host?.header?.updatedAt
+      const tagUpdated = tag.updatedAt ?? tag.createdAt
+      const updatedAt =
+        toEpochMs(tagUpdated) > toEpochMs(entryUpdated)
+          ? tagUpdated
+          : (entryUpdated ?? tagUpdated)
+      const isHub = tag.appId === APP_CENTER_HUB_APP_ID
+      const appName = resolveAppName(tag.appId)
+
+      items.push({
+        id: sid,
+        title,
+        ...(isHub ? { appId: APP_CENTER_HUB_APP_ID } : { appId: tag.appId, appName }),
+        ...(tag.initialPrompt ? { initialPrompt: tag.initialPrompt } : {}),
+        ...(tag.preview ? { preview: tag.preview } : {}),
+        running: Boolean(host?.running),
+        ...(tag.pinned ? { pinned: true } : {}),
+        ...(typeof tag.messageCount === 'number' ? { messageCount: tag.messageCount } : {}),
+        createdAt: host?.createdAt ?? host?.header?.createdAt ?? tag.createdAt,
+        updatedAt,
+      })
+    }
+
+    // 2. Also include any untagged host sessions created with an App Center preset
+    for (const [sid, entry] of hostById.entries()) {
+      if (seen.has(sid)) continue
+      const preset = entry.agentPreset ?? entry.preset ?? entry.header?.agentPreset
+      if (typeof preset !== 'string' || !preset.startsWith('app-center-')) continue
+      seen.add(sid)
+      const title =
+        (isMeaningfulSessionTitle(entry.title) ? cleanSessionTitle(entry.title) : undefined) ||
+        (isMeaningfulSessionTitle(entry.name) ? cleanSessionTitle(entry.name) : undefined) ||
+        (isMeaningfulSessionTitle(entry.header?.title)
+          ? cleanSessionTitle(entry.header?.title)
+          : undefined) ||
+        'APP 中心对话'
+      items.push({
+        id: sid,
+        title,
+        appId: APP_CENTER_HUB_APP_ID,
+        running: Boolean(entry.running),
+        createdAt: entry.createdAt ?? entry.header?.createdAt,
+        updatedAt: entry.updatedAt ?? entry.header?.updatedAt ?? entry.createdAt,
+      })
+    }
+
+    items.sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
+      return toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt)
+    })
+    return items
   }
 
   async listAppSummaries(ctx?: DshHostContext, bridgeHttpUrl?: string): Promise<AppSummary[]> {

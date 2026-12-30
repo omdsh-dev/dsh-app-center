@@ -5,39 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>DSH App</title>
   <link rel="stylesheet" href="/sdk/dsh-ui.css" />
+  <link rel="stylesheet" href="./dist/main.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="dsh-page">
-    <header class="dsh-topbar" data-dsh-drag>
-      <div class="dsh-topbar-left" data-dsh-no-drag>
-        <span id="app-title" class="dsh-topbar-title">我的应用</span>
-      </div>
-      <div class="dsh-topbar-right" data-dsh-no-drag>
-        <button id="btn-new-chat" type="button" class="dsh-btn dsh-btn-ghost dsh-btn-sm">新对话</button>
-      </div>
-    </header>
-    <main class="dsh-main">
-      <p id="app-desc" class="app-desc">输入内容或按住说话，立即开始处理。</p>
-
-      <div class="dsh-field-shell">
-        <textarea id="prompt-input" class="dsh-textarea" placeholder="输入你的需求，Enter 发送…"></textarea>
-        <div class="dsh-field-bar">
-          <dsh-voice-input id="voice-btn" compact></dsh-voice-input>
-          <button id="btn-send" type="button" class="dsh-btn dsh-btn-primary dsh-btn-sm">发送</button>
-        </div>
-      </div>
-
-      <div id="status-line" class="status-line dsh-num" aria-live="polite"></div>
-
-      <section class="dsh-tray">
-        <div class="reply-card">
-          <dsh-markdown id="reply-md" content="准备就绪。输入一句话或使用语音按钮开始。"></dsh-markdown>
-        </div>
-      </section>
-    </main>
-  </div>
-
+  <div id="root"></div>
   <script src="/sdk/dsh-app-sdk.js"></script>
   <script src="/sdk/dsh-ui.js"></script>
   <script src="./dist/main.js"></script>

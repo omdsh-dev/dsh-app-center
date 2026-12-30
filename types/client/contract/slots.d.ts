@@ -65,6 +65,10 @@ export interface AppCenterApi {
     getCapabilityPolicy: (appId: string) => Promise<import('../types').GetCapabilityPolicyResult>;
     updateCapabilityPolicy: (input: import('../types').UpdateCapabilityPolicyRequest) => Promise<import('../types').UpdateCapabilityPolicyResult>;
     startCreate: (input: import('../types').StartCreateRequest) => Promise<import('../types').StartCreateResult>;
+    startHubChat: (input: import('../types').StartHubChatRequest) => Promise<import('../types').StartHubChatResult>;
+    listHubSessions: () => Promise<import('../types').ListHubSessionsResult>;
+    updateHubSession: (input: import('../types').UpdateHubSessionRequest) => Promise<import('../types').UpdateHubSessionResult>;
+    deleteHubSession: (input: import('../types').DeleteHubSessionRequest) => Promise<import('../types').DeleteHubSessionResult>;
     startIterate: (input: import('../types').StartIterateRequest) => Promise<import('../types').StartIterateResult>;
     openBuildPanel: (input: import('../types').OpenBuildPanelRequest) => Promise<import('../types').OpenBuildPanelResult>;
     getCreationPromptStatus: (sessionId: string) => Promise<import('../types').CreationPromptStatus>;

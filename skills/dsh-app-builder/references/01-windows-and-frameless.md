@@ -69,7 +69,7 @@ Helper 原生层（`AppCenterHelper.swift` `FloatingContainerView`）**已经**�
      ```
    - **严禁**在外层再加 `margin`/`padding` 露出透明边，也**严禁**套 `border-radius: 999px` 胶囊内边框形成「方圆角套胶囊」双框割裂！
 2. **每一个视觉状态都必须有 `×` 关闭与 `Esc` 退出**：无论是紧凑收起态、加载态、结果态还是报错态，都要提供显式 `×` 关闭按钮（或 hover 显示）并监听 `Escape` 调用 `window.dshFloating?.close()` / `DSHApp.floating.hide()`。
-3. **弹窗/菜单严格视口内裁剪 + 自动向上翻转**：浮窗高度通常只有 `44–360px`，下拉菜单必须使用 `position: fixed` + 边界夹紧与近底自动向上翻转（直接复用 `UiSelect`，它已内置 `computeUiSelectMenuPosition`；自定义浮层参考 `builtin-apps/live-island/src/components/InBoundsPickers.tsx`）。
+3. **弹窗/菜单严格视口内裁剪 + 自动向上翻转**：浮窗高度通常只有 `44–360px`，下拉菜单必须使用 `position: fixed` + 边界夹紧与近底自动向上翻转（直接复用 `UiSelect`，它已内置 `computeUiSelectMenuPosition`；自定义浮层参考 `packages/apps/dsh-app-live-island/app/src/components/InBoundsPickers.tsx`）。
 4. **严禁把 `ModelSelectorPopover` 硬塞进 `360px` 单行紧凑条**：`360×44`~`360×64` 的紧凑悬浮条只留 1 个核心输入 + 语音/提交 + `×`；模型切换或复杂选项只在展开态（宽度 ≥ `400px`、高度 ≥ `260px`）中呈现。
 5. **原生拖动与文件拖放**：给标题栏/空白区加 `data-dsh-drag`（或调 `window.dshFloating?.startDrag?.()`），交互按钮加 `data-dsh-no-drag`；监听原生文件拖入用 `window.dshFloating?.onFilesDropped?.(paths => ...)`；平滑改尺寸用 `window.dshFloating?.resize(w, h)`。
 

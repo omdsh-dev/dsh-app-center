@@ -1,8 +1,11 @@
 # 内置 6 大示范样本按需索引 (`05-builtin-reference-samples.md`)
 
-`<pluginRoot>/packages/apps/dsh-app-<id>/app/` 内置了 6 款经过生产打磨的旗舰 APP 源码示范样本（各子 APP 均已独立发布为 npm DSH 插件包 `dsh-app-*`，主包仅内置其轻量源码样本供 Agent 参考）。**创建相似形态的新 APP 时，不要凭空从零摸索——先根据下表定位最贴近的示范样本，再按需精准读取对应 1–3 个源码文件参考其架构与交互！**
+`<pluginRoot>/packages/apps/dsh-app-<id>/app/` 内置了 6 款经过生产打磨的旗舰 APP 源码示范样本（各子 APP 均已独立发布为 npm DSH 插件包 `dsh-app-*`，主包默认内置其轻量源码样本并向中枢/创作 Agent 默认注入路径索引）。**创建或组装新 APP 时，不要凭空从零摸索——先根据下表定位最贴近的示范样本，再按需精准读取 1–3 个核心源码文件直接借鉴其架构、视觉层次与交互细节！**
 
-> 路径提示：`<pluginRoot>` 即当前 `dsh-app-center` 插件根目录（可通过 `DSH_APP_CENTER_PLUGIN_ROOT` 或已知插件路径定位）。**严禁**在用户新建 APP 的代码里 `import` 插件宿主源码（`../../src/`），只借鉴模式并引用 `dsh-app-center-ui` / `window.DSHApp`！
+> **黄金首推标杆：「随记」（`dsh-app-knowledge-studio`）**
+> 如果你在构建任何带首页 Omnibox、对话工作区、文档/知识管理、文件入库或侧栏工作台体验的 APP，优先读 `dsh-app-knowledge-studio/app/src/components/HomeHub.tsx`、`src/composer-triggers.ts`、`src/components/RightAgentPane.tsx`、`src/components/IngestQueueCard.tsx` 与 `src/ingest.ts`——它完整示范了最克制美观的现代 DSH 原生 Agent 风格（冷静单行 `44px` 顶栏 + 居中 `ChatComposer variant="hero"` + `@`/`/` 触发器 + 轻盈卡片网格 + 保原文入库 + 静默防抖保存）。
+>
+> 路径提示：`<pluginRoot>` 即当前 `dsh-app-center` 插件根目录（可通过 `DSH_APP_CENTER_PLUGIN_ROOT` 或中枢初始提示词里的绝对路径定位）。**严禁**在用户新建 APP 的代码里 `import` 插件宿主源码（`../../src/`），只借鉴模式并直接引用零等待可用的 `dsh-app-center-ui`、`react`、`lucide-react` 与 `window.DSHApp`！
 
 ---
 
@@ -26,3 +29,68 @@
 - **接入「智能截图」开放动作栏（`uiContexts: ["screenshot"]`）**：看 `dsh-app-knowledge-studio/app/app.json`（`saveNote`）、`dsh-app-paper-reader/app/app.json`（`addPaper`）与 `dsh-app-flow-pilot/app/app.json`（`runWorkflow`）。
 - **版本化 `<appDir>/data/*.json` 持久化**：看 `dsh-app-rehearsal-coach/app/src/storage.ts` 或 `dsh-app-flow-pilot/app/src/storage.ts`（新应用直接优先调用 `dsh-app-center-ui` `createVersionedAppStore`）。
 - **GenUI 交互图表离线接入**：看 `dsh-app-knowledge-studio/app/src/components/GenuiVisualBlock.tsx` 或 `dsh-app-rehearsal-coach/app/src/components/GenuiScorecardBlock.tsx`。
+
+---
+
+## 3. 6 款示范应用可组装跨 APP 能力速查表（积木拼装指南）
+
+新建或改造 APP 时，可直接通过 `DSHApp.capabilities.list()` 探测用户当前已安装的跨应用能力，并用 **`DSHApp.capabilities.invoke(appId, action, input)`**（注意方法名是 `invoke`，严禁误写为 `call`）像拼积木一样组合以下 6 款旗舰应用的真实开放动作（`allowOtherApps: true`）：
+
+| `appId` | 应用名（当前版本） | 开放动作 (`provides.actions`) | 模式 / 只读 | 核心输入参数（精简） | 典型组合场景 |
+|---|---|---|---|---|---|
+| **`knowledge-studio`** | 随记 (`v2.5.0`) | `searchNotes` | `headless` / 只读 | `{ query?, tag?, limit?, vaultPath? }` | 检索本地 Obsidian 笔记作为上下文或参考资料 |
+| | | `saveNote` | `headless` / 写盘 | `{ content?, title?, folder?, tags?, links?, summary?, source?, append? }` | 将新 APP 产出的总结、调研、截图或文件静默写入随记（支持 `uiContexts: ["screenshot"]`） |
+| | | `openNote` | `ui-rpc` (`auto`) | `{ path?, title?, highlight? }` | 在随记界面打开目标笔记并高亮关键词 |
+| **`paper-reader`** | 论文阅读 (`v2.6.2`) | `searchPapers` | `headless` / 只读 | `{ query?, tag?, author?, arxivId?, limit? }` | 检索本地书架中的论文摘要、亮点与 PDF 路径 |
+| | | `getPaperDetails` | `headless` / 只读 | `{ paperId?, arxivId?, title?, includeTranslations?, pages? }` | 读取论文元数据与已翻译中文页内容 |
+| | | `discoverPapers` | `headless` / 只读 | `{ source?: "huggingface"\|"arxiv"\|"all", query?, date?, limit? }` | 拉取 HF Daily Papers / arXiv 最新热门论文 |
+| | | `addPaper` | `headless` / 写盘 | `{ source, title?, tags? }` | 将 arXiv 编号/链接/本地 PDF 静默导入书架（支持 `uiContexts: ["screenshot"]`） |
+| | | `openPaper` | `ui-rpc` (`auto`) | `{ paperId?, arxivId?, title?, page? }` | 在论文阅读界面打开指定论文并跳到目标页 |
+| **`live-island`** | 执行悬浮窗 (`v1.2.2`) | `getProgressSummary` | `ui-rpc` (`none`) / 只读 | `{ includeHidden? }` | 读取当前 DSH 多会话运行进度与待介入任务数 |
+| | | `showIsland` | `ui-rpc` (`floating`) | `{ mode?: "compact"\|"peek"\|"expanded", sessionId? }` | 呼出执行悬浮窗并切换到指定形态或会话 |
+| **`snap-pilot`** | 智能截图 (`v1.3.2`) | `listCaptures` | `headless` / 只读 | `{ query?, tag?, limit? }` | 获取最近一次临时截图的文件路径与 OCR 预览 |
+| | | `captureAndAnalyze` | `ui-rpc` (`floating`) | `{ mode?: "region"\|"screen"\|"latest", action?: "ocr"\|"table-csv"\|"translate"\|"prompt", prompt? }` | 唤起截屏并直接返回 OCR / 表格 CSV / 视觉分析文本 |
+| **`flow-pilot`** | 智流 (`v1.2.2`) | `listWorkflows` | `headless` / 只读 | `{ query?, category?, limit? }` | 列出已配置的自动化工作流清单 |
+| | | `runWorkflow` | `ui-rpc` (`auto`) | `{ workflowId?, workflowName?, input?, imagePath?, variables?, autoRun? }` | 以文本或截图为输入启动指定自动化流程（支持 `uiContexts: ["screenshot"]`） |
+| **`rehearsal-coach`** | 实战演练 (`v1.2.2`) | `listReports` | `headless` / 只读 | `{ mode?: "interview"\|"presentation"\|"pitch"\|"all", query?, limit?, includeTurns? }` | 读取历史模拟面试/演讲复盘评分与薄弱项 |
+| | | `startRehearsal` | `ui-rpc` (`auto`) | `{ mode?, title?, role?, strictness?, language?, material?, enableSlideSync?, autoBegin? }` | 带入简历/大纲材料一键发起一场语音模拟面试或演讲彩排 |
+
+> **组合调用示例（在新建 APP 前端 TS/TSX 中使用 `window.DSHApp.capabilities.invoke`）**：
+>
+> ```ts
+> // 示例 1：每日论文晨报 APP —— 发现热门论文 → 挑重点静默归档到「随记」
+> const found = await window.DSHApp.capabilities.invoke('paper-reader', 'discoverPapers', {
+>   source: 'huggingface',
+>   query: 'agent',
+>   limit: 5,
+> })
+> if (found.ok) {
+>   const papers = (found.result as { papers?: Array<{ title: string; arxivId: string; summary: string }> })?.papers ?? []
+>   const md = papers.map((p) => `- **${p.title}** (\`arXiv:${p.arxivId}\`)\n  ${p.summary}`).join('\n')
+>   await window.DSHApp.capabilities.invoke('knowledge-studio', 'saveNote', {
+>     title: `论文晨报 ${new Date().toISOString().slice(0, 10)}`,
+>     folder: '论文追踪',
+>     tags: ['paper', 'agent'],
+>     content: md,
+>   })
+> }
+>
+> // 示例 2：面试备考工作台 —— 读取「随记」里的项目笔记 → 一键发起「实战演练」模拟面试
+> const notesRes = await window.DSHApp.capabilities.invoke('knowledge-studio', 'searchNotes', {
+>   query: '项目复盘',
+>   limit: 3,
+> })
+> if (notesRes.ok) {
+>   const snippets = ((notesRes.result as { notes?: Array<{ title: string; snippet: string }> })?.notes ?? [])
+>     .map((n) => `## ${n.title}\n${n.snippet}`)
+>     .join('\n\n')
+>   await window.DSHApp.capabilities.invoke('rehearsal-coach', 'startRehearsal', {
+>     mode: 'interview',
+>     role: '资深架构师',
+>     strictness: 'senior',
+>     material: snippets,
+>   })
+> }
+> ```
+>
+> **健壮性提示**：调用跨 APP 能力前可先用 `await window.DSHApp.capabilities.list()` 检查目标应用是否已安装并开放该动作，未安装或用户关闭互调开关时优雅降级提示，切勿直接抛未捕获异常。

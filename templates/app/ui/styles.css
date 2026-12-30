@@ -48,6 +48,16 @@ html, body {
   height: 100%;
 }
 
+.app-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 12px;
+  overflow-y: auto;
+}
+
 /* Unified single 44px topbar safe-area rules (sidebar embedded + standalone hiddenInset) */
 :root[data-shell="hiddenInset"] .dsh-topbar {
   padding-left: var(--dsh-safe-top-left, 78px);

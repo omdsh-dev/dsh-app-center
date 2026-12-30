@@ -16,6 +16,8 @@ import {
   formatLiveActivityLabel as formatDuiLiveActivityLabel,
   type ChatComposerSendMode,
   type ChatMessage,
+  type ComposerTriggerConfig,
+  type ContextChipItem,
   type LiveActivityState,
 } from '../../packages/dsh-app-ui/dist/index.js'
 import { formatText } from './locale'
@@ -217,6 +219,11 @@ export interface BuildStreamViewProps {
   launching?: boolean
   onLaunchBuiltApp?: () => void
   onOpenAppDetail?: () => void
+  /** Optional unified `@` / `/` composer triggers and context chips. */
+  triggers?: ComposerTriggerConfig[]
+  contextChips?: ContextChipItem[]
+  onRemoveContextChip?: (id: string) => void
+  onAddContextChip?: (chip: ContextChipItem) => void
 }
 
 export function BuildStreamView({
@@ -255,6 +262,10 @@ export function BuildStreamView({
   launching = false,
   onLaunchBuiltApp,
   onOpenAppDetail,
+  triggers,
+  contextChips,
+  onRemoveContextChip,
+  onAddContextChip,
 }: BuildStreamViewProps) {
   const locale = useMemo<'zh' | 'en'>(
     () => (t('cancel') === 'Cancel' ? 'en' : 'zh'),
@@ -312,7 +323,7 @@ export function BuildStreamView({
           speechBridge={speechBridge}
           t={t}
           speechAvailable={speechAvailable}
-          variant="pill"
+          variant="icon"
           compact
           disabled={sendingSteer}
           transcribeAudioOverride={transcribeAudioOverride}
@@ -367,6 +378,11 @@ export function BuildStreamView({
         stopping={stopping}
         placeholder={t('studioSteerPlaceholder')}
         composerTrailing={composerTrailing}
+        triggers={triggers}
+        triggerPlacement="above"
+        contextChips={contextChips}
+        onRemoveContextChip={onRemoveContextChip}
+        onAddContextChip={onAddContextChip}
       />
     </div>
   )

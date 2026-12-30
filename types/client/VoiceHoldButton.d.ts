@@ -26,4 +26,4 @@ export interface VoiceHoldButtonProps {
     transcribeAudioOverride?: (wavBase64: string) => Promise<string>;
     onTranscript: (text: string) => void;
 }
-export declare function VoiceHoldButton({ speechBridge, t, speechAvailable, disabled, compact, mode, transcribeAudioOverride, onTranscript, }: VoiceHoldButtonProps): React.JSX.Element;
+export declare function VoiceHoldButton({ speechBridge, t, speechAvailable, disabled, compact, mode, variant, transcribeAudioOverride, onTranscript, }: VoiceHoldButtonProps): React.JSX.Element;

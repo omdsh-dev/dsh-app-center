@@ -35,6 +35,7 @@ import {
 import { formatText } from './locale'
 import { ModelSelector } from './ModelSelector'
 import {
+  APP_CENTER_AUTO_VERIFY_STORAGE_KEY,
   DEFAULT_LLM_MAX_CONCURRENCY,
   MAX_LLM_MAX_CONCURRENCY,
   MIN_LLM_MAX_CONCURRENCY,
@@ -145,6 +146,13 @@ export function SettingsView({
   )
   const [localCatalog, setLocalCatalog] = useState<AppCapabilityCatalogEntry[]>([])
   const [openingTarget, setOpeningTarget] = useState<'appsDir' | 'applicationsDir' | null>(null)
+  const [autoVerifyEnabled, setAutoVerifyEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
 
   const setNotice = useCallback(
     (next: { kind: 'status' | 'error'; text: string } | null) => {
@@ -154,6 +162,20 @@ export function SettingsView({
     },
     [onNotify],
   )
+
+  const handleToggleAutoVerify = () => {
+    const next = !autoVerifyEnabled
+    setAutoVerifyEnabled(next)
+    try {
+      window.localStorage?.setItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY, String(next))
+    } catch {
+      // ignore storage errors
+    }
+    setNotice({
+      kind: 'status',
+      text: next ? t('settingsAutoVerifySavedOn') : t('settingsAutoVerifySavedOff'),
+    })
+  }
 
   const refreshHelperAndHotkeys = useCallback(async () => {
     try {
@@ -525,6 +547,29 @@ export function SettingsView({
                     </button>
                   )
                 })}
+              </div>
+            </div>
+
+            <div className="dsh-app-center-settings-card">
+              <div className="dsh-app-center-settings-row">
+                <div className="dsh-app-center-settings-row-info">
+                  <div className="dsh-app-center-settings-row-title">
+                    {t('skipSelfVerifyLabel')}
+                  </div>
+                  <div className="dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap">
+                    {t('skipSelfVerifyHint')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoVerifyEnabled}
+                  aria-label={t('skipSelfVerifyLabel')}
+                  className="dsh-app-center-switch"
+                  onClick={handleToggleAutoVerify}
+                >
+                  <span className="dsh-app-center-switch-thumb" aria-hidden="true" />
+                </button>
               </div>
             </div>
           </section>

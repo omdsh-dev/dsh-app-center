@@ -25,10 +25,13 @@ import { CSS } from './styles'
 import { ToastViewport } from './Toast'
 import { TroubleshootView } from './TroubleshootView'
 import {
+  APP_CENTER_HUB_APP_ID,
   normalizePluginScopes,
   type ActiveBuildSummary,
   type AppSummary,
+  type BuiltinAppCatalogItem,
   type CapabilityApprovalDecision,
+  type ModelSelectionChoice,
   type PluginScopes,
   type UserMode,
 } from './types'
@@ -67,8 +70,11 @@ export function AppCenterPage({
   const helper = useStore((s) => s.helper)
   const hotkeys = useStore((s) => s.hotkeys)
   const view = useStore((s) => s.activeView)
+  const homeTab = useStore((s) => s.homeTab)
   const apps = useStore((s) => s.apps)
+  const builtinApps = useStore((s) => s.builtinApps)
   const activeBuilds = useStore((s) => s.activeBuilds)
+  const hubSessions = useStore((s) => s.hubSessions)
   const bridge = useStore((s) => s.bridge)
   const voice = useStore((s) => s.voice)
   const paths = useStore((s) => s.paths)
@@ -198,36 +204,83 @@ export function AppCenterPage({
     [api, actions, currentOnboardingVersion, t],
   )
 
-  const handleInstantCreate = useCallback(
-    async (
-      idea: string,
-      opts?: {
-        skipSelfVerify?: boolean
-        model?: { provider: string; model: string; reasoningEffort?: string } | null
-      },
-    ) => {
-      if (mode === null) return
+  const handleStartHubChat = useCallback(
+    async (payload: {
+      prompt: string
+      mentionedAppIds: string[]
+      skipSelfVerify: boolean
+      model: ModelSelectionChoice | null
+    }): Promise<boolean> => {
+      const effectiveMode = mode ?? 'ordinary'
       try {
-        const result = await api.startCreate({
-          idea,
-          mode,
-          skipSelfVerify: opts?.skipSelfVerify ?? true,
-          ...(opts?.model ? { model: opts.model } : {}),
+        const result = await api.startHubChat({
+          prompt: payload.prompt,
+          mode: effectiveMode,
+          mentionedAppIds: payload.mentionedAppIds,
+          skipSelfVerify: payload.skipSelfVerify,
+          ...(payload.model ? { model: payload.model } : {}),
         })
         actions.setView({
           kind: 'create',
-          appId: result.appId,
-          appName: deriveDraftName(idea, t('studioDraftFallback')),
+          appId: result.appId ?? APP_CENTER_HUB_APP_ID,
+          appName: result.appName || result.title || deriveDraftName(payload.prompt, t('hubDefaultTitle')),
           sessionId: result.sessionId,
-          initialPrompt: idea,
+          initialPrompt: payload.prompt,
+          mentionedAppIds: payload.mentionedAppIds,
         })
         void api.refreshState(true)
+        return true
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        actions.setNotice({ kind: 'error', text: formatText(t, 'studioStartError', { error: msg }) })
+        actions.setNotice({ kind: 'error', text: formatText(t, 'hubStartError', { error: msg }) })
+        return false
       }
     },
     [api, actions, mode, t],
+  )
+
+  const handleInstallBuiltin = useCallback(
+    async (item: BuiltinAppCatalogItem, overwrite = false) => {
+      try {
+        const res = await api.installBuiltinApp({
+          builtinId: item.id,
+          displayMode: item.suggestedDisplayMode,
+          overwrite,
+        })
+        actions.upsertApp(res.app)
+        actions.setNotice({
+          kind: 'status',
+          text: formatText(
+            t,
+            overwrite ? 'builtinUpdateSuccess' : 'builtinInstallSuccess',
+            { name: res.app.name },
+          ),
+        })
+        await api.refreshState(true)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        actions.setNotice({
+          kind: 'error',
+          text: formatText(t, 'builtinInstallError', { error: msg }),
+        })
+      }
+    },
+    [api, actions, t],
+  )
+
+  const handleAppCreatedSilentRefresh = useCallback(() => {
+    void api.refreshState(true)
+  }, [api])
+
+  const handleOpenHubWorkspace = useCallback(
+    (opts?: { openHistory?: boolean; sessionId?: string }) => {
+      actions.setView({
+        kind: 'create',
+        sessionId: opts?.sessionId,
+        openHistory: opts?.openHistory ?? true,
+      })
+    },
+    [actions],
   )
 
   const handleResumeBuild = useCallback(
@@ -402,7 +455,11 @@ export function AppCenterPage({
           headingId={headingId}
           headingRef={headingRef}
           apps={apps}
+          builtinApps={builtinApps}
           activeBuilds={activeBuilds}
+          hubSessions={hubSessions}
+          homeTab={homeTab}
+          onHomeTabChange={actions.setHomeTab}
           loading={loading}
           speechAvailable={speechAvailable}
           pendingApprovals={pendingApprovals}
@@ -411,8 +468,9 @@ export function AppCenterPage({
             void api.refreshState(true)
           }}
           onOpenInstallModal={() => actions.setInstallModalOpen(true)}
-          onStartCreate={(initialIdea) => actions.setView({ kind: 'create', initialIdea })}
-          onInstantCreate={handleInstantCreate}
+          onOpenHubWorkspace={handleOpenHubWorkspace}
+          onStartHubChat={handleStartHubChat}
+          onInstallBuiltin={handleInstallBuiltin}
           onResumeBuild={handleResumeBuild}
           onOpenDetail={(appId) => actions.setView({ kind: 'detail', appId })}
           onOpenSidebarApp={handleOpenSidebarApp}
@@ -530,6 +588,14 @@ export function AppCenterPage({
           renderFactorySlot={renderFactorySlot}
           t={t}
           mode={mode ?? 'ordinary'}
+          apps={apps}
+          hubSessions={hubSessions}
+          onHubSessionsUpdated={actions.setHubSessions}
+          onOpenInstallModal={() => actions.setInstallModalOpen(true)}
+          onOpenSettings={() => {
+            actions.setView({ kind: 'settings' })
+            void api.refreshState(true)
+          }}
           speechAvailable={speechAvailable}
           askInterceptor={askInterceptor}
           initialIdea={view.initialIdea}
@@ -537,19 +603,18 @@ export function AppCenterPage({
           initialSessionId={view.sessionId}
           initialAppId={view.appId}
           initialAppName={view.appName}
+          initialOpenHistory={view.openHistory}
           iterateApp={view.iterateApp}
           onNotify={notify}
           onBack={() => {
             actions.setView({ kind: 'list' })
-            void api.refreshState(false)
+            void api.refreshState(true)
           }}
           onOpenAppDetail={(appId) => {
             void api.refreshState(true)
             actions.setView({ kind: 'detail', appId })
           }}
-          onAppCreated={() => {
-            void api.refreshState(true)
-          }}
+          onAppCreated={handleAppCreatedSilentRefresh}
         />
       )}
 

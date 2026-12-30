@@ -11144,3 +11144,1065 @@ test('Cordis 4.3 unload: real dsh-app-center plugin apply() mounts and disposes 
     dirs.cleanup()
   }
 })
+
+test('App Center Hub Agent: startHubChat (hidden:false, @mention + 6 samples injection), history CRUD, and hub-tier app_center_call (allowOtherApps || allowDsh)', async () => {
+  const dirs = makeTempDirs()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  const createdSessions = []
+  const dispatchedPrompts = []
+  const renamedSessions = []
+  let seq = 0
+
+  const toolIncludes = []
+  const mockTools = {
+    include(provider) {
+      toolIncludes.push(provider)
+      return () => {
+        const idx = toolIncludes.indexOf(provider)
+        if (idx >= 0) toolIncludes.splice(idx, 1)
+      }
+    },
+    get(name, scope) {
+      for (const p of toolIncludes) {
+        const found = p.get(name, scope)
+        if (found) return found
+      }
+      return undefined
+    },
+  }
+
+  const mockSessionController = {
+    async create(req) {
+      const id = `hub-sess-${++seq}`
+      createdSessions.push({ id, ...req })
+      return { sessionId: id }
+    },
+    async prompt(req) {
+      dispatchedPrompts.push(req)
+      return { ok: true }
+    },
+    async rename(req) {
+      renamedSessions.push(req)
+      return { ok: true }
+    },
+    async list() {
+      return createdSessions.map((s) => ({
+        id: s.id,
+        cwd: s.cwd,
+        agentPreset: s.agentPreset,
+        running: true,
+        updatedAt: Date.now(),
+      }))
+    },
+    async state({ sessionId }) {
+      return { running: true, sessionId, pendingInput: [] }
+    },
+  }
+
+  const mockCtx = {
+    sessionController: mockSessionController,
+    tools: mockTools,
+    presets: { list: () => [{ id: 'app-center-ordinary' }, { id: 'app-center-professional' }] },
+    get(k) {
+      return this[k]
+    },
+  }
+  const cordisCtx = createCordisCtxWithMocks(mockCtx)
+  cordisCtx.plugin(TypertRegistry)
+  cordisCtx.provide('remoteAccess', { decide: () => ({ kind: 'allow' }) })
+  cordisCtx.plugin(TypertGatewayService, {})
+  const runtime = mountAppCenterServices(cordisCtx, {
+    registry,
+    skipCodesign: true,
+  })
+  const makePeer = (kind) => ({
+    id: `peer-${kind}`,
+    ctx: cordisCtx,
+    principal: { kind },
+    signal: new AbortController().signal,
+    interactions: kind === 'owner' ? 'answer' : 'none',
+    dispose: async () => {},
+  })
+  const ownerPeer = makePeer('owner')
+  const viewerPeer = makePeer('share-viewer')
+  const sig = new AbortController().signal
+
+  try {
+    await runtime.bridge.start()
+    const gateway = cordisCtx.get('typertGateway')
+    // Install knowledge-studio locally (allowOtherApps=true, allowDsh=false by default)
+    await runtime.apps.installBuiltinApp({ builtinId: 'knowledge-studio', preferLocal: true })
+
+    // 1. Validation & owner guard
+    await assert.rejects(
+      () =>
+        gateway.invoke({
+          namespace: 'appCenterBuilds',
+          method: 'startHubChat',
+          args: { request: { prompt: '   ' } },
+          peer: ownerPeer,
+        }),
+      /enter a message/i,
+    )
+    await assert.rejects(
+      () =>
+        gateway.invoke({
+          namespace: 'appCenterBuilds',
+          method: 'startHubChat',
+          args: { request: { prompt: 'hello' } },
+          peer: viewerPeer,
+        }),
+      (err) => remoteErrorOf(err)?.code === 'app-center/forbidden',
+    )
+
+    // 2. Start Hub chat mentioning @knowledge-studio
+    const hubRes = await gateway.invoke({
+      namespace: 'appCenterBuilds',
+      method: 'startHubChat',
+      args: {
+        request: {
+          prompt: '帮我用 @随记 搜索最近关于 RAG 的笔记',
+          mode: 'ordinary',
+          mentionedAppIds: ['knowledge-studio'],
+          skipSelfVerify: true,
+        },
+      },
+      peer: ownerPeer,
+    })
+    assert.ok(hubRes.sessionId)
+    assert.equal(hubRes.appId, '__app_center_hub__', 'Hub session must keep Hub appId so CreateStudio never misclassifies it as a build/iterate target')
+    assert.equal(hubRes.cwd, registry.appsDir)
+
+    // Wait a tick for async prompt dispatch
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(dispatchedPrompts.length, 1)
+    const promptText = dispatchedPrompts[0].content[0].text
+    assert.ok(promptText.includes('knowledge-studio'), 'Hub prompt must inject @mentioned app details')
+    assert.ok(promptText.includes('dsh-app-knowledge-studio'), 'Hub prompt must inject flagship sample path')
+    assert.ok(promptText.includes('dsh-app-paper-reader'), 'Hub prompt must inject all 6 flagship samples')
+    assert.ok(promptText.includes('app_center_call'), 'Hub prompt must document app_center_call')
+    assert.ok(
+      promptText.endsWith('【用户问题】\n帮我用 @随记 搜索最近关于 RAG 的笔记'),
+      'Hub prompt must terminate with 【用户问题】 wrapper so UI user bubble unwraps cleanly without leaking system prompt',
+    )
+    const { stripSystemReminders } = await import('../../packages/dsh-app-ui/dist/index.js')
+    assert.equal(
+      stripSystemReminders(promptText, { unwrapUserWrapper: true }),
+      '帮我用 @随记 搜索最近关于 RAG 的笔记',
+      'stripSystemReminders must unwrap Hub initial prompt cleanly to only the user question',
+    )
+
+    // 3. Hub session MUST be visible (hidden: false) and NEVER in listHiddenSessionIds()
+    const hidden = await runtime.builds.listHiddenSessionIds()
+    assert.equal(hidden.sessionIds.includes(hubRes.sessionId), false, 'Hub session must NOT be hidden from DSH sidebar')
+
+    // 4. Hub session appears in listHubSessions(), getState().hubSessions, and supports pin/rename/delete
+    const listed1 = await runtime.builds.listHubSessions()
+    assert.ok(listed1.sessions.some((s) => s.id === hubRes.sessionId))
+    const stateSnap = await runtime.settings.getState()
+    assert.ok(Array.isArray(stateSnap.hubSessions) && stateSnap.hubSessions.some((s) => s.id === hubRes.sessionId))
+
+    const updated = await runtime.builds.updateHubSession({
+      sessionId: hubRes.sessionId,
+      title: 'RAG 笔记汇总',
+      pinned: true,
+    })
+    assert.equal(updated.session?.title, 'RAG 笔记汇总')
+    assert.equal(updated.session?.pinned, true)
+
+    // 5. readVisualFile works for prototypes written inside appsDir during a hub session
+    const protoDir = join(registry.appsDir, 'prototypes')
+    mkdirSync(protoDir, { recursive: true })
+    writeFileSync(join(protoDir, 'hub-sketch.html'), '<div>Hub Sketch</div>', 'utf8')
+    const visual = await runtime.builds.readVisualFile({
+      sessionId: hubRes.sessionId,
+      visualPath: 'prototypes/hub-sketch.html',
+    })
+    assert.ok(visual.html.includes('Hub Sketch'))
+
+    // 6. Hub-tier app_center_call authorization (allowOtherApps || allowDsh) vs external DSH (strict allowDsh)
+    const externalScope = { id: 'external-normal-dsh-session' }
+    assert.equal(
+      mockTools.get('app_center_call', externalScope),
+      undefined,
+      'External normal DSH session must NOT see app_center_call when allowDsh is false',
+    )
+
+    const hubScope = { id: hubRes.sessionId }
+    const hubTool = mockTools.get('app_center_call', hubScope)
+    assert.ok(hubTool, 'App Center Hub session MUST see app_center_call when allowOtherApps is true')
+
+    const presetHubTool = mockTools.get('app_center_call', { preset: 'app-center-ordinary' })
+    assert.ok(presetHubTool, 'App Center preset scope MUST see app_center_call')
+
+    // Delegated session MUST NEVER bypass allowDsh even if carrying an App Center preset
+    registry.tagDelegatedSession('delegated-sess-1', 'knowledge-studio', {
+      title: 'Delegated Research',
+      cwd: dirs.dataDir,
+      preset: 'app-center-ordinary',
+    })
+    assert.equal(
+      mockTools.get('app_center_call', { id: 'delegated-sess-1', preset: 'app-center-ordinary' }),
+      undefined,
+      'Delegated session must NEVER inherit Hub inter-app privileges even if preset matches',
+    )
+    await assert.rejects(
+      () =>
+        hubTool.execute(
+          { appId: 'knowledge-studio', action: 'searchNotes', input: { query: 'test' } },
+          {
+            agent: { id: 'delegated-sess-1', preset: 'app-center-ordinary' },
+            callId: 'del-c1',
+            name: 'app_center_call',
+            arguments: {},
+            signal: sig,
+          },
+        ),
+      /disabled for DSH Agent calls/i,
+    )
+
+    // Per-app build/iterate session remains strictly isolated EVEN when scope carries preset: 'app-center-ordinary'
+    registry.tagSession('iterate-sess-1', 'knowledge-studio', 'build', 'app-center-ordinary', {
+      hidden: false,
+    })
+    assert.equal(
+      mockTools.get('app_center_call', { id: 'iterate-sess-1', preset: 'app-center-ordinary' }),
+      undefined,
+      'Per-app build session must stay isolated even if preset matches app-center-ordinary',
+    )
+
+    // Execute searchNotes via Hub scope -> succeeds!
+    const callOut = await hubTool.execute(
+      { appId: 'knowledge-studio', action: 'searchNotes', input: { query: 'test' } },
+      { agent: hubScope, callId: 'hub-c1', name: 'app_center_call', arguments: {}, signal: sig },
+    )
+    assert.equal(callOut.ok, true)
+    assert.equal(callOut.appId, 'knowledge-studio')
+    assert.equal(callOut.action, 'searchNotes')
+
+    // External normal DSH scope attempting execute -> rejected!
+    await assert.rejects(
+      () =>
+        hubTool.execute(
+          { appId: 'knowledge-studio', action: 'searchNotes', input: { query: 'test' } },
+          { agent: externalScope, callId: 'ext-c1', name: 'app_center_call', arguments: {}, signal: sig },
+        ),
+      /disabled for DSH Agent calls/i,
+    )
+
+    // Disable allowOtherApps as well -> Hub scope must now also be blocked!
+    await runtime.capabilitiesService.updatePolicy({
+      appId: 'knowledge-studio',
+      actions: { searchNotes: { allowOtherApps: false, allowDsh: false } },
+    })
+    await assert.rejects(
+      () =>
+        hubTool.execute(
+          { appId: 'knowledge-studio', action: 'searchNotes', input: { query: 'test' } },
+          { agent: hubScope, callId: 'hub-c2', name: 'app_center_call', arguments: {}, signal: sig },
+        ),
+      /disabled for App Center Hub and DSH calls/i,
+    )
+
+    // 7. Delete hub session removes tag cleanly
+    const delRes = await runtime.builds.deleteHubSession({ sessionId: hubRes.sessionId })
+    assert.equal(delRes.deleted, true)
+    const listedAfter = await runtime.builds.listHubSessions()
+    assert.equal(listedAfter.sessions.some((s) => s.id === hubRes.sessionId), false)
+  } finally {
+    await runtime.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('Official 6 Flagship Apps 3-tier install: pluginManager first, graceful fallback to local repo when pluginManager fails', async () => {
+  const dirs = makeTempDirs()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  const installedBundleSpecs = []
+  let failPluginManager = false
+  let runtimeRef = null
+
+  const mockPluginManager = {
+    async installBundle(spec) {
+      installedBundleSpecs.push(spec)
+      if (failPluginManager) {
+        throw new Error('offline: registry unavailable')
+      }
+      // Simulate DSH loading dsh-app-live-island plugin which calls appCenter.registerAppPlugin
+      const upstreamDir = join(PLUGIN_ROOT, 'packages', 'apps', 'dsh-app-live-island', 'app')
+      const m = JSON.parse(readFileSync(join(upstreamDir, 'app.json'), 'utf8'))
+      await runtimeRef.appCenter.registerAppPlugin({
+        packageName: 'dsh-app-live-island',
+        appId: 'live-island',
+        upstreamDir,
+        version: m.version,
+        name: m.name,
+      })
+    },
+  }
+
+  const mockCtx = {
+    pluginManager: mockPluginManager,
+    get(k) {
+      return this[k]
+    },
+  }
+  const cordisCtx = createCordisCtxWithMocks(mockCtx)
+  const runtime = mountAppCenterServices(cordisCtx, {
+    registry,
+    skipCodesign: true,
+  })
+  runtimeRef = runtime
+
+  try {
+    // Catalog lists all 6 official flagship apps with packageName populated
+    const catalog = await runtime.apps.listBuiltinApps()
+    assert.equal(catalog.builtins.length, 6)
+    const liveIsland = catalog.builtins.find((b) => b.id === 'live-island')
+    assert.equal(liveIsland?.packageName, 'dsh-app-live-island')
+
+    // Tier 1: pluginManager.installBundle succeeds
+    const tier1Res = await runtime.apps.installBuiltinApp({ builtinId: 'live-island' })
+    assert.deepEqual(installedBundleSpecs, ['dsh-app-live-island'])
+    assert.equal(tier1Res.app.id, 'live-island')
+    assert.equal(tier1Res.app.source?.kind, 'npm')
+
+    // Tier 1 update on an ALREADY npm-installed app waits for updatedAt change (not instant false-positive)
+    let delayedUpdateRegistered = false
+    const origInstallBundle = mockPluginManager.installBundle
+    mockPluginManager.installBundle = async (spec) => {
+      installedBundleSpecs.push(spec)
+      setTimeout(() => {
+        const cur = registry.readManifest('live-island')
+        if (cur) {
+          registry.writeManifest('live-island', {
+            ...cur,
+            updatedAt: new Date(Date.now() + 5000).toISOString(),
+          })
+          delayedUpdateRegistered = true
+        }
+      }, 200)
+    }
+    const tier1UpdateRes = await runtime.apps.installBuiltinApp({
+      builtinId: 'live-island',
+      overwrite: true,
+    })
+    assert.equal(delayedUpdateRegistered, true, 'Tier-1 update must wait for actual manifest update instead of short-circuiting on existing source.kind===npm')
+    assert.equal(tier1UpdateRes.app.id, 'live-island')
+    mockPluginManager.installBundle = origInstallBundle
+
+    // Tier 1 throws -> gracefully falls back to Tier 3 local repo copy without failing
+    failPluginManager = true
+    const fallbackRes = await runtime.apps.installBuiltinApp({
+      builtinId: 'live-island',
+      overwrite: true,
+    })
+    assert.equal(installedBundleSpecs.length, 3)
+    assert.equal(fallbackRes.app.id, 'live-island')
+    assert.equal(fallbackRes.app.source?.kind, 'builtin')
+  } finally {
+    await runtime.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('Zero-wait React + TSX + dsh-app-center-ui scaffold (and pure .ts compatibility) passes npm run check with zero local node_modules', async () => {
+  const dirs = makeTempDirs()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  try {
+    // 1. Default createDraftApp scaffolds React + TSX + dsh-app-center-ui and passes --check with ZERO local node_modules
+    const draft = registry.createDraftApp({ idea: 'React UI Starter Test', name: 'ReactStarter' })
+    const tsconfig = JSON.parse(readFileSync(join(draft.appDir, 'tsconfig.json'), 'utf8'))
+    assert.equal(tsconfig.compilerOptions?.jsx, 'react-jsx')
+    assert.ok(existsSync(join(draft.appDir, 'src', 'App.tsx')))
+    assert.ok(existsSync(join(draft.appDir, 'src', 'main.ts')))
+    assert.ok(existsSync(join(draft.appDir, 'src', 'css.d.ts')))
+    assert.equal(existsSync(join(draft.appDir, 'node_modules')), false, 'must build without local node_modules')
+
+    const check1 = spawnSync(process.execPath, [join(draft.appDir, 'scripts', 'build.mjs'), '--check'], {
+      cwd: draft.appDir,
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+    assert.equal(check1.status, 0, `Default React scaffold --check failed: ${check1.stderr || check1.stdout}`)
+    assert.ok(existsSync(join(draft.appDir, 'ui', 'dist', 'main.js')))
+    assert.ok(existsSync(join(draft.appDir, 'ui', 'dist', 'main.css')))
+    assert.equal(existsSync(join(draft.appDir, '.tsconfig.dsh-check.json')), false, 'transient tsconfig must be cleaned up')
+
+    // 2. Writing src/main.tsx directly (like 随记) takes priority over src/main.ts and uses React + lucide-react + dsh-app-center-ui
+    writeFileSync(
+      join(draft.appDir, 'src', 'main.tsx'),
+      [
+        "import React from 'react'",
+        "import { createRoot } from 'react-dom/client'",
+        "import { Sparkles } from 'lucide-react'",
+        "import { ChatComposer, initUnifiedTopbar } from 'dsh-app-center-ui'",
+        "import 'dsh-app-center-ui/styles.css'",
+        'initUnifiedTopbar({ height: 44 })',
+        'function Demo() {',
+        '  return <div><Sparkles size={14} /><ChatComposer variant="hero" onSend={() => {}} /></div>',
+        '}',
+        "const el = document.getElementById('root')",
+        'if (el) createRoot(el).render(<Demo />)',
+      ].join('\n') + '\n',
+      'utf8',
+    )
+    const check2 = spawnSync(process.execPath, [join(draft.appDir, 'scripts', 'build.mjs'), '--check'], {
+      cwd: draft.appDir,
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+    assert.equal(check2.status, 0, `Custom src/main.tsx --check failed: ${check2.stderr || check2.stdout}`)
+    assert.ok((check2.stdout || '').includes('src/main.tsx'), 'build.mjs must prefer src/main.tsx over src/main.ts')
+
+    // 3. Pure TypeScript app (no React) continues to pass --check seamlessly
+    rmSync(join(draft.appDir, 'src', 'main.tsx'), { force: true })
+    rmSync(join(draft.appDir, 'src', 'App.tsx'), { force: true })
+    writeFileSync(
+      join(draft.appDir, 'src', 'main.ts'),
+      "const el = document.getElementById('root')\nif (el) el.textContent = 'Pure TS OK'\nexport {}\n",
+      'utf8',
+    )
+    const check3 = spawnSync(process.execPath, [join(draft.appDir, 'scripts', 'build.mjs'), '--check'], {
+      cwd: draft.appDir,
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+    assert.equal(check3.status, 0, `Pure TS --check failed: ${check3.stderr || check3.stdout}`)
+    assert.ok((check3.stdout || '').includes('src/main.ts'))
+
+    // 4. Cold-machine shared-deps resolution (no .bin/tsc, stripped pluginRoot) + concurrent --check safety + init-app CSS
+    const wbDir = join(dirs.dataDir, 'wb-init-test')
+    const initRes = spawnSync(
+      process.execPath,
+      [
+        join(PLUGIN_ROOT, 'skills', 'dsh-app-builder', 'scripts', 'init-app.mjs'),
+        '--app-dir',
+        wbDir,
+        '--archetype',
+        'workbench',
+        '--name',
+        'WBStarter',
+        '--no-git',
+      ],
+      { cwd: PLUGIN_ROOT, encoding: 'utf8', timeout: 30_000 },
+    )
+    assert.equal(initRes.status, 0, `init-app workbench failed: ${initRes.stderr || initRes.stdout}`)
+    const wbCss = readFileSync(join(wbDir, 'ui', 'styles.css'), 'utf8')
+    assert.ok(wbCss.includes('.app-desc') && wbCss.includes('.reply-card'), 'init-app workbench styles.css must style App.tsx starter classes')
+
+    const fakePluginRoot = join(dirs.dataDir, 'stripped-plugin')
+    mkdirSync(fakePluginRoot, { recursive: true })
+    writeFileSync(join(fakePluginRoot, 'package.json'), JSON.stringify({ name: 'dsh-app-center', version: '0.10.4' }))
+    const fakeSharedDeps = join(dirs.dataDir, 'shared-deps')
+    mkdirSync(join(fakeSharedDeps, 'node_modules', '@types'), { recursive: true })
+    writeFileSync(join(fakeSharedDeps, 'package.json'), JSON.stringify({ name: 'shared-deps', private: true, type: 'module' }))
+    const repoNM = join(PLUGIN_ROOT, 'node_modules')
+    for (const pkg of ['react', 'react-dom', 'lucide-react', 'esbuild', 'typescript']) {
+      symlinkSync(join(repoNM, pkg), join(fakeSharedDeps, 'node_modules', pkg))
+    }
+    for (const tp of ['react', 'react-dom']) {
+      symlinkSync(join(repoNM, '@types', tp), join(fakeSharedDeps, 'node_modules', '@types', tp))
+    }
+    symlinkSync(join(PLUGIN_ROOT, 'packages', 'dsh-app-ui'), join(fakeSharedDeps, 'node_modules', 'dsh-app-center-ui'))
+
+    // Intentionally omit node_modules/.bin/tsc to verify typescript/bin/tsc fallback + run 2 concurrent checks!
+    const buildPath = join(wbDir, 'scripts', 'build.mjs')
+    const strippedEnv = {
+      ...process.env,
+      DSH_APP_CENTER_PLUGIN_ROOT: fakePluginRoot,
+      DSH_APP_CENTER_DEPS_DIR: fakeSharedDeps,
+    }
+    const runAsyncCheck = () =>
+      new Promise((resolvePromise) => {
+        const child = spawn(process.execPath, [buildPath, '--check'], {
+          cwd: wbDir,
+          env: strippedEnv,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+        let stderr = ''
+        child.stderr.on('data', (d) => { stderr += String(d) })
+        child.on('close', (code) => resolvePromise({ code, stderr }))
+      })
+    const [c1, c2] = await Promise.all([runAsyncCheck(), runAsyncCheck()])
+    assert.equal(c1.code, 0, `Concurrent cold-machine check #1 failed: ${c1.stderr}`)
+    assert.equal(c2.code, 0, `Concurrent cold-machine check #2 failed: ${c2.stderr}`)
+    const leftoverTemps = readdirSync(wbDir).filter((f) => f.startsWith('.tsconfig.dsh-check'))
+    assert.deepEqual(leftoverTemps, [], 'All PID-scoped transient tsconfigs must be cleaned up')
+  } finally {
+    dirs.cleanup()
+  }
+})
+
+test('Hub triggers: extractMentionedAppIds avoids prefix collisions & email false positives, and slash commands localize to en/zh', async () => {
+  const esbuild = createRequire(join(PLUGIN_ROOT, 'package.json'))('esbuild')
+  const tmpDir = mkdtempSync(join(tmpdir(), 'dsh-hub-triggers-test-'))
+  try {
+    const outPath = join(tmpDir, 'hub-triggers.mjs')
+    await esbuild.build({
+      entryPoints: [join(PLUGIN_ROOT, 'src', 'client', 'hub-triggers.ts')],
+      outfile: outPath,
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      absWorkingDir: PLUGIN_ROOT,
+    })
+    const mod = await import(pathToFileURL(outPath).href)
+    const apps = [
+      { id: 'note', name: '随记', description: '笔记', exposedActions: [] },
+      { id: 'note-pro', name: '随记助手', description: '增强版', exposedActions: [] },
+      { id: 'paper-reader', name: '论文阅读', description: '论文', exposedActions: [] },
+    ]
+
+    // Prefix collision: @随记助手 must ONLY match note-pro, NEVER note
+    assert.deepEqual(
+      mod.extractMentionedAppIds('请帮我用 @随记助手 搜索资料', [], apps),
+      ['note-pro'],
+    )
+    // Both explicitly mentioned
+    assert.deepEqual(
+      mod.extractMentionedAppIds('把 @随记 和 @随记助手 的内容合并', [], apps).sort(),
+      ['note', 'note-pro'],
+    )
+    // Email address must NOT false-match @note
+    assert.deepEqual(
+      mod.extractMentionedAppIds('发邮件到 alice@note.example.com', [], apps),
+      [],
+    )
+    // Chip attachment + text mention deduplication
+    assert.deepEqual(
+      mod.extractMentionedAppIds('参考 @paper-reader 总结', [{ id: 'app:note', label: '@随记' }], apps).sort(),
+      ['note', 'paper-reader'],
+    )
+
+    // Localized slash command insertText (zh vs en)
+    const zhTriggers = mod.buildAppCenterHubTriggers({
+      apps,
+      t: (k) => (k === 'cancel' ? '取消' : k),
+    })
+    const enTriggers = mod.buildAppCenterHubTriggers({
+      apps,
+      t: (k) => (k === 'cancel' ? 'Cancel' : k),
+    })
+    const zhSlash = zhTriggers.find((tr) => tr.char === '/')
+    const enSlash = enTriggers.find((tr) => tr.char === '/')
+    assert.equal(zhSlash.items.find((i) => i.id === 'hub-cmd-new')?.insertText, '/新建 ')
+    assert.equal(enSlash.items.find((i) => i.id === 'hub-cmd-new')?.insertText, '/new ')
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('Hub disk-scaffolded APP auto-discovery: getCreationPromptStatus & getState sync new apps, capabilities, skills, hotkeys, and emit apps-changed once', async () => {
+  const dirs = makeTempDirs()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+
+  let skillInvalidations = 0
+  let toolNotifyCount = 0
+  const mockSkills = {
+    registerProvider(factory) {
+      factory({
+        invalidate() {
+          skillInvalidations += 1
+        },
+      })
+      return () => {}
+    },
+  }
+  const mockTools = {
+    include() {
+      return () => {}
+    },
+    notifyChange() {
+      toolNotifyCount += 1
+    },
+  }
+  const sessions = new Map()
+  const mockSessionController = {
+    async create({ cwd, agentPreset }) {
+      const id = `hub-disk-sess-${sessions.size + 1}`
+      sessions.set(id, { id, cwd, agentPreset, running: true, messages: [] })
+      return { sessionId: id }
+    },
+    async prompt({ sessionId, content }) {
+      const rec = sessions.get(sessionId)
+      if (rec) rec.promptText = content?.[0]?.text ?? ''
+    },
+    async state({ sessionId }) {
+      const rec = sessions.get(sessionId)
+      return { running: Boolean(rec?.running) }
+    },
+    async list() {
+      return [...sessions.values()]
+    },
+    async messages() {
+      return { messages: [] }
+    },
+  }
+
+  const mockCtx = {
+    skills: mockSkills,
+    tools: mockTools,
+    sessionController: mockSessionController,
+    get(k) {
+      return this[k]
+    },
+  }
+  const cordisCtx = createCordisCtxWithMocks(mockCtx)
+  const runtime = mountAppCenterServices(cordisCtx, {
+    registry,
+    skipCodesign: true,
+  })
+
+  const observedEvents = []
+  const eventsAbort = new AbortController()
+  const eventsPump = (async () => {
+    for await (const ev of runtime.events.subscribe(eventsAbort.signal)) {
+      observedEvents.push(ev)
+    }
+  })()
+
+  try {
+    // Wait for initial startup syncAll to finish
+    await runtime.capabilities.syncAll()
+    const baseSkillInvalidations = skillInvalidations
+    const baseToolNotifies = toolNotifyCount
+
+    // 1. Start a Hub chat and verify initial prompt uses DSHApp.capabilities.invoke (NOT .call)
+    const hubRes = await runtime.builds.startHubChat({
+      prompt: '帮我新建一个跨应用效率工具',
+      mode: 'ordinary',
+    })
+    const createdSess = sessions.get(hubRes.sessionId)
+    assert.ok(
+      createdSess.promptText.includes('DSHApp.capabilities.invoke('),
+      'Hub initial prompt must reference DSHApp.capabilities.invoke(',
+    )
+    assert.equal(
+      createdSess.promptText.includes('DSHApp.capabilities.call('),
+      false,
+      'Hub initial prompt must NEVER reference non-existent DSHApp.capabilities.call(',
+    )
+
+    // 2. Simulate Hub Agent scaffolding a new APP directly onto disk via init-app.mjs
+    const newAppId = 'hub-fresh-app'
+    const newAppDir = join(registry.appsDir, newAppId)
+    const initRes = spawnSync(
+      process.execPath,
+      [
+        join(PLUGIN_ROOT, 'skills', 'dsh-app-builder', 'scripts', 'init-app.mjs'),
+        '--app-dir',
+        newAppDir,
+        '--archetype',
+        'workbench',
+        '--name',
+        'Hub Fresh App',
+        '--no-git',
+      ],
+      { cwd: PLUGIN_ROOT, encoding: 'utf8', timeout: 30_000 },
+    )
+    assert.equal(initRes.status, 0, `init-app.mjs failed: ${initRes.stderr || initRes.stdout}`)
+
+    // Add a capability action & default hotkey directly to app.json on disk (as Hub Agent would)
+    const manifestPath = join(newAppDir, 'app.json')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    manifest.runtime = {
+      ...manifest.runtime,
+      hotkeys: [
+        {
+          id: 'hub-fresh-toggle',
+          shortcut: 'Alt+Shift+H',
+          action: 'toggle-floating',
+          label: '打开 Hub Fresh App',
+        },
+      ],
+    }
+    manifest.provides = {
+      actions: [
+        {
+          name: 'pingFresh',
+          title: '健康探测',
+          description: '返回应用状态',
+          mode: 'headless',
+          handler: 'handlers/ping.mjs',
+          readOnly: true,
+          allowOtherApps: true,
+          allowDsh: false,
+          allowPlugins: true,
+          inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        },
+      ],
+    }
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
+
+    // 3. Poll getCreationPromptStatus -> must discover new disk app, invalidate skills/tools, register hotkey, and emit apps-changed ONCE
+    observedEvents.length = 0
+    const status1 = await runtime.builds.getCreationPromptStatus({ sessionId: hubRes.sessionId })
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(status1.running, true)
+    assert.ok(
+      observedEvents.some((e) => e.type === 'apps-changed' && e.reason === 'disk-discovered'),
+      'getCreationPromptStatus must emit apps-changed when a new app appears on disk',
+    )
+    assert.ok(skillInvalidations > baseSkillInvalidations, 'skills catalog must invalidate on disk-discovered app')
+    assert.ok(toolNotifyCount > baseToolNotifies, 'tools service must notifyChange on disk-discovered app')
+    assert.ok(
+      runtime.capabilities.listRegisteredSkillNames().includes('dsh-app-hub-fresh-app'),
+      'dynamic skill for newly scaffolded app must be registered immediately',
+    )
+    assert.ok(
+      registry.listHotkeys().some((h) => h.id === `${newAppId}:hub-fresh-toggle` && h.appId === newAppId),
+      'default hotkey for newly scaffolded app must be registered automatically',
+    )
+
+    // 4. Subsequent poll with NO further disk changes must NOT spam duplicate apps-changed events
+    observedEvents.length = 0
+    await runtime.builds.getCreationPromptStatus({ sessionId: hubRes.sessionId })
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(
+      observedEvents.filter((e) => e.type === 'apps-changed').length,
+      0,
+      'unchanged disk state must not re-emit apps-changed',
+    )
+
+    // 4b. Editing app.json action description/inputSchema/allowDsh WITHOUT changing updatedAt MUST still be detected
+    observedEvents.length = 0
+    const beforeFieldEditInvalidations = skillInvalidations
+    const editedManifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    editedManifest.description = 'Updated description without touching updatedAt'
+    editedManifest.provides.actions[0].description = 'Updated health probe description'
+    editedManifest.provides.actions[0].allowDsh = true
+    editedManifest.provides.actions[0].inputSchema = {
+      type: 'object',
+      properties: { verbose: { type: 'boolean' } },
+      additionalProperties: false,
+    }
+    writeFileSync(manifestPath, JSON.stringify(editedManifest, null, 2) + '\n', 'utf8')
+    await runtime.builds.getCreationPromptStatus({ sessionId: hubRes.sessionId })
+    await new Promise((r) => setTimeout(r, 15))
+    assert.ok(
+      skillInvalidations > beforeFieldEditInvalidations,
+      'editing action description/schema/policy without bumping updatedAt must still invalidate skills catalog',
+    )
+    assert.ok(
+      observedEvents.some((e) => e.type === 'apps-changed' && e.reason === 'disk-discovered'),
+      'editing manifest fields on disk must emit apps-changed once',
+    )
+
+    // 5. Simulate another app written directly on disk (bypassing getCreationPromptStatus) -> getState() & listCatalog() immediately discover it and emit apps-changed once
+    const secondAppId = 'hub-second-app'
+    const secondDir = join(registry.appsDir, secondAppId)
+    mkdirSync(secondDir, { recursive: true })
+    writeFileSync(
+      join(secondDir, 'app.json'),
+      JSON.stringify(
+        {
+          schemaVersion: 2,
+          id: secondAppId,
+          name: 'Second Fresh App',
+          description: 'Created directly on disk',
+          version: '0.1.0',
+          icon: 'icon.svg',
+          displayMode: 'sidebar',
+          hasMainView: true,
+          runtime: {
+            type: 'native-shell',
+            entry: 'ui/index.html',
+            hotkeys: [
+              {
+                id: 'second-toggle',
+                shortcut: 'Alt+Shift+J',
+                action: 'toggle-floating',
+                label: '打开 Second Fresh App',
+              },
+            ],
+          },
+          capabilities: { agent: true },
+          provides: {
+            actions: [
+              {
+                name: 'echo',
+                title: '回显',
+                description: '回显文本',
+                mode: 'headless',
+                handler: 'handlers/echo.mjs',
+                readOnly: true,
+                allowOtherApps: true,
+                allowDsh: false,
+                allowPlugins: true,
+                inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+              },
+            ],
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+      'utf8',
+    )
+    observedEvents.length = 0
+    const beforeStateInvalidations = skillInvalidations
+    const stateSnap = await runtime.settings.getState()
+    await new Promise((r) => setTimeout(r, 15))
+    assert.ok(stateSnap.apps.some((a) => a.id === newAppId && a.displayMode === 'sidebar'))
+    assert.ok(stateSnap.apps.some((a) => a.id === secondAppId && a.displayMode === 'sidebar'))
+    assert.ok(
+      stateSnap.exposedCapabilities.some((c) => c.appId === secondAppId && c.action === 'echo'),
+      'getState() must expose capabilities of disk-discovered apps immediately',
+    )
+    assert.ok(skillInvalidations > beforeStateInvalidations, 'getState() must invalidate skills catalog for newly discovered disk app')
+    assert.ok(
+      observedEvents.some((e) => e.type === 'apps-changed' && e.reason === 'disk-discovered'),
+      'getState() must emit apps-changed when discovering a new disk app',
+    )
+    assert.ok(
+      observedEvents.some((e) => e.type === 'hotkeys-changed'),
+      'getState() must emit hotkeys-changed when a disk-discovered app introduces a default hotkey',
+    )
+    assert.ok(
+      registry.listHotkeys().some((h) => h.appId === secondAppId),
+      'second disk app hotkey must be registered',
+    )
+    // Subsequent listApps() with no disk change must NOT re-emit apps-changed (no loop)
+    observedEvents.length = 0
+    await runtime.apps.listApps()
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(
+      observedEvents.filter((e) => e.type === 'apps-changed').length,
+      0,
+      'follow-up listApps() after getState() must not re-emit apps-changed',
+    )
+
+    // 6. Removing disk directory is also reconciled cleanly on next getState() AND prunes orphaned hotkeys
+    observedEvents.length = 0
+    rmSync(secondDir, { recursive: true, force: true })
+    const stateAfterRemove = await runtime.settings.getState()
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(stateAfterRemove.apps.some((a) => a.id === secondAppId), false)
+    assert.equal(
+      runtime.capabilities.listRegisteredSkillNames().includes('dsh-app-hub-second-app'),
+      false,
+    )
+    assert.equal(
+      registry.listHotkeys().some((h) => h.appId === secondAppId),
+      false,
+      'removing an app directory from disk must prune its orphaned hotkeys from state.json',
+    )
+    assert.ok(
+      observedEvents.some((e) => e.type === 'hotkeys-changed'),
+      'pruning hotkeys of a disk-removed app must emit hotkeys-changed',
+    )
+  } finally {
+    eventsAbort.abort()
+    await eventsPump
+    await runtime.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('listBuiltinApps hasUpdate accurately distinguishes up-to-date, newer local, user-created, and outdated versions', () => {
+  const dirs = makeTempDirs()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  try {
+    // 1. Fresh install from local repo -> exact latest version => hasUpdate MUST be false
+    installBuiltinApp(registry, 'flow-pilot', {
+      displayMode: 'sidebar',
+      shellBinaryPath: join(PLUGIN_ROOT, 'native/bin/dsh-app-shell'),
+      skipCodesign: true,
+    })
+    const catFresh = listBuiltinApps(registry)
+    const fpFresh = catFresh.find((b) => b.id === 'flow-pilot')
+    assert.ok(fpFresh)
+    assert.equal(fpFresh.installed, true)
+    assert.equal(fpFresh.hasUpdate, false, 'freshly installed latest builtin must not report hasUpdate')
+
+    // 2. Local installed version is NEWER than bundled version (even if packageName/settings stripped) => hasUpdate MUST be false
+    const fpCur = registry.readManifest('flow-pilot')
+    assert.ok(fpCur)
+    const { packageName: _p, settings: _s, ...fpStripped } = fpCur
+    registry.writeManifest('flow-pilot', {
+      ...fpStripped,
+      version: '9.9.9',
+    })
+    const fpNewer = listBuiltinApps(registry).find((b) => b.id === 'flow-pilot')
+    assert.equal(fpNewer?.hasUpdate, false, 'newer local version must never trigger hasUpdate via missingBundledMeta')
+
+    // 3. User-created app with same version but no packageName => hasUpdate MUST be false
+    registry.writeManifest('flow-pilot', {
+      ...fpStripped,
+      version: fpFresh.version,
+      source: { kind: 'created', installedAt: new Date().toISOString() },
+    })
+    const fpCreated = listBuiltinApps(registry).find((b) => b.id === 'flow-pilot')
+    assert.equal(fpCreated?.hasUpdate, false, 'user-created app at same version must not trigger missingBundledMeta update')
+
+    // 4. Genuine older installed version => hasUpdate MUST be true
+    registry.writeManifest('flow-pilot', {
+      ...fpCur,
+      version: '1.0.0',
+    })
+    const fpOutdated = listBuiltinApps(registry).find((b) => b.id === 'flow-pilot')
+    assert.equal(fpOutdated?.hasUpdate, true, 'genuinely older installed version must report hasUpdate: true')
+  } finally {
+    dirs.cleanup()
+  }
+})
+
+test('SmartRecommendations: dynamically builds cross-app combos, custom app actions, modify seeds, and 6 starters in zh/en', async () => {
+  const esbuild = createRequire(join(PLUGIN_ROOT, 'package.json'))('esbuild')
+  const tmpDir = mkdtempSync(join(tmpdir(), 'dsh-smart-recs-test-'))
+  try {
+    const recsOut = join(tmpDir, 'smart-recs.mjs')
+    const localeOut = join(tmpDir, 'locale.mjs')
+    await Promise.all([
+      esbuild.build({
+        entryPoints: [join(PLUGIN_ROOT, 'src', 'client', 'SmartRecommendations.tsx')],
+        outfile: recsOut,
+        bundle: true,
+        format: 'esm',
+        platform: 'browser',
+        absWorkingDir: PLUGIN_ROOT,
+      }),
+      esbuild.build({
+        entryPoints: [join(PLUGIN_ROOT, 'src', 'client', 'locale.ts')],
+        outfile: localeOut,
+        bundle: true,
+        format: 'esm',
+        platform: 'browser',
+        absWorkingDir: PLUGIN_ROOT,
+      }),
+    ])
+    const { buildSmartRecommendations } = await import(pathToFileURL(recsOut).href)
+    const { zh, en } = await import(pathToFileURL(localeOut).href)
+    const tZh = (k) => zh[k] ?? k
+    const tEn = (k) => en[k] ?? k
+
+    // 1. Empty installed apps -> zero compose/modify, 6 clean building-block starters
+    const emptyRecs = buildSmartRecommendations([], tZh)
+    assert.equal(emptyRecs.compose.length, 0)
+    assert.equal(emptyRecs.modify.length, 0)
+    assert.equal(emptyRecs.build.length, 6)
+    for (const item of emptyRecs.build) {
+      assert.equal(item.chips.length, 0)
+      assert.ok(item.title.length > 0 && !item.title.includes('{'))
+      assert.ok(item.prompt.length > 10 && !item.prompt.includes('{'))
+    }
+
+    // 2. Installed flagship + custom app -> cross-app combos + action calls + modify items with @APP chips
+    const apps = [
+      { id: 'knowledge-studio', name: '随记', description: '笔记', exposedActions: [{ name: 'saveNote', title: '保存笔记', description: '保存笔记到随记' }] },
+      { id: 'paper-reader', name: '论文阅读', description: '论文', exposedActions: [{ name: 'searchPapers', title: '检索论文', description: '按关键词检索论文' }] },
+      { id: 'custom-crm', name: '客户助手', description: '跟进客户', exposedActions: [{ name: 'syncLeads', title: '同步线索', description: '汇总最新客户线索' }] },
+    ]
+    const zhRecs = buildSmartRecommendations(apps, tZh)
+    assert.ok(zhRecs.compose.some((i) => i.id === 'combo-paper-notes'))
+    const paperNotes = zhRecs.compose.find((i) => i.id === 'combo-paper-notes')
+    assert.deepEqual(
+      paperNotes.chips.map((c) => c.id).sort(),
+      ['app:knowledge-studio', 'app:paper-reader'],
+    )
+    assert.ok(zhRecs.compose.some((i) => i.id === 'call-custom-crm-syncLeads'))
+    assert.ok(zhRecs.modify.some((i) => i.id === 'mod-knowledge-studio' && i.prompt.startsWith('/修改 ')))
+    assert.ok(zhRecs.modify.some((i) => i.id === 'mod-generic-custom-crm' && i.chips[0]?.id === 'app:custom-crm'))
+
+    // 3. All 6 flagship apps + custom app -> custom app MUST still appear in modify (never starved)
+    const fullApps = [
+      { id: 'knowledge-studio', name: '随记', description: '笔记' },
+      { id: 'paper-reader', name: '论文阅读', description: '论文' },
+      { id: 'snap-pilot', name: '智能截图', description: '截图' },
+      { id: 'flow-pilot', name: '智流', description: '流程' },
+      { id: 'rehearsal-coach', name: '实战演练', description: '演练' },
+      { id: 'live-island', name: '执行悬浮窗', description: '悬浮窗' },
+      { id: 'my-custom-tool', name: '我的自定义工具', description: '自建工具' },
+    ]
+    const fullZhRecs = buildSmartRecommendations(fullApps, tZh)
+    assert.ok(
+      fullZhRecs.modify.some((i) => i.id === 'mod-generic-my-custom-tool' && i.chips[0]?.id === 'app:my-custom-tool'),
+      'custom user app must appear in modify recommendations even when all 6 flagship apps are installed',
+    )
+    assert.equal(fullZhRecs.modify.length, 6)
+
+    // 4. English localization check — zero uninterpolated placeholders
+    const enRecs = buildSmartRecommendations(fullApps, tEn)
+    for (const list of [enRecs.compose, enRecs.modify, enRecs.build]) {
+      for (const item of list) {
+        assert.ok(!/\{\w+\}/.test(item.title), `Uninterpolated placeholder in EN title: ${item.title}`)
+        assert.ok(!/\{\w+\}/.test(item.description), `Uninterpolated placeholder in EN desc: ${item.description}`)
+        assert.ok(!/\{\w+\}/.test(item.prompt), `Uninterpolated placeholder in EN prompt: ${item.prompt}`)
+      }
+    }
+    assert.ok(enRecs.modify.some((i) => i.prompt.startsWith('/edit ')))
+
+    // 5. Trigger button state transitions (`computeTriggerButtonUpdate`)
+    const triggersOut = join(tmpDir, 'hub-triggers.mjs')
+    await esbuild.build({
+      entryPoints: [join(PLUGIN_ROOT, 'src', 'client', 'hub-triggers.ts')],
+      outfile: triggersOut,
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      absWorkingDir: PLUGIN_ROOT,
+    })
+    const { computeTriggerButtonUpdate } = await import(pathToFileURL(triggersOut).href)
+
+    // Empty -> insert '@'
+    assert.deepEqual(computeTriggerButtonUpdate('', 0, 0, '@', false), {
+      action: 'open',
+      text: '@',
+      caret: 1,
+      textChanged: true,
+    })
+    // Same trigger at caret after Esc (closed) -> reopen without duplicating
+    assert.deepEqual(computeTriggerButtonUpdate('@', 1, 1, '@', false), {
+      action: 'open',
+      text: '@',
+      caret: 1,
+      textChanged: false,
+    })
+    // Same trigger while popover is open -> toggle closed and strip bare '@'
+    assert.deepEqual(computeTriggerButtonUpdate('hello @', 7, 7, '@', true), {
+      action: 'close',
+      text: 'hello',
+      caret: 5,
+      textChanged: true,
+    })
+    // Switch '@' -> '/' in-place without leaving orphaned '@ /'
+    assert.deepEqual(computeTriggerButtonUpdate('@', 1, 1, '/', false), {
+      action: 'open',
+      text: '/',
+      caret: 1,
+      textChanged: true,
+    })
+    assert.deepEqual(computeTriggerButtonUpdate('help @', 6, 6, '/', false), {
+      action: 'open',
+      text: 'help /',
+      caret: 6,
+      textChanged: true,
+    })
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true })
+  }
+})

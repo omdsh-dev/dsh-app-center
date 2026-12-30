@@ -934,14 +934,16 @@ export class AppInstaller {
         return { hasUpdate: false, currentVersion, reason: 'Built-in app template not found.' }
       }
       const latestVersion = builtin.manifest.version
+      const semverCmp = compareSemver(latestVersion, currentVersion)
       const missingBundledMeta = Boolean(
-        (builtin.manifest.settings &&
-          builtin.manifest.settings.length > 0 &&
-          !(manifest.settings && manifest.settings.length > 0)) ||
-          (builtin.manifest.packageName && !manifest.packageName),
+        semverCmp >= 0 &&
+          ((builtin.manifest.settings &&
+            builtin.manifest.settings.length > 0 &&
+            !(manifest.settings && manifest.settings.length > 0)) ||
+            (builtin.manifest.packageName && !manifest.packageName)),
       )
       return {
-        hasUpdate: compareSemver(latestVersion, currentVersion) > 0 || missingBundledMeta,
+        hasUpdate: semverCmp > 0 || missingBundledMeta,
         currentVersion,
         latestVersion,
       }

@@ -154,6 +154,16 @@ export interface AppCenterApi {
   startCreate: (
     input: import('../types').StartCreateRequest,
   ) => Promise<import('../types').StartCreateResult>
+  startHubChat: (
+    input: import('../types').StartHubChatRequest,
+  ) => Promise<import('../types').StartHubChatResult>
+  listHubSessions: () => Promise<import('../types').ListHubSessionsResult>
+  updateHubSession: (
+    input: import('../types').UpdateHubSessionRequest,
+  ) => Promise<import('../types').UpdateHubSessionResult>
+  deleteHubSession: (
+    input: import('../types').DeleteHubSessionRequest,
+  ) => Promise<import('../types').DeleteHubSessionResult>
   startIterate: (
     input: import('../types').StartIterateRequest,
   ) => Promise<import('../types').StartIterateResult>

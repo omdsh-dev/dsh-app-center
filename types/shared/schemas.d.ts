@@ -1281,6 +1281,7 @@ export declare const BuiltinAppCatalogItemSchema: z.ZodObject<{
     name: z.ZodString;
     description: z.ZodString;
     version: z.ZodString;
+    packageName: z.ZodOptional<z.ZodString>;
     category: z.ZodOptional<z.ZodString>;
     highlights: z.ZodOptional<z.ZodArray<z.ZodString>>;
     icon: z.ZodOptional<z.ZodString>;
@@ -1461,6 +1462,19 @@ export declare const ActiveBuildSummarySchema: z.ZodObject<{
     detail: z.ZodOptional<z.ZodString>;
     updatedAt: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
+export declare const HubSessionItemSchema: z.ZodObject<{
+    id: z.ZodString;
+    title: z.ZodString;
+    appId: z.ZodOptional<z.ZodString>;
+    appName: z.ZodOptional<z.ZodString>;
+    initialPrompt: z.ZodOptional<z.ZodString>;
+    preview: z.ZodOptional<z.ZodString>;
+    running: z.ZodBoolean;
+    pinned: z.ZodOptional<z.ZodBoolean>;
+    messageCount: z.ZodOptional<z.ZodNumber>;
+    createdAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+    updatedAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+}, z.core.$strip>;
 export declare const DiagnosticCheckItemSchema: z.ZodObject<{
     id: z.ZodString;
     title: z.ZodString;
@@ -1570,6 +1584,7 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
         name: z.ZodString;
         description: z.ZodString;
         version: z.ZodString;
+        packageName: z.ZodOptional<z.ZodString>;
         category: z.ZodOptional<z.ZodString>;
         highlights: z.ZodOptional<z.ZodArray<z.ZodString>>;
         icon: z.ZodOptional<z.ZodString>;
@@ -1854,6 +1869,19 @@ export declare const AppCenterStatePayloadSchema: z.ZodObject<{
         }>>;
         detail: z.ZodOptional<z.ZodString>;
         updatedAt: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>>;
+    hubSessions: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        title: z.ZodString;
+        appId: z.ZodOptional<z.ZodString>;
+        appName: z.ZodOptional<z.ZodString>;
+        initialPrompt: z.ZodOptional<z.ZodString>;
+        preview: z.ZodOptional<z.ZodString>;
+        running: z.ZodBoolean;
+        pinned: z.ZodOptional<z.ZodBoolean>;
+        messageCount: z.ZodOptional<z.ZodNumber>;
+        createdAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+        updatedAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
     }, z.core.$strip>>>;
     pendingApprovals: z.ZodArray<z.ZodObject<{
         approvalId: z.ZodString;
@@ -2602,6 +2630,7 @@ export declare const ListBuiltinAppsResultSchema: z.ZodObject<{
         name: z.ZodString;
         description: z.ZodString;
         version: z.ZodString;
+        packageName: z.ZodOptional<z.ZodString>;
         category: z.ZodOptional<z.ZodString>;
         highlights: z.ZodOptional<z.ZodArray<z.ZodString>>;
         icon: z.ZodOptional<z.ZodString>;
@@ -2640,6 +2669,8 @@ export declare const InstallBuiltinAppRequestSchema: z.ZodObject<{
         both: "both";
     }>>;
     overwrite: z.ZodOptional<z.ZodBoolean>;
+    preferLocal: z.ZodOptional<z.ZodBoolean>;
+    preferRemote: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 export declare const PickLocalInstallPathRequestSchema: z.ZodObject<{
     kind: z.ZodEnum<{
@@ -3122,6 +3153,69 @@ export declare const StartCreateResultSchema: z.ZodObject<{
     appDir: z.ZodString;
     sessionId: z.ZodString;
     presetId: z.ZodString;
+}, z.core.$strip>;
+export declare const StartHubChatRequestSchema: z.ZodObject<{
+    prompt: z.ZodString;
+    mode: z.ZodOptional<z.ZodEnum<{
+        ordinary: "ordinary";
+        professional: "professional";
+    }>>;
+    mentionedAppIds: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    skipSelfVerify: z.ZodOptional<z.ZodBoolean>;
+    model: z.ZodOptional<z.ZodObject<{
+        provider: z.ZodString;
+        model: z.ZodString;
+        reasoningEffort: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const StartHubChatResultSchema: z.ZodObject<{
+    sessionId: z.ZodString;
+    presetId: z.ZodString;
+    cwd: z.ZodString;
+    title: z.ZodString;
+    appId: z.ZodOptional<z.ZodString>;
+    appName: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const ListHubSessionsResultSchema: z.ZodObject<{
+    sessions: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        title: z.ZodString;
+        appId: z.ZodOptional<z.ZodString>;
+        appName: z.ZodOptional<z.ZodString>;
+        initialPrompt: z.ZodOptional<z.ZodString>;
+        preview: z.ZodOptional<z.ZodString>;
+        running: z.ZodBoolean;
+        pinned: z.ZodOptional<z.ZodBoolean>;
+        messageCount: z.ZodOptional<z.ZodNumber>;
+        createdAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+        updatedAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const UpdateHubSessionRequestSchema: z.ZodObject<{
+    sessionId: z.ZodString;
+    title: z.ZodOptional<z.ZodString>;
+    pinned: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const UpdateHubSessionResultSchema: z.ZodObject<{
+    session: z.ZodNullable<z.ZodObject<{
+        id: z.ZodString;
+        title: z.ZodString;
+        appId: z.ZodOptional<z.ZodString>;
+        appName: z.ZodOptional<z.ZodString>;
+        initialPrompt: z.ZodOptional<z.ZodString>;
+        preview: z.ZodOptional<z.ZodString>;
+        running: z.ZodBoolean;
+        pinned: z.ZodOptional<z.ZodBoolean>;
+        messageCount: z.ZodOptional<z.ZodNumber>;
+        createdAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+        updatedAt: z.ZodOptional<z.ZodUnion<readonly [z.ZodString, z.ZodNumber]>>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+export declare const DeleteHubSessionRequestSchema: z.ZodObject<{
+    sessionId: z.ZodString;
+}, z.core.$strip>;
+export declare const DeleteHubSessionResultSchema: z.ZodObject<{
+    deleted: z.ZodBoolean;
 }, z.core.$strip>;
 export declare const StartIterateRegionSchema: z.ZodObject<{
     x: z.ZodOptional<z.ZodNumber>;

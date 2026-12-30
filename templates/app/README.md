@@ -11,7 +11,7 @@
 
 ```sh
 npm run check   # TypeScript 类型检查 + esbuild 编译 ui/dist/*.js
-npm run build   # 编译 src/*.ts -> ui/dist/*.js
+npm run build   # 编译 src/*.{ts,tsx} -> ui/dist/*.js
 ```
 
 ## 目录说明

@@ -801,6 +801,9 @@ export function apply(ctx: DshClientContext): void {
       for (const b of snap.activeBuilds) {
         if (b.sessionId) knownAppCenterSessionIds.add(b.sessionId)
       }
+      for (const hs of snap.hubSessions) {
+        if (hs.id) knownAppCenterSessionIds.add(hs.id)
+      }
       if (
         snap.pluginScopes.betterPtc !== lastScopes.betterPtc
         || snap.pluginScopes.betterAsk !== lastScopes.betterAsk
@@ -873,13 +876,17 @@ export function apply(ctx: DshClientContext): void {
     if (!event || typeof event !== 'object') return
     switch (event.type) {
       case 'apps-changed': {
-        const [appsRes, capsRes, catalogRes] = await Promise.all([
+        const [appsRes, builtinsRes, capsRes, catalogRes] = await Promise.all([
           api.listApps().catch(() => null),
+          api.listBuiltinApps().catch(() => null),
           api.listCapabilities({ includeDisabled: true }).catch(() => null),
           api.listCapabilityCatalog({ includeDisabled: true }).catch(() => null),
         ])
         if (appsRes && Array.isArray(appsRes.apps)) {
           store.actions.setApps(appsRes.apps)
+        }
+        if (builtinsRes && Array.isArray(builtinsRes.builtins)) {
+          store.actions.setBuiltinApps(builtinsRes.builtins)
         }
         if (capsRes && Array.isArray(capsRes.capabilities)) {
           store.actions.setExposedCapabilities(capsRes.capabilities)
@@ -959,6 +966,10 @@ export function apply(ctx: DshClientContext): void {
         if (event.sessionId) knownAppCenterSessionIds.add(event.sessionId)
         if (Array.isArray(event.activeBuilds)) {
           store.actions.setActiveBuilds(event.activeBuilds)
+        }
+        const hubRes = await api.listHubSessions().catch(() => null)
+        if (hubRes && Array.isArray(hubRes.sessions)) {
+          store.actions.setHubSessions(hubRes.sessions)
         }
         break
       }

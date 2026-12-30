@@ -34,5 +34,6 @@
 
 ## 代码规范与验证
 
-- **强制严格 TypeScript + Git**：全部业务逻辑写在 `src/*.ts`（`strict: true`），编译至 `ui/dist/*.js`，禁止手写 `.js` 或 HTML 大段内联 `<script>`；交付前跑 `npm run check` 并 `git commit`。
+- **原生支持 React + TSX + `dsh-app-center-ui`（同时兼容纯 `.ts`）**：`tsconfig.json` 已开启 `"jsx": "react-jsx"`，`scripts/build.mjs` 自动识别 `src/main.tsx` / `src/main.ts` 与 `src/floating.tsx` / `src/floating.ts`，并自动零等待优先解析插件本体或共享缓存（`~/.dsh/app-center/deps`）中的 `dsh-app-center-ui`、`react`、`react-dom`、`lucide-react`、`esbuild`、`typescript`（仅缺失时按需安装）。
+- **强制严格 TypeScript + Git**：全部业务逻辑写在 `src/*.{ts,tsx}`（`strict: true`），编译至 `ui/dist/*.{js,css}`，禁止手写 `.js` 或 HTML 大段内联 `<script>`；交付前跑 `npm run check` 并 `git commit`。
 - `sidebar` 模式：`npm run check` 通过即刻在 DSH 侧栏验证；`app` / `both` 模式通过 `scripts/package-app.mjs` 打包签名到 `~/Applications/<Name>.app`。
