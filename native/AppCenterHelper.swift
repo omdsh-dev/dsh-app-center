@@ -1,6 +1,9 @@
 import Cocoa
 import WebKit
 import AVFoundation
+import CoreAudio
+import AudioToolbox
+import ScreenCaptureKit
 import Carbon
 import ApplicationServices
 import CryptoKit
@@ -11,11 +14,14 @@ import CoreText
 import Foundation
 import Darwin
 
-let HELPER_VERSION = "1.3.0"
+let HELPER_VERSION = "1.4.0"
 
 let HELPER_CAPABILITIES: [String: Bool] = [
     "mic": true,
     "autoListen": true,
+    "systemAudio": true,
+    "audioCapture": true,
+    "audioDecode": true,
     "hotkey": true,
     "floating": true,
     "capture": true,
@@ -715,6 +721,1397 @@ final class AdaptiveVadProcessor {
         }
 
         return actions
+    }
+
+    func flushPendingUtterance() -> VadAction? {
+        guard state == .speaking, utteranceBuffer.count >= Self.bytesPerSample else {
+            reset()
+            return nil
+        }
+        let speechDurationMs = Int(round(max(lastVoiceOffsetMs, utteranceElapsedMs)))
+        var result: VadAction? = nil
+        if speechDurationMs >= config.minSpeechMs {
+            let tailBytes = Self.trailingTailMs * Self.bytesPerMs
+            var trimmedEnd = min(utteranceBuffer.count, max(lastVoiceByteOffset + tailBytes, utteranceBuffer.count))
+            trimmedEnd -= (trimmedEnd % Self.bytesPerSample)
+            if trimmedEnd > 0 {
+                result = .utterance(pcmData: Data(utteranceBuffer.prefix(trimmedEnd)), speechDurationMs: speechDurationMs)
+            }
+        }
+        reset()
+        return result
+    }
+}
+
+// MARK: - Streaming WAV File Writer (16kHz 16-bit Mono PCM, zero memory cap)
+
+final class StreamingWavWriter {
+    let fileURL: URL
+    let sampleRate: UInt32
+    private var fileHandle: FileHandle?
+    private(set) var pcmBytesWritten: UInt64 = 0
+    private var finalized = false
+
+    init(path: String, sampleRate: UInt32 = 16000) throws {
+        let url = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        self.fileURL = url
+        self.sampleRate = sampleRate
+        self.fileHandle = handle
+        try writeHeader(dataSize: 0)
+    }
+
+    private func buildHeader(dataSize: UInt32) -> Data {
+        let numChannels: UInt16 = 1
+        let bitsPerSample: UInt16 = 16
+        let byteRate = sampleRate * UInt32(numChannels) * UInt32(bitsPerSample / 8)
+        let blockAlign = numChannels * (bitsPerSample / 8)
+        let riffSize = UInt32(36) &+ dataSize
+
+        var wav = Data(capacity: 44)
+        func appendLE16(_ v: UInt16) {
+            var le = v.littleEndian
+            withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+        }
+        func appendLE32(_ v: UInt32) {
+            var le = v.littleEndian
+            withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+        }
+        wav.append(contentsOf: "RIFF".utf8)
+        appendLE32(riffSize)
+        wav.append(contentsOf: "WAVE".utf8)
+        wav.append(contentsOf: "fmt ".utf8)
+        appendLE32(16)
+        appendLE16(1)
+        appendLE16(numChannels)
+        appendLE32(sampleRate)
+        appendLE32(byteRate)
+        appendLE16(blockAlign)
+        appendLE16(bitsPerSample)
+        wav.append(contentsOf: "data".utf8)
+        appendLE32(dataSize)
+        return wav
+    }
+
+    private func writeHeader(dataSize: UInt32) throws {
+        guard let handle = fileHandle else { return }
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: buildHeader(dataSize: dataSize))
+    }
+
+    func appendSamples(_ samples: [Int16]) {
+        guard !finalized, !samples.isEmpty, let handle = fileHandle else { return }
+        let byteCount = samples.count * MemoryLayout<Int16>.size
+        if pcmBytesWritten + UInt64(byteCount) > UInt64(UInt32.max - 64) { return }
+        samples.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.baseAddress else { return }
+            let data = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: base), count: byteCount, deallocator: .none)
+            try? handle.write(contentsOf: data)
+        }
+        pcmBytesWritten += UInt64(byteCount)
+    }
+
+    func appendPCMData(_ data: Data) {
+        guard !finalized, !data.isEmpty, let handle = fileHandle else { return }
+        let alignedCount = data.count - (data.count % 2)
+        guard alignedCount > 0 else { return }
+        if pcmBytesWritten + UInt64(alignedCount) > UInt64(UInt32.max - 64) { return }
+        let slice = alignedCount == data.count ? data : data.prefix(alignedCount)
+        try? handle.write(contentsOf: slice)
+        pcmBytesWritten += UInt64(alignedCount)
+    }
+
+    @discardableResult
+    func finalize() -> (durationMs: Int, byteLength: Int) {
+        if finalized {
+            let dur = Int((Double(pcmBytesWritten / 2) / Double(sampleRate)) * 1000.0)
+            return (dur, Int(pcmBytesWritten) + 44)
+        }
+        finalized = true
+        let clampedDataSize = UInt32(min(pcmBytesWritten, UInt64(UInt32.max - 64)))
+        if let handle = fileHandle {
+            try? writeHeader(dataSize: clampedDataSize)
+            try? handle.synchronize()
+            try? handle.close()
+        }
+        fileHandle = nil
+        let dur = Int((Double(clampedDataSize / 2) / Double(sampleRate)) * 1000.0)
+        return (dur, Int(clampedDataSize) + 44)
+    }
+
+    func abortAndRemove() {
+        _ = finalize()
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+}
+
+// MARK: - Audio Resampling & System Audio Source Discovery
+
+enum PCMResampler {
+    /// Linear-interpolated resampler from mono Float32 at `srcRate` to 16kHz Int16 mono.
+    static func resampleFloatTo16kInt16(mono: [Float], sourceSampleRate: Double, targetSampleRate: Double = 16000.0) -> [Int16] {
+        guard !mono.isEmpty, sourceSampleRate > 0 else { return [] }
+        if abs(sourceSampleRate - targetSampleRate) < 1.0 {
+            return mono.map { sample in
+                let clamped = max(-1.0, min(1.0, sample))
+                return Int16(max(-32768.0, min(32767.0, round(clamped * 32767.0))))
+            }
+        }
+        let ratio = sourceSampleRate / targetSampleRate
+        let outCount = max(1, Int(floor(Double(mono.count) / ratio)))
+        var out = [Int16](repeating: 0, count: outCount)
+        let lastIdx = mono.count - 1
+        for i in 0..<outCount {
+            let srcPos = Double(i) * ratio
+            let idx0 = min(lastIdx, Int(floor(srcPos)))
+            let idx1 = min(lastIdx, idx0 + 1)
+            let frac = Float(srcPos - Double(idx0))
+            let val = mono[idx0] * (1.0 - frac) + mono[idx1] * frac
+            let clamped = max(-1.0, min(1.0, val))
+            out[i] = Int16(max(-32768.0, min(32767.0, round(clamped * 32767.0))))
+        }
+        return out
+    }
+
+    static func rmsNormalized(_ samples: [Int16]) -> Double {
+        guard !samples.isEmpty else { return 0.0 }
+        var sumSq: Double = 0.0
+        for s in samples {
+            let v = Double(s) / 32768.0
+            sumSq += v * v
+        }
+        let rms = sqrt(sumSq / Double(samples.count))
+        let db = 20.0 * log10(max(rms, 1e-6))
+        return max(0.0, min(1.0, (db + 55.0) / 50.0))
+    }
+}
+
+enum AudioSourceEnumerator {
+    static var systemAudioBackend: String {
+        if #available(macOS 14.2, *) {
+            return "coreaudio-tap"
+        }
+        return "screencapturekit"
+    }
+
+    private static func listActiveCoreAudioPids() -> Set<Int32> {
+        var pids = Set<Int32>()
+        var propAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize) == noErr,
+              dataSize > 0 else {
+            return pids
+        }
+        let count = Int(dataSize) / MemoryLayout<AudioObjectID>.size
+        var objects = [AudioObjectID](repeating: 0, count: count)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize, &objects) == noErr else {
+            return pids
+        }
+        for objId in objects {
+            var pidAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioProcessPropertyPID,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var pid: pid_t = 0
+            var pidSize = UInt32(MemoryLayout<pid_t>.size)
+            guard AudioObjectGetPropertyData(objId, &pidAddr, 0, nil, &pidSize, &pid) == noErr, pid > 0 else {
+                continue
+            }
+            var runAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioProcessPropertyIsRunningOutput,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var running: UInt32 = 0
+            var runSize = UInt32(MemoryLayout<UInt32>.size)
+            if AudioObjectGetPropertyData(objId, &runAddr, 0, nil, &runSize, &running) == noErr && running != 0 {
+                pids.insert(pid)
+            }
+        }
+        return pids
+    }
+
+    static func listSources(micPermission: String) -> [String: Any] {
+        let selfPid = getpid()
+        let activeAudioPids = listActiveCoreAudioPids()
+        let apps: [[String: Any]] = runOnMainSync {
+            let running = NSWorkspace.shared.runningApplications
+            var out: [[String: Any]] = []
+            for app in running {
+                let pid = app.processIdentifier
+                if pid <= 0 || pid == selfPid { continue }
+                let isRegular = app.activationPolicy == .regular
+                let isAudioActive = activeAudioPids.contains(pid)
+                if !isRegular && !isAudioActive { continue }
+                let name = app.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if name.isEmpty { continue }
+                var entry: [String: Any] = [
+                    "pid": Int(pid),
+                    "name": name,
+                    "isAudioActive": isAudioActive
+                ]
+                if let bid = app.bundleIdentifier, !bid.isEmpty {
+                    entry["bundleId"] = bid
+                }
+                out.append(entry)
+            }
+            out.sort { a, b in
+                let aAct = (a["isAudioActive"] as? Bool) == true
+                let bAct = (b["isAudioActive"] as? Bool) == true
+                if aAct != bAct { return aAct }
+                let aName = (a["name"] as? String) ?? ""
+                let bName = (b["name"] as? String) ?? ""
+                return aName.localizedCaseInsensitiveCompare(bName) == .orderedAscending
+            }
+            return out
+        }
+
+        let micDevices: [[String: Any]] = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInMicrophone, .externalUnknown],
+            mediaType: .audio,
+            position: .unspecified
+        ).devices.map { dev in
+            [
+                "id": dev.uniqueID,
+                "name": dev.localizedName
+            ]
+        }
+
+        return [
+            "ok": true,
+            "systemAudioSupported": true,
+            "systemAudioBackend": systemAudioBackend,
+            "micPermission": micPermission,
+            "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
+            "microphones": micDevices,
+            "apps": apps
+        ]
+    }
+}
+
+// MARK: - System Audio Capture Backends (CoreAudio Process Tap 14.2+ & ScreenCaptureKit 13.x Fallback)
+
+protocol SystemAudioTapStream: AnyObject {
+    func start(onSamples: @escaping ([Int16]) -> Void, onError: @escaping (String) -> Void) throws
+    func stop()
+}
+
+@available(macOS 14.2, *)
+final class CoreAudioProcessTapStream: SystemAudioTapStream {
+    private let targetPid: Int32?
+    private let ioQueue = DispatchQueue(label: "com.deepseek.dsh.helper.coreaudio-tap", qos: .userInitiated)
+    private var tapID: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
+    private var aggregateDeviceID: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
+    private var ioProcID: AudioDeviceIOProcID?
+    private var tapSampleRate: Double = 48000.0
+    private var tapChannels: Int = 2
+    private var tapIsFloat: Bool = true
+    private var tapIsNonInterleaved: Bool = false
+    private var stopped = false
+
+    init(targetPid: Int32?) {
+        self.targetPid = targetPid
+    }
+
+    private static func translatePidToAudioObject(_ pid: Int32) -> AudioObjectID? {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var pidVal = pid
+        var objId: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
+        var outSize = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &addr,
+            UInt32(MemoryLayout<pid_t>.size),
+            &pidVal,
+            &outSize,
+            &objId
+        )
+        if status == noErr && objId != AudioObjectID(kAudioObjectUnknown) {
+            return objId
+        }
+        return nil
+    }
+
+    func start(onSamples: @escaping ([Int16]) -> Void, onError: @escaping (String) -> Void) throws {
+        let tapDesc: CATapDescription
+        if let targetPid = targetPid, targetPid > 0 {
+            guard let targetObj = Self.translatePidToAudioObject(targetPid) else {
+                throw NSError(
+                    domain: "CoreAudioProcessTap",
+                    code: 404,
+                    userInfo: [NSLocalizedDescriptionKey: "目标应用当前尚未输出音频，请先在该应用中播放声音或切换为「全部系统声音」。"]
+                )
+            }
+            tapDesc = CATapDescription(stereoMixdownOfProcesses: [targetObj])
+        } else {
+            var excluded: [AudioObjectID] = []
+            if let selfObj = Self.translatePidToAudioObject(getpid()) {
+                excluded.append(selfObj)
+            }
+            tapDesc = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
+        }
+        tapDesc.name = "DSH App Center System Audio Tap"
+        tapDesc.isPrivate = true
+        tapDesc.muteBehavior = .unmuted
+
+        var createdTapID: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
+        let tapStatus = AudioHardwareCreateProcessTap(tapDesc, &createdTapID)
+        guard tapStatus == noErr, createdTapID != AudioObjectID(kAudioObjectUnknown) else {
+            throw NSError(
+                domain: "CoreAudioProcessTap",
+                code: Int(tapStatus),
+                userInfo: [NSLocalizedDescriptionKey: "创建系统音频捕获失败（OSStatus \(tapStatus)），请在系统设置 → 隐私与安全性 → 仅系统音频录制 中授权 DSH App Center Helper。"]
+            )
+        }
+        self.tapID = createdTapID
+
+        // Query tap UID
+        var uidAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioTapPropertyUID,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var tapUidRef: Unmanaged<CFString>?
+        var uidSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let uidStatus = AudioObjectGetPropertyData(createdTapID, &uidAddr, 0, nil, &uidSize, &tapUidRef)
+        guard uidStatus == noErr, let tapUid = tapUidRef?.takeRetainedValue() as String? else {
+            stop()
+            throw NSError(domain: "CoreAudioProcessTap", code: Int(uidStatus), userInfo: [NSLocalizedDescriptionKey: "读取系统音频 Tap UID 失败"])
+        }
+
+        // Query tap stream format (ASBD)
+        var fmtAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioTapPropertyFormat,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var asbd = AudioStreamBasicDescription()
+        var fmtSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        if AudioObjectGetPropertyData(createdTapID, &fmtAddr, 0, nil, &fmtSize, &asbd) == noErr {
+            if asbd.mSampleRate > 0 { self.tapSampleRate = asbd.mSampleRate }
+            if asbd.mChannelsPerFrame > 0 { self.tapChannels = Int(asbd.mChannelsPerFrame) }
+            self.tapIsFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
+            self.tapIsNonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
+        }
+
+        // Create private aggregate device bound to the process tap
+        let aggUid = "com.deepseek.dsh.tap-agg.\(UUID().uuidString)"
+        let aggDesc: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "DSH App Center Audio Tap",
+            kAudioAggregateDeviceUIDKey: aggUid,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceTapListKey: [
+                [
+                    kAudioSubTapUIDKey: tapUid,
+                    kAudioSubTapDriftCompensationKey: true
+                ]
+            ]
+        ]
+
+        var aggID: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
+        let aggStatus = AudioHardwareCreateAggregateDevice(aggDesc as CFDictionary, &aggID)
+        guard aggStatus == noErr, aggID != AudioObjectID(kAudioObjectUnknown) else {
+            stop()
+            throw NSError(domain: "CoreAudioProcessTap", code: Int(aggStatus), userInfo: [NSLocalizedDescriptionKey: "创建私有聚合音频设备失败（OSStatus \(aggStatus)）"])
+        }
+        self.aggregateDeviceID = aggID
+
+        let srcRate = self.tapSampleRate
+        let isFloat = self.tapIsFloat
+        let isNonInterleaved = self.tapIsNonInterleaved
+        let expectedChannels = max(1, self.tapChannels)
+
+        var procID: AudioDeviceIOProcID?
+        let procStatus = AudioDeviceCreateIOProcIDWithBlock(&procID, aggID, ioQueue) { _, inInputData, _, _, _ in
+            let abl = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
+            guard !abl.isEmpty else { return }
+            var monoFloat: [Float] = []
+            if isFloat {
+                if isNonInterleaved || abl.count > 1 {
+                    let firstBuf = abl[0]
+                    guard firstBuf.mData != nil else { return }
+                    let frameCount = Int(firstBuf.mDataByteSize) / MemoryLayout<Float>.size
+                    guard frameCount > 0 else { return }
+                    monoFloat = [Float](repeating: 0.0, count: frameCount)
+                    var validChannels: Float = 0.0
+                    for buf in abl {
+                        guard let ptr = buf.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                        let count = min(frameCount, Int(buf.mDataByteSize) / MemoryLayout<Float>.size)
+                        for i in 0..<count {
+                            monoFloat[i] += ptr[i]
+                        }
+                        validChannels += 1.0
+                    }
+                    if validChannels > 1.0 {
+                        let inv = 1.0 / validChannels
+                        for i in 0..<frameCount { monoFloat[i] *= inv }
+                    }
+                } else {
+                    let buf = abl[0]
+                    guard let ptr = buf.mData?.assumingMemoryBound(to: Float.self) else { return }
+                    let channels = max(1, Int(buf.mNumberChannels > 0 ? Int(buf.mNumberChannels) : expectedChannels))
+                    let totalSamples = Int(buf.mDataByteSize) / MemoryLayout<Float>.size
+                    let frameCount = totalSamples / channels
+                    guard frameCount > 0 else { return }
+                    monoFloat = [Float](repeating: 0.0, count: frameCount)
+                    let inv = 1.0 / Float(channels)
+                    for f in 0..<frameCount {
+                        var sum: Float = 0.0
+                        let base = f * channels
+                        for c in 0..<channels {
+                            sum += ptr[base + c]
+                        }
+                        monoFloat[f] = sum * inv
+                    }
+                }
+            } else {
+                // Int16 PCM fallback
+                let buf = abl[0]
+                guard let ptr = buf.mData?.assumingMemoryBound(to: Int16.self) else { return }
+                let channels = max(1, Int(buf.mNumberChannels > 0 ? Int(buf.mNumberChannels) : expectedChannels))
+                let totalSamples = Int(buf.mDataByteSize) / MemoryLayout<Int16>.size
+                let frameCount = totalSamples / channels
+                guard frameCount > 0 else { return }
+                monoFloat = [Float](repeating: 0.0, count: frameCount)
+                let inv = 1.0 / Float(channels)
+                for f in 0..<frameCount {
+                    var sum: Float = 0.0
+                    let base = f * channels
+                    for c in 0..<channels {
+                        sum += Float(ptr[base + c]) / 32768.0
+                    }
+                    monoFloat[f] = sum * inv
+                }
+            }
+            if !monoFloat.isEmpty {
+                let pcm16 = PCMResampler.resampleFloatTo16kInt16(mono: monoFloat, sourceSampleRate: srcRate)
+                if !pcm16.isEmpty {
+                    onSamples(pcm16)
+                }
+            }
+        }
+
+        guard procStatus == noErr, let validProcID = procID else {
+            stop()
+            throw NSError(domain: "CoreAudioProcessTap", code: Int(procStatus), userInfo: [NSLocalizedDescriptionKey: "安装系统音频 IO 回调失败（OSStatus \(procStatus)）"])
+        }
+        self.ioProcID = validProcID
+
+        let startStatus = AudioDeviceStart(aggID, validProcID)
+        guard startStatus == noErr else {
+            stop()
+            let errMsg = "启动系统音频采集失败（OSStatus \(startStatus)），请检查系统音频录制权限。"
+            onError(errMsg)
+            throw NSError(domain: "CoreAudioProcessTap", code: Int(startStatus), userInfo: [NSLocalizedDescriptionKey: errMsg])
+        }
+    }
+
+    func stop() {
+        if stopped { return }
+        stopped = true
+        if aggregateDeviceID != AudioObjectID(kAudioObjectUnknown), let procID = ioProcID {
+            AudioDeviceStop(aggregateDeviceID, procID)
+            AudioDeviceDestroyIOProcID(aggregateDeviceID, procID)
+            self.ioProcID = nil
+        }
+        if aggregateDeviceID != AudioObjectID(kAudioObjectUnknown) {
+            AudioHardwareDestroyAggregateDevice(aggregateDeviceID)
+            self.aggregateDeviceID = AudioObjectID(kAudioObjectUnknown)
+        }
+        if tapID != AudioObjectID(kAudioObjectUnknown) {
+            AudioHardwareDestroyProcessTap(tapID)
+            self.tapID = AudioObjectID(kAudioObjectUnknown)
+        }
+    }
+}
+
+final class ScreenCaptureKitAudioStream: NSObject, SystemAudioTapStream, SCStreamOutput, SCStreamDelegate {
+    private let targetPid: Int32?
+    private let sampleQueue = DispatchQueue(label: "com.deepseek.dsh.helper.sck-audio", qos: .userInitiated)
+    private var stream: SCStream?
+    private var onSamplesCb: (([Int16]) -> Void)?
+    private var onErrorCb: ((String) -> Void)?
+
+    init(targetPid: Int32?) {
+        self.targetPid = targetPid
+        super.init()
+    }
+
+    func start(onSamples: @escaping ([Int16]) -> Void, onError: @escaping (String) -> Void) throws {
+        guard CGPreflightScreenCaptureAccess() else {
+            throw NSError(
+                domain: "ScreenCaptureKitAudio",
+                code: 403,
+                userInfo: [NSLocalizedDescriptionKey: "Screen Recording permission required for macOS 13 system audio capture."]
+            )
+        }
+        self.onSamplesCb = onSamples
+        self.onErrorCb = onError
+
+        let sem = DispatchSemaphore(value: 0)
+        var capturedError: Error? = nil
+
+        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { [weak self] content, error in
+            defer { sem.signal() }
+            guard let self = self else { return }
+            if let error = error {
+                capturedError = error
+                return
+            }
+            guard let content = content, let display = content.displays.first else {
+                capturedError = NSError(domain: "ScreenCaptureKitAudio", code: 500, userInfo: [NSLocalizedDescriptionKey: "No active display available for ScreenCaptureKit audio."])
+                return
+            }
+            let filter: SCContentFilter
+            if let pid = self.targetPid, pid > 0,
+               let app = content.applications.first(where: { $0.processID == pid }) {
+                filter = SCContentFilter(display: display, including: [app], exceptingWindows: [])
+            } else {
+                filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
+            }
+
+            let config = SCStreamConfiguration()
+            config.capturesAudio = true
+            config.excludesCurrentProcessAudio = true
+            config.sampleRate = 16000
+            config.channelCount = 1
+            config.width = 2
+            config.height = 2
+            config.minimumFrameInterval = CMTime(value: 1, timescale: 1)
+
+            let scStream = SCStream(filter: filter, configuration: config, delegate: self)
+            do {
+                try scStream.addStreamOutput(self, type: .audio, sampleHandlerQueue: self.sampleQueue)
+                let startSem = DispatchSemaphore(value: 0)
+                var startErr: Error? = nil
+                scStream.startCapture { err in
+                    startErr = err
+                    startSem.signal()
+                }
+                _ = startSem.wait(timeout: .now() + 8.0)
+                if let startErr = startErr {
+                    capturedError = startErr
+                } else {
+                    self.stream = scStream
+                }
+            } catch {
+                capturedError = error
+            }
+        }
+        _ = sem.wait(timeout: .now() + 10.0)
+        if let err = capturedError {
+            throw err
+        }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .audio, CMSampleBufferDataIsReady(sampleBuffer) else { return }
+        guard let fmtDesc = CMSampleBufferGetFormatDescription(sampleBuffer),
+              let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(fmtDesc) else { return }
+        let asbd = asbdPtr.pointee
+        var blockBuffer: CMBlockBuffer?
+        var abl = AudioBufferList()
+        let status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+            sampleBuffer,
+            bufferListSizeNeededOut: nil,
+            bufferListOut: &abl,
+            bufferListSize: MemoryLayout<AudioBufferList>.size,
+            blockBufferAllocator: nil,
+            blockBufferMemoryAllocator: nil,
+            flags: 0,
+            blockBufferOut: &blockBuffer
+        )
+        guard status == noErr else { return }
+        let buf = abl.mBuffers
+        guard let rawPtr = buf.mData, buf.mDataByteSize > 0 else { return }
+        let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
+        let channels = max(1, Int(asbd.mChannelsPerFrame))
+        let srcRate = asbd.mSampleRate > 0 ? asbd.mSampleRate : 16000.0
+        var monoFloat: [Float] = []
+        if isFloat {
+            let ptr = rawPtr.assumingMemoryBound(to: Float.self)
+            let total = Int(buf.mDataByteSize) / MemoryLayout<Float>.size
+            let frames = total / channels
+            monoFloat = [Float](repeating: 0, count: frames)
+            let inv = 1.0 / Float(channels)
+            for f in 0..<frames {
+                var sum: Float = 0
+                for c in 0..<channels { sum += ptr[f * channels + c] }
+                monoFloat[f] = sum * inv
+            }
+        } else {
+            let ptr = rawPtr.assumingMemoryBound(to: Int16.self)
+            let total = Int(buf.mDataByteSize) / MemoryLayout<Int16>.size
+            let frames = total / channels
+            monoFloat = [Float](repeating: 0, count: frames)
+            let inv = 1.0 / Float(channels)
+            for f in 0..<frames {
+                var sum: Float = 0
+                for c in 0..<channels { sum += Float(ptr[f * channels + c]) / 32768.0 }
+                monoFloat[f] = sum * inv
+            }
+        }
+        let pcm16 = PCMResampler.resampleFloatTo16kInt16(mono: monoFloat, sourceSampleRate: srcRate)
+        if !pcm16.isEmpty {
+            onSamplesCb?(pcm16)
+        }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        onErrorCb?(error.localizedDescription)
+    }
+
+    func stop() {
+        guard let sc = stream else { return }
+        stream = nil
+        let sem = DispatchSemaphore(value: 0)
+        sc.stopCapture { _ in sem.signal() }
+        _ = sem.wait(timeout: .now() + 3.0)
+    }
+}
+
+// MARK: - Multi-Track Audio Session Capture Manager (Mic / System / Both + Dual VAD + Streaming WAV)
+
+final class AudioSessionCaptureManager {
+    enum SourceMode: String {
+        case mic
+        case system
+        case both
+    }
+
+    private let lock = NSLock()
+    private let mixQueue = DispatchQueue(label: "com.deepseek.dsh.helper.audio-mix", qos: .userInitiated)
+    private let eventQueue = DispatchQueue(label: "com.deepseek.dsh.helper.audio-events", qos: .userInitiated)
+
+    private var active = false
+    private var paused = false
+    private var captureId: String?
+    private var appId: String = ""
+    private var sourceMode: SourceMode = .both
+    private var targetPid: Int32?
+    private var outputWavPath: String = ""
+    private var wavWriter: StreamingWavWriter?
+
+    private var micEngine: AVAudioEngine?
+    private var sysStream: SystemAudioTapStream?
+    private var mixTimer: DispatchSourceTimer?
+
+    private var micVad: AdaptiveVadProcessor?
+    private var sysVad: AdaptiveVadProcessor?
+    private var micPendingMix: [Int16] = []
+    private var sysPendingMix: [Int16] = []
+    private var micLevel: Double = 0.0
+    private var sysLevel: Double = 0.0
+    private var segmentCounter: Int = 0
+    private var activeDurationMs: Int = 0
+    private var lastTickAt: Date?
+
+    var onEvent: (([String: Any]) -> Void)?
+
+    private static func nowMs() -> Int64 {
+        return Int64(Date().timeIntervalSince1970 * 1000.0)
+    }
+
+    private func ensureMicPermission() -> Bool {
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        switch status {
+        case .authorized:
+            return true
+        case .denied, .restricted:
+            return false
+        case .notDetermined:
+            let sem = DispatchSemaphore(value: 0)
+            var granted = false
+            AVCaptureDevice.requestAccess(for: .audio) { ok in
+                granted = ok
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + 60.0)
+            return granted
+        @unknown default:
+            return false
+        }
+    }
+
+    func status() -> [String: Any] {
+        lock.lock()
+        let isActive = active
+        let isPaused = paused
+        let cid = captureId
+        let src = sourceMode.rawValue
+        let dur = activeDurationMs
+        let mLvl = round(micLevel * 1000.0) / 1000.0
+        let sLvl = round(sysLevel * 1000.0) / 1000.0
+        let outPath = outputWavPath
+        lock.unlock()
+
+        var body: [String: Any] = [
+            "ok": true,
+            "active": isActive,
+            "paused": isPaused,
+            "source": src,
+            "durationMs": dur,
+            "micLevel": mLvl,
+            "systemLevel": sLvl
+        ]
+        if let cid = cid { body["captureId"] = cid }
+        if !outPath.isEmpty { body["wavPath"] = outPath }
+        return body
+    }
+
+    func start(params: [String: Any], micManager: MicCaptureManager) -> (status: Int, body: [String: Any]) {
+        let rawSource = ((params["source"] as? String) ?? "both").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let mode = SourceMode(rawValue: rawSource) else {
+            return (400, ["ok": false, "error": "Invalid source '\(rawSource)'. Expected mic, system, or both."])
+        }
+        let appIdStr = ((params["appId"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let outPath = (params["outputWavPath"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !outPath.isEmpty else {
+            return (400, ["ok": false, "error": "outputWavPath is required."])
+        }
+
+        if mode == .mic || mode == .both {
+            guard ensureMicPermission() else {
+                return (403, [
+                    "ok": false,
+                    "code": "PERMISSION_DENIED",
+                    "permission": "microphone",
+                    "error": "Microphone permission denied"
+                ])
+            }
+        }
+
+        // Stop any conflicting legacy mic capture or previous session
+        _ = micManager.cancel()
+        _ = cancel()
+
+        let silenceMs = max(500, min(4000, Int(round(numberValue(params["silenceMs"]) ?? 1200))))
+        let maxSegmentMs = max(6000, min(45000, Int(round(numberValue(params["maxSegmentMs"]) ?? 24000))))
+        let targetPidVal: Int32? = numberValue(params["targetPid"]).map { Int32(round($0)) }.flatMap { $0 > 0 ? $0 : nil }
+
+        let writer: StreamingWavWriter
+        do {
+            writer = try StreamingWavWriter(path: outPath, sampleRate: 16000)
+        } catch {
+            return (500, ["ok": false, "error": "Failed to create output WAV file: \(error.localizedDescription)"])
+        }
+
+        let vadCfg = VadAutoListenConfig(
+            appId: appIdStr,
+            silenceMs: silenceMs,
+            minSpeechMs: 320,
+            preRollMs: 350,
+            speechThreshold: 0.025,
+            maxUtteranceMs: maxSegmentMs,
+            bargeIn: false
+        )
+        let newCaptureId = UUID().uuidString
+
+        lock.lock()
+        self.active = true
+        self.paused = false
+        self.captureId = newCaptureId
+        self.appId = appIdStr
+        self.sourceMode = mode
+        self.targetPid = targetPidVal
+        self.outputWavPath = outPath
+        self.wavWriter = writer
+        self.micVad = (mode == .mic || mode == .both) ? AdaptiveVadProcessor(config: vadCfg) : nil
+        self.sysVad = (mode == .system || mode == .both) ? AdaptiveVadProcessor(config: vadCfg) : nil
+        self.micPendingMix = []
+        self.sysPendingMix = []
+        self.micLevel = 0.0
+        self.sysLevel = 0.0
+        self.segmentCounter = 0
+        self.activeDurationMs = 0
+        self.lastTickAt = Date()
+        lock.unlock()
+
+        // 1. Start Microphone engine if needed
+        if mode == .mic || mode == .both {
+            do {
+                try startMicTrack(captureId: newCaptureId)
+            } catch {
+                _ = cancel()
+                return (500, ["ok": false, "error": "Failed to start microphone capture: \(error.localizedDescription)"])
+            }
+        }
+
+        // 2. Start System Audio Tap if needed
+        if mode == .system || mode == .both {
+            let stream: SystemAudioTapStream
+            if #available(macOS 14.2, *) {
+                stream = CoreAudioProcessTapStream(targetPid: targetPidVal)
+            } else {
+                stream = ScreenCaptureKitAudioStream(targetPid: targetPidVal)
+            }
+            do {
+                try stream.start(
+                    onSamples: { [weak self] samples in
+                        self?.ingestSystemSamples(samples, expectedCaptureId: newCaptureId)
+                    },
+                    onError: { [weak self] errMsg in
+                        self?.emitEvent([
+                            "type": "audio-error",
+                            "appId": appIdStr,
+                            "captureId": newCaptureId,
+                            "error": errMsg,
+                            "ts": Self.nowMs()
+                        ])
+                    }
+                )
+                lock.lock()
+                if self.active && self.captureId == newCaptureId {
+                    self.sysStream = stream
+                } else {
+                    stream.stop()
+                }
+                lock.unlock()
+            } catch {
+                _ = cancel()
+                let nsErr = error as NSError
+                let isPerm = nsErr.code == 403 || error.localizedDescription.contains("权限")
+                let permName: String = {
+                    if #available(macOS 14.2, *) { return "system-audio" }
+                    return "screen-recording"
+                }()
+                var errBody: [String: Any] = [
+                    "ok": false,
+                    "error": error.localizedDescription
+                ]
+                if isPerm {
+                    errBody["code"] = "PERMISSION_DENIED"
+                    errBody["permission"] = permName
+                }
+                return (isPerm ? 403 : 500, errBody)
+            }
+        }
+
+        // 3. Start 100ms mixing & level timer
+        let timer = DispatchSource.makeTimerSource(queue: mixQueue)
+        timer.schedule(deadline: .now() + .milliseconds(100), repeating: .milliseconds(100))
+        timer.setEventHandler { [weak self] in
+            self?.mixTick(expectedCaptureId: newCaptureId)
+        }
+        lock.lock()
+        self.mixTimer = timer
+        lock.unlock()
+        timer.resume()
+
+        return (200, [
+            "ok": true,
+            "captureId": newCaptureId,
+            "source": mode.rawValue,
+            "wavPath": outPath,
+            "systemAudioBackend": AudioSourceEnumerator.systemAudioBackend
+        ])
+    }
+
+    private func startMicTrack(captureId: String) throws {
+        let engine = AVAudioEngine()
+        let inputNode = engine.inputNode
+        let inputFormat = inputNode.outputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+            throw NSError(domain: "AudioSessionCapture", code: 500, userInfo: [NSLocalizedDescriptionKey: "No valid audio input device available"])
+        }
+        guard let targetFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000.0, channels: 1, interleaved: true),
+              let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
+            throw NSError(domain: "AudioSessionCapture", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to initialize 16kHz AVAudioConverter"])
+        }
+        let ratio = 16000.0 / inputFormat.sampleRate
+        let tapSize = AVAudioFrameCount(max(512, min(2048, Int(round(inputFormat.sampleRate * 0.032)))))
+        inputNode.installTap(onBus: 0, bufferSize: tapSize, format: inputFormat) { [weak self] buffer, _ in
+            guard let self = self, buffer.frameLength > 0 else { return }
+            let outCapacity = AVAudioFrameCount(ceil(Double(buffer.frameLength) * ratio)) + 64
+            guard let outBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: outCapacity) else { return }
+            var convError: NSError?
+            var provided = false
+            let status = converter.convert(to: outBuffer, error: &convError) { _, outStatus in
+                if provided {
+                    outStatus.pointee = .noDataNow
+                    return nil
+                }
+                provided = true
+                outStatus.pointee = .haveData
+                return buffer
+            }
+            if status == .error || convError != nil || outBuffer.frameLength == 0 { return }
+            guard let ptr = outBuffer.int16ChannelData?[0] else { return }
+            let count = Int(outBuffer.frameLength)
+            let samples = Array(UnsafeBufferPointer(start: ptr, count: count))
+            self.ingestMicSamples(samples, expectedCaptureId: captureId)
+        }
+        engine.prepare()
+        try engine.start()
+        lock.lock()
+        self.micEngine = engine
+        lock.unlock()
+    }
+
+    private func ingestMicSamples(_ samples: [Int16], expectedCaptureId: String) {
+        var vadActions: [VadAction] = []
+        var elapsedAtEnd = 0
+        var targetAppId = ""
+
+        lock.lock()
+        guard self.active, self.captureId == expectedCaptureId else {
+            lock.unlock()
+            return
+        }
+        if self.paused {
+            lock.unlock()
+            return
+        }
+        self.micPendingMix.append(contentsOf: samples)
+        if self.micPendingMix.count > 48000 {
+            self.micPendingMix.removeFirst(self.micPendingMix.count - 48000)
+        }
+        self.micLevel = PCMResampler.rmsNormalized(samples)
+        if let vad = self.micVad {
+            samples.withUnsafeBufferPointer { buf in
+                if let base = buf.baseAddress {
+                    vadActions = vad.process(samples: base, frameCount: samples.count)
+                }
+            }
+        }
+        elapsedAtEnd = self.activeDurationMs
+        targetAppId = self.appId
+        lock.unlock()
+
+        dispatchTrackVadActions(vadActions, track: "mic", captureId: expectedCaptureId, appId: targetAppId, elapsedEndMs: elapsedAtEnd)
+    }
+
+    private func ingestSystemSamples(_ samples: [Int16], expectedCaptureId: String) {
+        var vadActions: [VadAction] = []
+        var elapsedAtEnd = 0
+        var targetAppId = ""
+
+        lock.lock()
+        guard self.active, self.captureId == expectedCaptureId else {
+            lock.unlock()
+            return
+        }
+        if self.paused {
+            lock.unlock()
+            return
+        }
+        self.sysPendingMix.append(contentsOf: samples)
+        if self.sysPendingMix.count > 48000 {
+            self.sysPendingMix.removeFirst(self.sysPendingMix.count - 48000)
+        }
+        self.sysLevel = PCMResampler.rmsNormalized(samples)
+        if let vad = self.sysVad {
+            samples.withUnsafeBufferPointer { buf in
+                if let base = buf.baseAddress {
+                    vadActions = vad.process(samples: base, frameCount: samples.count)
+                }
+            }
+        }
+        elapsedAtEnd = self.activeDurationMs
+        targetAppId = self.appId
+        lock.unlock()
+
+        dispatchTrackVadActions(vadActions, track: "system", captureId: expectedCaptureId, appId: targetAppId, elapsedEndMs: elapsedAtEnd)
+    }
+
+    private func dispatchTrackVadActions(_ actions: [VadAction], track: String, captureId: String, appId: String, elapsedEndMs: Int) {
+        for action in actions {
+            if case .utterance(let pcmData, _) = action {
+                let pcmDurationMs = max(200, Int((Double(pcmData.count / 2) / 16000.0) * 1000.0))
+                let endMs = max(pcmDurationMs, elapsedEndMs)
+                let startMs = max(0, endMs - pcmDurationMs)
+                lock.lock()
+                let segIdx = self.segmentCounter
+                self.segmentCounter += 1
+                lock.unlock()
+                let wavData = WavEncoder.encodePCM16Mono(pcmData: pcmData, sampleRate: 16000)
+                emitEvent([
+                    "type": "audio-segment",
+                    "appId": appId,
+                    "captureId": captureId,
+                    "track": track,
+                    "segmentIndex": segIdx,
+                    "startMs": startMs,
+                    "endMs": endMs,
+                    "durationMs": pcmDurationMs,
+                    "wavBase64": wavData.base64EncodedString(),
+                    "ts": Self.nowMs()
+                ])
+            }
+        }
+    }
+
+    private func mixTick(expectedCaptureId: String) {
+        let now = Date()
+        var chunkToWrite: [Int16] = []
+        var mLvl = 0.0
+        var sLvl = 0.0
+        var durMs = 0
+        var isPaused = false
+        var targetAppId = ""
+
+        lock.lock()
+        guard self.active, self.captureId == expectedCaptureId else {
+            lock.unlock()
+            return
+        }
+        isPaused = self.paused
+        targetAppId = self.appId
+
+        if !isPaused {
+            let dtMs = self.lastTickAt.map { max(1, Int(round(now.timeIntervalSince($0) * 1000.0))) } ?? 100
+            self.lastTickAt = now
+            let expectedFrames = max(160, min(4800, Int(round(Double(dtMs) * 16.0))))
+
+            switch self.sourceMode {
+            case .mic:
+                if !self.micPendingMix.isEmpty {
+                    let take = min(self.micPendingMix.count, expectedFrames * 2)
+                    chunkToWrite = Array(self.micPendingMix.prefix(take))
+                    self.micPendingMix.removeFirst(take)
+                } else {
+                    chunkToWrite = [Int16](repeating: 0, count: expectedFrames)
+                }
+            case .system:
+                if !self.sysPendingMix.isEmpty {
+                    let take = min(self.sysPendingMix.count, expectedFrames * 2)
+                    chunkToWrite = Array(self.sysPendingMix.prefix(take))
+                    self.sysPendingMix.removeFirst(take)
+                } else {
+                    chunkToWrite = [Int16](repeating: 0, count: expectedFrames)
+                }
+            case .both:
+                let count = max(expectedFrames, min(expectedFrames * 2, max(self.micPendingMix.count, self.sysPendingMix.count)))
+                chunkToWrite = [Int16](repeating: 0, count: count)
+                let mTake = min(self.micPendingMix.count, count)
+                let sTake = min(self.sysPendingMix.count, count)
+                for i in 0..<count {
+                    let m: Int32 = i < mTake ? Int32(self.micPendingMix[i]) : 0
+                    let s: Int32 = i < sTake ? Int32(self.sysPendingMix[i]) : 0
+                    let mixed = Int32(Double(m + s) * 0.88)
+                    chunkToWrite[i] = Int16(max(-32768, min(32767, mixed)))
+                }
+                if mTake > 0 { self.micPendingMix.removeFirst(mTake) }
+                if sTake > 0 { self.sysPendingMix.removeFirst(sTake) }
+            }
+
+            self.wavWriter?.appendSamples(chunkToWrite)
+            if let writer = self.wavWriter {
+                self.activeDurationMs = Int((Double(writer.pcmBytesWritten / 2) / 16000.0) * 1000.0)
+            } else {
+                self.activeDurationMs += dtMs
+            }
+        } else {
+            self.micLevel = 0.0
+            self.sysLevel = 0.0
+            self.lastTickAt = now
+        }
+
+        mLvl = round(self.micLevel * 1000.0) / 1000.0
+        sLvl = round(self.sysLevel * 1000.0) / 1000.0
+        durMs = self.activeDurationMs
+        // Decay levels slightly when silent between ticks
+        self.micLevel *= 0.65
+        self.sysLevel *= 0.65
+        lock.unlock()
+
+        emitEvent([
+            "type": "audio-level",
+            "appId": targetAppId,
+            "captureId": expectedCaptureId,
+            "micLevel": mLvl,
+            "systemLevel": sLvl,
+            "durationMs": durMs,
+            "paused": isPaused,
+            "ts": Self.nowMs()
+        ])
+    }
+
+    func pause() -> (status: Int, body: [String: Any]) {
+        lock.lock()
+        guard active else {
+            lock.unlock()
+            return (200, ["ok": true, "active": false, "paused": true])
+        }
+        paused = true
+        micPendingMix.removeAll(keepingCapacity: false)
+        sysPendingMix.removeAll(keepingCapacity: false)
+        _ = micVad?.pause()
+        _ = sysVad?.pause()
+        micLevel = 0.0
+        sysLevel = 0.0
+        let cid = captureId ?? ""
+        let dur = activeDurationMs
+        lock.unlock()
+        return (200, ["ok": true, "active": true, "paused": true, "captureId": cid, "durationMs": dur])
+    }
+
+    func resume() -> (status: Int, body: [String: Any]) {
+        lock.lock()
+        guard active else {
+            lock.unlock()
+            return (200, ["ok": true, "active": false, "paused": false])
+        }
+        paused = false
+        lastTickAt = Date()
+        micVad?.resume()
+        sysVad?.resume()
+        let cid = captureId ?? ""
+        let dur = activeDurationMs
+        lock.unlock()
+        return (200, ["ok": true, "active": true, "paused": false, "captureId": cid, "durationMs": dur])
+    }
+
+    func stop() -> (status: Int, body: [String: Any]) {
+        lock.lock()
+        let wasActive = active
+        let cid = captureId ?? ""
+        let appIdStr = appId
+        let durMs = activeDurationMs
+        let outPath = outputWavPath
+        let timer = mixTimer
+        let engine = micEngine
+        let stream = sysStream
+        let writer = wavWriter
+        let pendingMicUtterance = micVad?.flushPendingUtterance()
+        let pendingSysUtterance = sysVad?.flushPendingUtterance()
+
+        active = false
+        paused = false
+        captureId = nil
+        mixTimer = nil
+        micEngine = nil
+        sysStream = nil
+        wavWriter = nil
+        micVad = nil
+        sysVad = nil
+        micPendingMix.removeAll(keepingCapacity: false)
+        sysPendingMix.removeAll(keepingCapacity: false)
+        micLevel = 0.0
+        sysLevel = 0.0
+        lock.unlock()
+
+        timer?.cancel()
+        if let eng = engine {
+            eng.inputNode.removeTap(onBus: 0)
+            eng.stop()
+        }
+        stream?.stop()
+
+        guard wasActive else {
+            return (200, ["ok": true, "active": false, "durationMs": 0])
+        }
+
+        if let u = pendingMicUtterance {
+            dispatchTrackVadActions([u], track: "mic", captureId: cid, appId: appIdStr, elapsedEndMs: durMs)
+        }
+        if let u = pendingSysUtterance {
+            dispatchTrackVadActions([u], track: "system", captureId: cid, appId: appIdStr, elapsedEndMs: durMs)
+        }
+
+        let finalized = writer?.finalize() ?? (durationMs: durMs, byteLength: 0)
+        return (200, [
+            "ok": true,
+            "active": false,
+            "captureId": cid,
+            "wavPath": outPath,
+            "durationMs": finalized.durationMs,
+            "byteLength": finalized.byteLength,
+            "sampleRate": 16000,
+            "channels": 1
+        ])
+    }
+
+    func cancel() -> [String: Any] {
+        lock.lock()
+        let timer = mixTimer
+        let engine = micEngine
+        let stream = sysStream
+        let writer = wavWriter
+        active = false
+        paused = false
+        captureId = nil
+        mixTimer = nil
+        micEngine = nil
+        sysStream = nil
+        wavWriter = nil
+        micVad = nil
+        sysVad = nil
+        micPendingMix.removeAll(keepingCapacity: false)
+        sysPendingMix.removeAll(keepingCapacity: false)
+        micLevel = 0.0
+        sysLevel = 0.0
+        lock.unlock()
+
+        timer?.cancel()
+        if let eng = engine {
+            eng.inputNode.removeTap(onBus: 0)
+            eng.stop()
+        }
+        stream?.stop()
+        writer?.abortAndRemove()
+        return ["ok": true]
+    }
+
+    private func emitEvent(_ payload: [String: Any]) {
+        guard let handler = self.onEvent else { return }
+        eventQueue.async {
+            handler(payload)
+        }
+    }
+}
+
+// MARK: - Native AVAssetReader Audio/Video Track Decoder (-> 16kHz 16-bit Mono WAV + Silence Points)
+
+enum NativeAudioDecoder {
+    static func decode(params: [String: Any]) -> (status: Int, body: [String: Any]) {
+        guard let inputPath = (params["inputPath"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !inputPath.isEmpty else {
+            return (400, ["ok": false, "error": "inputPath is required"])
+        }
+        guard let outputWavPath = (params["outputWavPath"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !outputWavPath.isEmpty else {
+            return (400, ["ok": false, "error": "outputWavPath is required"])
+        }
+        guard FileManager.default.fileExists(atPath: inputPath) else {
+            return (404, ["ok": false, "error": "Input audio/video file not found: \(inputPath)"])
+        }
+
+        let asset = AVURLAsset(url: URL(fileURLWithPath: inputPath))
+        let trackSem = DispatchSemaphore(value: 0)
+        var audioTracks: [AVAssetTrack] = []
+        Task.detached {
+            audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+            trackSem.signal()
+        }
+        _ = trackSem.wait(timeout: .now() + 15.0)
+        guard !audioTracks.isEmpty else {
+            return (422, [
+                "ok": false,
+                "code": "UNSUPPORTED_OR_NO_AUDIO",
+                "error": "No readable audio track found by AVFoundation in \(URL(fileURLWithPath: inputPath).lastPathComponent)"
+            ])
+        }
+
+        let reader: AVAssetReader
+        do {
+            reader = try AVAssetReader(asset: asset)
+        } catch {
+            return (422, [
+                "ok": false,
+                "code": "AV_READER_INIT_FAILED",
+                "error": "AVAssetReader init failed: \(error.localizedDescription)"
+            ])
+        }
+
+        let outputSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 16000.0,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
+        let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: outputSettings)
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else {
+            return (422, ["ok": false, "code": "UNSUPPORTED_FORMAT", "error": "Cannot configure audio mix output"])
+        }
+        reader.add(output)
+
+        let writer: StreamingWavWriter
+        do {
+            writer = try StreamingWavWriter(path: outputWavPath, sampleRate: 16000)
+        } catch {
+            return (500, ["ok": false, "error": "Failed to open output WAV: \(error.localizedDescription)"])
+        }
+
+        guard reader.startReading() else {
+            writer.abortAndRemove()
+            return (422, [
+                "ok": false,
+                "code": "AV_READ_START_FAILED",
+                "error": reader.error?.localizedDescription ?? "AVAssetReader failed to start reading"
+            ])
+        }
+
+        // Track 250ms RMS windows to detect low-energy silence split points
+        let windowSamples = 4000 // 250ms at 16kHz
+        var accSq: Double = 0.0
+        var accCount: Int = 0
+        var totalSamples: Int64 = 0
+        var silencePointsMs: [Int] = []
+        var lastSilenceRecordedMs = -1000
+
+        while reader.status == .reading {
+            guard let sampleBuf = output.copyNextSampleBuffer() else { break }
+            guard let blockBuf = CMSampleBufferGetDataBuffer(sampleBuf) else { continue }
+            var lengthAtOffset: Int = 0
+            var totalLength: Int = 0
+            var dataPtr: UnsafeMutablePointer<Int8>?
+            let status = CMBlockBufferGetDataPointer(
+                blockBuf,
+                atOffset: 0,
+                lengthAtOffsetOut: &lengthAtOffset,
+                totalLengthOut: &totalLength,
+                dataPointerOut: &dataPtr
+            )
+            if status == kCMBlockBufferNoErr, let rawPtr = dataPtr, totalLength >= 2 {
+                let aligned = totalLength - (totalLength % 2)
+                let data = Data(bytesNoCopy: rawPtr, count: aligned, deallocator: .none)
+                writer.appendPCMData(data)
+
+                let sampleCount = aligned / 2
+                let int16Ptr = UnsafeRawPointer(rawPtr).assumingMemoryBound(to: Int16.self)
+                for i in 0..<sampleCount {
+                    let s = Double(int16Ptr[i]) / 32768.0
+                    accSq += s * s
+                    accCount += 1
+                    totalSamples += 1
+                    if accCount >= windowSamples {
+                        let rms = sqrt(accSq / Double(accCount))
+                        let posMs = Int((Double(totalSamples) / 16000.0) * 1000.0)
+                        if rms < 0.014 && (posMs - lastSilenceRecordedMs) >= 600 {
+                            silencePointsMs.append(posMs)
+                            lastSilenceRecordedMs = posMs
+                        }
+                        accSq = 0.0
+                        accCount = 0
+                    }
+                }
+            }
+        }
+
+        if reader.status == .failed {
+            writer.abortAndRemove()
+            return (422, [
+                "ok": false,
+                "code": "AV_DECODE_FAILED",
+                "error": reader.error?.localizedDescription ?? "AVAssetReader failed while decoding"
+            ])
+        }
+
+        let fin = writer.finalize()
+        return (200, [
+            "ok": true,
+            "wavPath": outputWavPath,
+            "durationMs": fin.durationMs,
+            "byteLength": fin.byteLength,
+            "sampleRate": 16000,
+            "channels": 1,
+            "silencePointsMs": silencePointsMs
+        ])
     }
 }
 
@@ -1659,6 +3056,8 @@ enum PermissionSettingsHelper {
         switch normalized {
         case "microphone":
             urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+        case "system-audio":
+            urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture"
         case "screen-recording":
             urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
         case "accessibility":
@@ -1674,7 +3073,7 @@ enum PermissionSettingsHelper {
         guard let targetUrl = url(for: normalized) else {
             return (400, [
                 "ok": false,
-                "error": "Invalid permission '\(permission)'. Expected microphone, screen-recording, or accessibility."
+                "error": "Invalid permission '\(permission)'. Expected microphone, system-audio, screen-recording, or accessibility."
             ])
         }
         let opened = runOnMainSync {
@@ -4748,6 +6147,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
     let binarySha: String
     let eventPoster: BridgeEventPoster
     let micManager = MicCaptureManager()
+    let audioCaptureManager = AudioSessionCaptureManager()
     let hotkeyManager = HelperHotkeyManager()
     let floatingManager = FloatingPanelManager()
     var httpServer: HelperHTTPServer?
@@ -4769,6 +6169,10 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         installShutdownSignals()
 
         micManager.onEvent = { [weak self] payload in
+            self?.eventPoster.postEvent(payload)
+        }
+
+        audioCaptureManager.onEvent = { [weak self] payload in
             self?.eventPoster.postEvent(payload)
         }
 
@@ -4865,6 +6269,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         for src in signalSources { src.cancel() }
         signalSources.removeAll()
         _ = micManager.cancel()
+        _ = audioCaptureManager.cancel()
         hotkeyManager.unregisterAll()
         floatingManager.closeAll()
         httpServer?.stop()
@@ -4894,6 +6299,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
                 "ok": true,
                 "pid": Int(getpid()),
                 "micPermission": micManager.permissionStatusString(),
+                "systemAudioBackend": AudioSourceEnumerator.systemAudioBackend,
                 "accessibilityTrusted": AXIsProcessTrusted(),
                 "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
                 "capabilities": HELPER_CAPABILITIES,
@@ -4973,6 +6379,41 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
 
         case ("POST", "/helper/mic/auto-listen/stop"):
             let result = micManager.stopAutoListen()
+            return .json(result.status, result.body)
+
+        case ("GET", "/helper/audio/sources"):
+            return .json(200, AudioSourceEnumerator.listSources(micPermission: micManager.permissionStatusString()))
+
+        case ("GET", "/helper/audio/capture/status"):
+            return .json(200, audioCaptureManager.status())
+
+        case ("POST", "/helper/audio/capture/start"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let result = audioCaptureManager.start(params: body, micManager: micManager)
+            return .json(result.status, result.body)
+
+        case ("POST", "/helper/audio/capture/pause"):
+            let result = audioCaptureManager.pause()
+            return .json(result.status, result.body)
+
+        case ("POST", "/helper/audio/capture/resume"):
+            let result = audioCaptureManager.resume()
+            return .json(result.status, result.body)
+
+        case ("POST", "/helper/audio/capture/stop"):
+            let result = audioCaptureManager.stop()
+            return .json(result.status, result.body)
+
+        case ("POST", "/helper/audio/capture/cancel"):
+            return .json(200, audioCaptureManager.cancel())
+
+        case ("POST", "/helper/audio/decode"):
+            guard let body = parseJSONBody(req.body) else {
+                return .json(400, ["ok": false, "error": "Invalid JSON body"])
+            }
+            let result = NativeAudioDecoder.decode(params: body)
             return .json(result.status, result.body)
 
         case ("POST", "/helper/hotkeys/sync"):
@@ -5178,6 +6619,7 @@ func runHelperSelfTests() -> Int32 {
     // 6. Loopback Control HTTP Server + Auth + Health + Clipboard + Permissions + Capture validation
     let testToken = "test_helper_token_\(UUID().uuidString)"
     let micMgr = MicCaptureManager()
+    let audioCapMgr = AudioSessionCaptureManager()
     let server = HelperHTTPServer(port: 0, token: testToken) { req in
         let parsedBody: [String: Any]? = req.body.isEmpty
             ? [:]
@@ -5206,6 +6648,27 @@ func runHelperSelfTests() -> Int32 {
             return .json(res.status, res.body)
         case ("POST", "/helper/mic/auto-listen/stop"):
             let res = micMgr.stopAutoListen()
+            return .json(res.status, res.body)
+        case ("GET", "/helper/audio/sources"):
+            return .json(200, AudioSourceEnumerator.listSources(micPermission: micMgr.permissionStatusString()))
+        case ("GET", "/helper/audio/capture/status"):
+            return .json(200, audioCapMgr.status())
+        case ("POST", "/helper/audio/capture/start"):
+            let res = audioCapMgr.start(params: parsedBody ?? [:], micManager: micMgr)
+            return .json(res.status, res.body)
+        case ("POST", "/helper/audio/capture/pause"):
+            let res = audioCapMgr.pause()
+            return .json(res.status, res.body)
+        case ("POST", "/helper/audio/capture/resume"):
+            let res = audioCapMgr.resume()
+            return .json(res.status, res.body)
+        case ("POST", "/helper/audio/capture/stop"):
+            let res = audioCapMgr.stop()
+            return .json(res.status, res.body)
+        case ("POST", "/helper/audio/capture/cancel"):
+            return .json(200, audioCapMgr.cancel())
+        case ("POST", "/helper/audio/decode"):
+            let res = NativeAudioDecoder.decode(params: parsedBody ?? [:])
             return .json(res.status, res.body)
         case ("POST", "/helper/permissions/open"):
             guard let body = parsedBody, let permission = body["permission"] as? String, !permission.isEmpty else {
@@ -5381,10 +6844,58 @@ func runHelperSelfTests() -> Int32 {
         assertCheck(
             "permissions.urls",
             PermissionSettingsHelper.url(for: "microphone")?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" &&
+            PermissionSettingsHelper.url(for: "system-audio")?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture" &&
             PermissionSettingsHelper.url(for: "screen-recording")?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" &&
             PermissionSettingsHelper.url(for: "accessibility")?.absoluteString == "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" &&
             PermissionSettingsHelper.url(for: "invalid") == nil
         )
+
+        // Multi-track audio sources, idle capture controls, StreamingWavWriter & NativeAudioDecoder self-test
+        let (sAudioSrc, jAudioSrc) = httpCall(method: "GET", path: "/helper/audio/sources", token: testToken)
+        assertCheck(
+            "http.audio.sources_ok",
+            sAudioSrc == 200 &&
+            (jAudioSrc?["ok"] as? Bool) == true &&
+            (jAudioSrc?["systemAudioSupported"] as? Bool) == true &&
+            (jAudioSrc?["apps"] as? [Any]) != nil,
+            "status=\(sAudioSrc)"
+        )
+        let (sCapSt, jCapSt) = httpCall(method: "GET", path: "/helper/audio/capture/status", token: testToken)
+        assertCheck(
+            "http.audio.capture_idle",
+            sCapSt == 200 && (jCapSt?["ok"] as? Bool) == true && (jCapSt?["active"] as? Bool) == false,
+            "status=\(sCapSt)"
+        )
+        let (sCapBadSrc, _) = httpCall(method: "POST", path: "/helper/audio/capture/start", token: testToken, body: ["source": "invalid", "outputWavPath": "/tmp/x.wav"])
+        assertCheck("http.audio.capture_reject_bad_source", sCapBadSrc == 400, "status=\(sCapBadSrc)")
+
+        do {
+            let tmpDir = NSTemporaryDirectory()
+            let srcWav = (tmpDir as NSString).appendingPathComponent("dsh-selftest-src-\(UUID().uuidString).wav")
+            let decWav = (tmpDir as NSString).appendingPathComponent("dsh-selftest-dec-\(UUID().uuidString).wav")
+            defer {
+                try? FileManager.default.removeItem(atPath: srcWav)
+                try? FileManager.default.removeItem(atPath: decWav)
+            }
+            let writer = try StreamingWavWriter(path: srcWav, sampleRate: 16000)
+            // Write 0.5s 440Hz tone + 0.5s silence
+            var tone = [Int16](repeating: 0, count: 16000)
+            for i in 0..<8000 {
+                tone[i] = Int16(sin(2.0 * Double.pi * 440.0 * Double(i) / 16000.0) * 12000.0)
+            }
+            writer.appendSamples(tone)
+            let fin = writer.finalize()
+            assertCheck("audio.streaming_wav_writer", fin.durationMs == 1000 && fin.byteLength == 32044, "dur=\(fin.durationMs), bytes=\(fin.byteLength)")
+
+            let (sDec, jDec) = httpCall(method: "POST", path: "/helper/audio/decode", token: testToken, body: [
+                "inputPath": srcWav,
+                "outputWavPath": decWav
+            ])
+            let decDur = (jDec?["durationMs"] as? Int) ?? 0
+            assertCheck("http.audio.decode_roundtrip", sDec == 200 && (jDec?["ok"] as? Bool) == true && decDur >= 900 && decDur <= 1100, "status=\(sDec), dur=\(decDur)")
+        } catch {
+            assertCheck("audio.streaming_wav_writer", false, "err=\(error.localizedDescription)")
+        }
         let (sPermBad, _) = httpCall(method: "POST", path: "/helper/permissions/open", token: testToken, body: ["permission": "unknown"])
         assertCheck("http.permissions.reject_invalid", sPermBad == 400, "status=\(sPermBad)")
 

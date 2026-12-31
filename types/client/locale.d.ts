@@ -870,6 +870,9 @@ export declare const zh: {
     smartRecComboFlowNotesTitle: string;
     smartRecComboFlowNotesDesc: string;
     smartRecComboFlowNotesPrompt: string;
+    smartRecComboAudioNotesTitle: string;
+    smartRecComboAudioNotesDesc: string;
+    smartRecComboAudioNotesPrompt: string;
     smartRecComboRehearsalNotesTitle: string;
     smartRecComboRehearsalNotesDesc: string;
     smartRecComboRehearsalNotesPrompt: string;
@@ -897,6 +900,9 @@ export declare const zh: {
     smartRecModFlowTitle: string;
     smartRecModFlowDesc: string;
     smartRecModFlowPrompt: string;
+    smartRecModAudioNotesTitle: string;
+    smartRecModAudioNotesDesc: string;
+    smartRecModAudioNotesPrompt: string;
     smartRecModRehearsalTitle: string;
     smartRecModRehearsalDesc: string;
     smartRecModRehearsalPrompt: string;

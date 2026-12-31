@@ -25,7 +25,27 @@ export type HotkeyScope = 'system' | 'app';
 export type HotkeyInputSource = 'prompt' | 'screenshot-screen' | 'screenshot-region' | 'clipboard' | 'selection' | 'voice';
 export declare const ALL_HOTKEY_INPUT_SOURCES: readonly HotkeyInputSource[];
 export type HotkeyWorkflowStepKind = 'app-capability' | 'ai-prompt' | 'delegate-dsh' | 'clipboard-write' | 'open-app' | 'toggle-floating';
-export type HelperPermissionKind = 'microphone' | 'screen-recording' | 'accessibility';
+export type HelperPermissionKind = 'microphone' | 'system-audio' | 'screen-recording' | 'accessibility';
+export type AudioCaptureSource = 'mic' | 'system' | 'both';
+export interface AudioProcessSourceInfo {
+    pid: number;
+    name: string;
+    bundleId?: string;
+    isAudioActive?: boolean;
+}
+export interface AudioDeviceInfo {
+    id: string;
+    name: string;
+}
+export interface AudioSourcesResult {
+    ok: boolean;
+    systemAudioSupported: boolean;
+    systemAudioBackend?: 'coreaudio-tap' | 'screencapturekit';
+    micPermission?: string;
+    screenRecordingGranted?: boolean;
+    microphones: AudioDeviceInfo[];
+    apps: AudioProcessSourceInfo[];
+}
 export type GlobalHotkeyAction = 'toggle-floating' | 'focus-app' | 'workflow' | 'custom';
 export interface HotkeyWorkflowStep {
     /** Step kind; defaults to 'app-capability' when omitted for backward compatibility. */
@@ -151,6 +171,7 @@ export interface HelperStatusInfo {
     bundlePath: string;
     binarySha?: string;
     micPermission?: 'authorized' | 'denied' | 'notDetermined' | 'unknown';
+    systemAudioBackend?: 'coreaudio-tap' | 'screencapturekit';
     screenRecordingGranted?: boolean;
     accessibilityTrusted?: boolean;
     hotkeys?: string[];

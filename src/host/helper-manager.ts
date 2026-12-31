@@ -38,6 +38,9 @@ export interface HelperRuntimeRecord {
   binarySha?: string
   capabilities?: {
     mic?: boolean
+    systemAudio?: boolean
+    audioCapture?: boolean
+    audioDecode?: boolean
     hotkey?: boolean
     floating?: boolean
     capture?: boolean
@@ -244,6 +247,8 @@ export function buildHelperInfoPlist(): string {
     '  <true/>',
     '  <key>NSMicrophoneUsageDescription</key>',
     '  <string>DeepSeek Harness APP 中心通过常驻助手统一采集语音输入，授权一次即可供所有 APP 使用。</string>',
+    '  <key>NSAudioCaptureUsageDescription</key>',
+    '  <string>DeepSeek Harness APP 中心通过常驻助手捕获 macOS 系统音频用于实时听记与转写，授权一次即可供所有 APP 使用。</string>',
     '</dict>',
     '</plist>',
     '',
@@ -842,6 +847,9 @@ export class HelperManager {
           bundlePath: this.bundlePath,
           binarySha: 'mock-sha',
           micPermission: (h.micPermission as HelperStatusInfo['micPermission']) ?? 'unknown',
+          ...(typeof h.systemAudioBackend === 'string'
+            ? { systemAudioBackend: h.systemAudioBackend as 'coreaudio-tap' | 'screencapturekit' }
+            : {}),
           ...(typeof h.screenRecordingGranted === 'boolean'
             ? { screenRecordingGranted: h.screenRecordingGranted }
             : {}),
@@ -926,6 +934,9 @@ export class HelperManager {
         health.micPermission === 'notDetermined'
           ? health.micPermission
           : 'unknown',
+      ...(typeof health.systemAudioBackend === 'string'
+        ? { systemAudioBackend: health.systemAudioBackend as 'coreaudio-tap' | 'screencapturekit' }
+        : {}),
       ...(typeof health.screenRecordingGranted === 'boolean'
         ? { screenRecordingGranted: health.screenRecordingGranted }
         : {}),
@@ -978,6 +989,96 @@ export class HelperManager {
 
   async stopAutoListen(): Promise<Record<string, unknown>> {
     return await this.requestHelper('POST', '/helper/mic/auto-listen/stop', {})
+  }
+
+  async audioListSources(): Promise<{
+    ok: boolean
+    systemAudioSupported: boolean
+    systemAudioBackend?: 'coreaudio-tap' | 'screencapturekit'
+    micPermission?: string
+    screenRecordingGranted?: boolean
+    microphones: Array<{ id: string; name: string }>
+    apps: Array<{ pid: number; name: string; bundleId?: string; isAudioActive?: boolean }>
+  }> {
+    return await this.requestHelper('GET', '/helper/audio/sources')
+  }
+
+  async audioCaptureStatus(): Promise<Record<string, unknown>> {
+    return await this.requestHelper('GET', '/helper/audio/capture/status')
+  }
+
+  async audioCaptureStart(params: {
+    appId: string
+    source: 'mic' | 'system' | 'both'
+    outputWavPath: string
+    targetPid?: number
+    silenceMs?: number
+    maxSegmentMs?: number
+  }): Promise<{
+    status: number
+    ok: boolean
+    data: Record<string, unknown>
+  }> {
+    return await this.requestHelperRaw('POST', '/helper/audio/capture/start', params)
+  }
+
+  async audioCapturePause(): Promise<Record<string, unknown>> {
+    return await this.requestHelper('POST', '/helper/audio/capture/pause', {})
+  }
+
+  async audioCaptureResume(): Promise<Record<string, unknown>> {
+    return await this.requestHelper('POST', '/helper/audio/capture/resume', {})
+  }
+
+  async audioCaptureStop(): Promise<Record<string, unknown>> {
+    return await this.requestHelper('POST', '/helper/audio/capture/stop', {})
+  }
+
+  async audioCaptureCancel(): Promise<{ ok: boolean }> {
+    return await this.requestHelper('POST', '/helper/audio/capture/cancel', {})
+  }
+
+  async audioDecode(
+    params: { inputPath: string; outputWavPath: string },
+    options?: { signal?: AbortSignal },
+  ): Promise<{
+    ok: boolean
+    wavPath?: string
+    durationMs?: number
+    byteLength?: number
+    sampleRate?: number
+    channels?: number
+    silencePointsMs?: number[]
+    code?: string
+    error?: string
+  }> {
+    const res = await this.requestHelperRaw<Record<string, unknown>>(
+      'POST',
+      '/helper/audio/decode',
+      params,
+      { timeoutMs: 300_000, signal: options?.signal },
+    )
+    if (!res.ok || res.data.ok === false) {
+      return {
+        ok: false,
+        code: typeof res.data.code === 'string' ? res.data.code : 'DECODE_FAILED',
+        error:
+          typeof res.data.error === 'string'
+            ? res.data.error
+            : `Audio decode failed (HTTP ${res.status}).`,
+      }
+    }
+    return {
+      ok: true,
+      wavPath: typeof res.data.wavPath === 'string' ? res.data.wavPath : params.outputWavPath,
+      durationMs: typeof res.data.durationMs === 'number' ? res.data.durationMs : 0,
+      byteLength: typeof res.data.byteLength === 'number' ? res.data.byteLength : 0,
+      sampleRate: typeof res.data.sampleRate === 'number' ? res.data.sampleRate : 16000,
+      channels: typeof res.data.channels === 'number' ? res.data.channels : 1,
+      silencePointsMs: Array.isArray(res.data.silencePointsMs)
+        ? res.data.silencePointsMs.filter((n): n is number => typeof n === 'number')
+        : [],
+    }
   }
 
   async syncHotkeys(

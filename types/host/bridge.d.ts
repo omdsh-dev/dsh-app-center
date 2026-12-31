@@ -180,6 +180,8 @@ export declare class CapabilityBridge {
     private readonly wsClients;
     private readonly wsAppWaiters;
     private readonly autoListenOptions;
+    private readonly audioCaptureOptions;
+    private readonly audioSegmentQueues;
     private readonly pendingUiCapabilities;
     private capabilitiesProvider;
     private readonly onPendingNav?;

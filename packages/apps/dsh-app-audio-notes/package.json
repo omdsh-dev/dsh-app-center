@@ -1,0 +1,81 @@
+{
+  "name": "dsh-app-audio-notes",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "听记：支持拖入音视频、麦克风、macOS 系统内录与双轨组合录制，边录边实时区分「我/对方」转写，内置多场景要点纪要、保原文精修、时间戳溯源 AI 提问、跨录音 FTS5 全局检索与悬浮胶囊。",
+  "license": "MIT",
+  "homepage": "https://github.com/omdsh-dev/dsh-app-center/tree/main/packages/apps/dsh-app-audio-notes#readme",
+  "bugs": {
+    "url": "https://github.com/omdsh-dev/dsh-app-center/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omdsh-dev/dsh-app-center.git",
+    "directory": "packages/apps/dsh-app-audio-notes"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-app",
+    "deepseek-harness",
+    "deepseek-harness-plugin",
+    "dsh-app-center",
+    "macos",
+    "audio-notes",
+    "transcription"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.4.0-rc.1"
+  },
+  "scripts": {
+    "build": "node app/scripts/build.mjs",
+    "typecheck": "node app/scripts/build.mjs --typecheck-only",
+    "check": "node app/scripts/build.mjs --check",
+    "test": "node --test app/scripts/test-audio-notes.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "app",
+    "app/ui/dist"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "darwin"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-typert-registry"
+      ]
+    }
+  },
+  "dependencies": {
+    "dsh-app-center": "^0.10.0"
+  },
+  "devDependencies": {
+    "lucide-react": "^1.96.0"
+  }
+}

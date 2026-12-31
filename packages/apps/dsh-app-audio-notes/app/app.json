@@ -1,0 +1,334 @@
+{
+  "schemaVersion": 2,
+  "id": "audio-notes",
+  "packageName": "dsh-app-audio-notes",
+  "name": "听记",
+  "description": "现代 AI 语音与音视频听记工作台：支持拖入音视频自动抽音轨、麦克风录制、macOS 系统内录（含单应用锁定）与双轨组合录制；边录边实时区分「我 / 对方」出字幕，内置多场景要点纪要与待办、保原文精修可读版、时间戳溯源 AI 提问、跨录音全文检索问答、迷你悬浮胶囊及一键存入随记。",
+  "version": "1.0.0",
+  "category": "productivity",
+  "highlights": [
+    "麦克风 / macOS 内录（支持锁定单个应用）/ 组合双轨实时录制与音视频拖入",
+    "边录边实时字幕并自动区分「我」与「对方 / 系统声」，点击任意文字秒跳回放",
+    "5 大场景要点纪要与可勾选待办 + 保原文精修可读版 + 划词/跨录音溯源 AI 提问",
+    "迷你录音悬浮胶囊（Alt+Shift+T）+ 一键存入随记 + 导出 Markdown / SRT / 音频"
+  ],
+  "icon": "icon.svg",
+  "displayMode": "sidebar",
+  "hasMainView": true,
+  "runtime": {
+    "type": "native-shell",
+    "entry": "ui/index.html",
+    "window": {
+      "width": 1280,
+      "height": 800,
+      "minWidth": 900,
+      "minHeight": 580,
+      "resizable": true,
+      "showOnLaunch": true,
+      "hideOnClose": false,
+      "title": "听记",
+      "titleBarStyle": "hiddenInset",
+      "quickEdit": true
+    },
+    "floating": {
+      "enabled": true,
+      "entry": "ui/floating.html",
+      "width": 340,
+      "height": 46,
+      "mode": "capsule",
+      "alwaysOnTop": true,
+      "shortcut": "Alt+Shift+T",
+      "title": "听记悬浮胶囊"
+    },
+    "tray": {
+      "enabled": false
+    },
+    "hotkeys": [
+      {
+        "id": "audio-notes-capsule",
+        "shortcut": "Alt+Shift+T",
+        "action": "toggle-floating",
+        "label": "呼出听记录音悬浮胶囊"
+      }
+    ]
+  },
+  "capabilities": {
+    "agent": true,
+    "workspace": true,
+    "stt": true,
+    "tts": false,
+    "cua": false,
+    "schedule": false,
+    "mcp": false,
+    "skills": false
+  },
+  "permissions": {
+    "cuaPolicy": "ask"
+  },
+  "settings": [
+    {
+      "key": "defaultSource",
+      "type": "select",
+      "label": "默认录音来源",
+      "description": "新建录制时默认选中的音频捕获方式。",
+      "group": "录制与转写",
+      "default": "both",
+      "options": [
+        { "value": "both", "label": "组合录制（麦克风 + Mac 声音）" },
+        { "value": "mic", "label": "仅录制麦克风" },
+        { "value": "system", "label": "仅录制 Mac 内声音" }
+      ]
+    },
+    {
+      "key": "defaultLanguage",
+      "type": "select",
+      "label": "默认转写语言",
+      "description": "传递给语音识别引擎的默认语言提示。",
+      "group": "录制与转写",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "自动检测（中英混合推荐）" },
+        { "value": "zh", "label": "简体中文" },
+        { "value": "en", "label": "English" }
+      ]
+    },
+    {
+      "key": "defaultSummaryTemplate",
+      "type": "select",
+      "label": "默认要点纪要模板",
+      "description": "点击生成要点时默认套用的结构化纪要场景模板。",
+      "group": "AI 整理",
+      "default": "general",
+      "options": [
+        { "value": "general", "label": "智能通用要点" },
+        { "value": "meeting", "label": "会议纪要与待办" },
+        { "value": "podcast", "label": "播客与视频笔记" },
+        { "value": "lecture", "label": "课程讲义与考点" },
+        { "value": "interview", "label": "访谈与调研整理" }
+      ]
+    },
+    {
+      "key": "autoSummarizeOnStop",
+      "type": "boolean",
+      "label": "录音或导入完成后自动提炼要点",
+      "description": "在录音结束或音视频转写完成后，自动生成标题、标签与核心要点纪要。",
+      "group": "AI 整理",
+      "default": true
+    },
+    {
+      "key": "customGlossary",
+      "type": "string",
+      "label": "专属术语词表（可选）",
+      "description": "用逗号分隔专有名词、人名或缩写（如 DeepSeek, Cordis, OKR），精修可读版与要点生成时自动优先校正。",
+      "group": "AI 整理",
+      "default": "",
+      "placeholder": "如 DeepSeek, Cordis, Typert, Q3复盘"
+    }
+  ],
+  "provides": {
+    "actions": [
+      {
+        "name": "searchTranscripts",
+        "title": "检索历史听记",
+        "description": "基于本地 SQLite FTS5 全文索引，无需打开听记界面即可按关键词、来源或时间快速检索全部历史录音与导入音视频的转写片段与要点。",
+        "mode": "headless",
+        "handler": "handlers/search-transcripts.mjs",
+        "readOnly": true,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 10000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "搜索关键词（匹配标题、标签、要点摘要与全部逐字稿分段；留空返回最近听记）"
+            },
+            "source": {
+              "type": "string",
+              "enum": ["all", "mic", "system", "both", "import"],
+              "default": "all",
+              "description": "按来源筛选：all / mic / system / both / import"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "最多返回条数（默认 10，最大 50）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "records": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "title": { "type": "string" },
+                  "source": { "type": "string" },
+                  "durationMs": { "type": "integer" },
+                  "createdAt": { "type": "string" },
+                  "tags": { "type": "array", "items": { "type": "string" } },
+                  "summary": { "type": "string" },
+                  "matches": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "segmentId": { "type": "string" },
+                        "startMs": { "type": "integer" },
+                        "speaker": { "type": "string" },
+                        "snippet": { "type": "string" }
+                      }
+                    }
+                  }
+                },
+                "required": ["id", "title", "source", "durationMs", "createdAt"]
+              }
+            },
+            "total": { "type": "integer" }
+          },
+          "required": ["records", "total"]
+        }
+      },
+      {
+        "name": "importAudio",
+        "title": "静默导入并转写音视频",
+        "description": "无需打开听记窗口，在后台直接将本地音频（mp3/m4a/wav/flac/aac/ogg 等）或视频（mp4/mov/mkv/webm）导入听记、分段转写落盘并同步全文索引。",
+        "mode": "headless",
+        "handler": "handlers/import-audio.mjs",
+        "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 300000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "filePath": {
+              "type": "string",
+              "description": "本地音频或视频文件绝对路径"
+            },
+            "title": {
+              "type": "string",
+              "description": "可选：自定义听记标题（留空默认取文件名）"
+            },
+            "language": {
+              "type": "string",
+              "description": "可选：转写语言提示（如 zh / en）"
+            },
+            "tags": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "可选：附加标签列表"
+            }
+          },
+          "required": ["filePath"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "imported": { "type": "boolean" },
+            "id": { "type": "string" },
+            "title": { "type": "string" },
+            "durationMs": { "type": "integer" },
+            "segmentCount": { "type": "integer" },
+            "excerpt": { "type": "string" },
+            "audioPath": { "type": "string" }
+          },
+          "required": ["imported", "id", "title", "durationMs", "segmentCount"]
+        }
+      },
+      {
+        "name": "openRecord",
+        "title": "打开指定听记",
+        "description": "在听记界面中打开指定记录，可选直接定位并跳播到对应时间戳（秒或毫秒）或高亮关键词。",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 15000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "听记记录 ID"
+            },
+            "query": {
+              "type": "string",
+              "description": "可选：未传 id 时按标题关键词查找最近匹配记录，或用于正文高亮"
+            },
+            "seekMs": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "可选：打开后直接跳播定位的毫秒时间戳"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "opened": { "type": "boolean" },
+            "id": { "type": "string" },
+            "title": { "type": "string" },
+            "seekMs": { "type": "integer" }
+          },
+          "required": ["opened", "id", "title"]
+        }
+      },
+      {
+        "name": "startRecording",
+        "title": "一键唤醒开始听记录制",
+        "description": "立即唤醒听记并按指定音源（麦克风、Mac 系统内录或双轨组合录制）开始实时录音转写。",
+        "mode": "ui-rpc",
+        "wakeMode": "auto",
+        "readOnly": false,
+        "allowOtherApps": true,
+        "allowDsh": false,
+        "allowPlugins": true,
+        "timeoutMs": 15000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "enum": ["mic", "system", "both"],
+              "default": "both",
+              "description": "录音来源：mic（麦克风）、system（Mac 内声音）、both（组合录制）"
+            },
+            "title": {
+              "type": "string",
+              "description": "可选：本次听记标题"
+            },
+            "targetAppName": {
+              "type": "string",
+              "description": "可选：当包含系统内录时，按名称匹配锁定单个运行中的应用（如 腾讯会议 / Zoom / Chrome）"
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "started": { "type": "boolean" },
+            "recordId": { "type": "string" },
+            "source": { "type": "string" },
+            "title": { "type": "string" }
+          },
+          "required": ["started", "recordId", "source"]
+        }
+      }
+    ]
+  }
+}

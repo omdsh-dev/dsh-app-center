@@ -22,7 +22,7 @@
 - **屏幕捕获与剪贴板底座**：`POST /v1/capture/screen`（围栏落盘 `<appDir>/data/captures/`）与 `GET /v1/capture/clipboard`（`DSHApp.capture.{screen,clipboard}`）。
 - **实时多会话 Timeline 总控与快捷指令**：`GET /v1/dsh/live-sessions`、`POST /v1/dsh/prompt-session` 与 WS 250ms 防抖 `dsh:timeline-update`（`DSHApp.dsh.{listLiveSessions,promptSession,subscribeLiveSessions}`）。
 - **开放截图快捷动作协议、声明式 `preCapture` 热键与共享 DAG 底座**：`uiContexts: ["screenshot"]` + `screenshotMeta`、`ctx.appCenter.registerScreenshotAction`、Bridge `/v1/screenshot-actions/*`、声明式 `preCapture: 'region' | 'screen'` 与共享 `WorkflowDagCanvas` / `runWorkflowDag`。
-- **6 款内置旗舰应用全部落地**：**随记**（`knowledge-studio`）、**论文阅读**（`paper-reader`）、**执行悬浮窗**（`live-island`）、**智能截图**（`snap-pilot`）、**智流**（`flow-pilot`）与 **实战演练**（`rehearsal-coach`）。
+- **7 款内置旗舰应用全部落地**：**随记**（`knowledge-studio`）、**论文阅读**（`paper-reader`）、**执行悬浮窗**（`live-island`）、**智能截图**（`snap-pilot`）、**智流**（`flow-pilot`）、**实战演练**（`rehearsal-coach`）与 **听记**（`audio-notes`，配套原生 macOS CoreAudio Process Tap / ScreenCaptureKit 系统内录与 `DSHApp.audio.*` 通用多轨录制/解码/Range 流式播控底座）。
 
 ## 已完成（`0.8.0` – `0.9.0` 原生 Cordis 4.3 + Typert 5 域服务 + 能力精细治理 + DSH 委派 + Helper 架构）
 

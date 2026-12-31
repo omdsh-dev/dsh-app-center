@@ -71,6 +71,7 @@ export function buildSmartRecommendations(
   const fp = byId.get('flow-pilot')
   const rc = byId.get('rehearsal-coach')
   const li = byId.get('live-island')
+  const an = byId.get('audio-notes')
 
   // 1. Dynamic cross-APP flagship combinations
   if (pr && ks) {
@@ -107,6 +108,21 @@ export function buildSmartRecommendations(
       badge: `${fp.name} + ${ks.name}`,
       prompt: formatText(t, 'smartRecComboFlowNotesPrompt', { flow: fp.name, notes: ks.name }),
       chips: [createAppContextChip(fp), createAppContextChip(ks)],
+    })
+  }
+  if (an && ks) {
+    pushCompose({
+      id: 'combo-audio-notes-suiji',
+      category: 'compose',
+      iconKind: 'layers',
+      title: t('smartRecComboAudioNotesTitle'),
+      description: t('smartRecComboAudioNotesDesc'),
+      badge: `${an.name} + ${ks.name}`,
+      prompt: formatText(t, 'smartRecComboAudioNotesPrompt', {
+        audio: an.name,
+        notes: ks.name,
+      }),
+      chips: [createAppContextChip(an), createAppContextChip(ks)],
     })
   }
   if (rc && ks) {
@@ -205,6 +221,7 @@ export function buildSmartRecommendations(
     'flow-pilot',
     'rehearsal-coach',
     'live-island',
+    'audio-notes',
   ])
   const modify: SmartRecommendationItem[] = []
   const usedModifyAppIds = new Set<string>()
@@ -264,6 +281,14 @@ export function buildSmartRecommendations(
       title: formatText(t, 'smartRecModFlowTitle', { app: fp.name }),
       description: t('smartRecModFlowDesc'),
       prompt: formatText(t, 'smartRecModFlowPrompt', { app: fp.name }),
+    })
+  }
+  if (an) {
+    pushModify(an, {
+      id: 'mod-audio-notes',
+      title: formatText(t, 'smartRecModAudioNotesTitle', { app: an.name }),
+      description: t('smartRecModAudioNotesDesc'),
+      prompt: formatText(t, 'smartRecModAudioNotesPrompt', { app: an.name }),
     })
   }
   if (rc) {

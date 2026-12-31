@@ -279,7 +279,7 @@ export interface CaptureScreenResult {
   savedPath?: string
   relativePath?: string
   code?: string
-  permission?: 'microphone' | 'screen-recording' | 'accessibility'
+  permission?: 'microphone' | 'system-audio' | 'screen-recording' | 'accessibility'
   error?: string
 }
 
@@ -1277,6 +1277,171 @@ export declare class DSHBridgeError extends Error {
   constructor(code: string, message: string, status?: number, details?: unknown)
 }
 
+export type AudioCaptureSource = 'mic' | 'system' | 'both'
+
+export interface AudioProcessSourceInfo {
+  pid: number
+  name: string
+  bundleId?: string
+  isAudioActive?: boolean
+}
+
+export interface AudioSourcesResult {
+  ok: boolean
+  systemAudioSupported: boolean
+  systemAudioBackend?: 'coreaudio-tap' | 'screencapturekit'
+  micPermission?: string
+  screenRecordingGranted?: boolean
+  microphones: Array<{ id: string; name: string }>
+  apps: AudioProcessSourceInfo[]
+}
+
+export interface AudioCaptureStartOptions {
+  source?: AudioCaptureSource
+  recordId?: string
+  targetPid?: number
+  silenceMs?: number
+  maxSegmentMs?: number
+  transcribe?: boolean
+  language?: string
+  provider?: string
+}
+
+export interface AudioCaptureEvent {
+  type: 'audio:capture'
+  event:
+    | 'started'
+    | 'level'
+    | 'segment-pending'
+    | 'segment-transcribed'
+    | 'segment-error'
+    | 'paused'
+    | 'resumed'
+    | 'stopped'
+    | 'canceled'
+    | 'error'
+  appId?: string
+  captureId?: string
+  recordId?: string
+  source?: AudioCaptureSource
+  track?: 'mic' | 'system'
+  segmentIndex?: number
+  startMs?: number
+  endMs?: number
+  durationMs?: number
+  micLevel?: number
+  systemLevel?: number
+  paused?: boolean
+  text?: string
+  relAudioPath?: string
+  audioPath?: string
+  error?: string
+  ts: number
+}
+
+export interface AudioImportSegment {
+  index: number
+  startMs: number
+  endMs: number
+  durationMs: number
+  text: string
+  error?: string
+}
+
+export interface AudioImportEvent {
+  type: 'audio:import'
+  appId?: string
+  recordId?: string
+  jobId: string
+  phase: 'decoding' | 'chunking' | 'transcribing' | 'done' | 'error'
+  message?: string
+  completedChunks?: number
+  totalChunks?: number
+  durationMs?: number
+  segmentCount?: number
+  segment?: AudioImportSegment
+  error?: string
+  ts: number
+}
+
+export interface DSHAudioAPI {
+  listSources(): Promise<AudioSourcesResult>
+  startCapture(opts?: AudioCaptureStartOptions): Promise<{
+    ok: boolean
+    captureId?: string
+    recordId?: string
+    source?: AudioCaptureSource
+    relAudioPath?: string
+    audioPath?: string
+    systemAudioBackend?: 'coreaudio-tap' | 'screencapturekit'
+    code?: string
+    permission?: 'microphone' | 'system-audio' | 'screen-recording'
+    error?: string
+  }>
+  pauseCapture(): Promise<{ ok: boolean; active?: boolean; paused?: boolean; durationMs?: number }>
+  resumeCapture(): Promise<{ ok: boolean; active?: boolean; paused?: boolean; durationMs?: number }>
+  stopCapture(): Promise<{
+    ok: boolean
+    active?: boolean
+    captureId?: string
+    recordId?: string
+    relAudioPath?: string
+    audioPath?: string
+    durationMs?: number
+    byteLength?: number
+  }>
+  cancelCapture(): Promise<{ ok: boolean }>
+  getCaptureStatus(): Promise<{
+    ok: boolean
+    active: boolean
+    paused: boolean
+    source?: AudioCaptureSource
+    captureId?: string
+    recordId?: string
+    relAudioPath?: string
+    durationMs: number
+    micLevel: number
+    systemLevel: number
+  }>
+  onCaptureEvent(listener: (ev: AudioCaptureEvent) => void): Unsubscribe
+  uploadFile(
+    fileOrBytes: Blob | File | ArrayBuffer | Uint8Array,
+    fileName?: string,
+    opts?: { recordId?: string },
+  ): Promise<{
+    ok: boolean
+    recordId: string
+    fileName: string
+    relAudioPath: string
+    audioPath: string
+    byteLength: number
+  }>
+  importAndTranscribe(opts: {
+    filePath: string
+    recordId?: string
+    jobId?: string
+    language?: string
+    provider?: string
+    copyOriginal?: boolean
+  }): Promise<{
+    ok: boolean
+    jobId: string
+    recordId: string
+    relAudioPath: string
+    audioPath: string
+    fileName: string
+    durationMs: number
+    decoder: string
+    segments: AudioImportSegment[]
+    fullText: string
+  }>
+  onImportEvent(listener: (ev: AudioImportEvent) => void): Unsubscribe
+  getStreamUrl(relOrDataPath: string): Promise<string>
+  openPermissionSettings(
+    permission: 'microphone' | 'system-audio' | 'screen-recording' | 'accessibility',
+  ): Promise<{ ok: boolean; permission: string }>
+}
+
 export interface DSHAppClient {
   readonly isNativeShell: boolean
   readonly isEmbedded: boolean
@@ -1323,6 +1488,7 @@ export interface DSHAppClient {
     startRecording(opts?: STTRecordOptions): Promise<STTRecordingHandle>
     recordAndTranscribe(opts?: STTRecordOptions): Promise<Record<string, unknown>>
   }
+  audio: DSHAudioAPI
   tts: {
     synthesize(opts: TTSSynthesizeOptions): Promise<{ audioBase64: string; mimeType: string; byteLength?: number; [k: string]: unknown }>
     speak(text: string, opts?: TTSSpeakOptions): Promise<{ ok: boolean; mimeType?: string; aborted?: boolean }>

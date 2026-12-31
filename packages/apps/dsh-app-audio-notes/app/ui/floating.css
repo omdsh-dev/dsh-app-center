@@ -1,0 +1,305 @@
+/* 听记迷你悬浮胶囊 — Exact 340×46 (expanded 340×126) Zero Double-Border HUD */
+:root {
+  color-scheme: light dark;
+  --an-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --an-cap-bg: #FFFFFF;
+  --an-cap-subtle: #F2F4F7;
+  --an-cap-hover: rgba(15, 23, 42, 0.06);
+  --an-cap-border: rgba(15, 23, 42, 0.09);
+  --an-cap-text: #14161A;
+  --an-cap-muted: #525866;
+  --an-cap-accent: #4176E6;
+  --an-cap-accent-hover: #3464CC;
+  --an-cap-on-accent: #FFFFFF;
+  --an-cap-danger: #C6363C;
+  --an-cap-warning: #B4690E;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --an-cap-bg: #17181B;
+    --an-cap-subtle: #202227;
+    --an-cap-hover: rgba(255, 255, 255, 0.08);
+    --an-cap-border: rgba(255, 255, 255, 0.10);
+    --an-cap-text: #F0F2F5;
+    --an-cap-muted: #A4ABB7;
+    --an-cap-accent: #7AAAFF;
+    --an-cap-accent-hover: #90B8FF;
+    --an-cap-on-accent: #0D1117;
+    --an-cap-danger: #F0656D;
+    --an-cap-warning: #E5A33C;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --an-cap-bg: #17181B;
+  --an-cap-subtle: #202227;
+  --an-cap-hover: rgba(255, 255, 255, 0.08);
+  --an-cap-border: rgba(255, 255, 255, 0.10);
+  --an-cap-text: #F0F2F5;
+  --an-cap-muted: #A4ABB7;
+  --an-cap-accent: #7AAAFF;
+  --an-cap-accent-hover: #90B8FF;
+  --an-cap-on-accent: #0D1117;
+  --an-cap-danger: #F0656D;
+  --an-cap-warning: #E5A33C;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+body.dsh-floating-body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--an-cap-text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+.an-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.an-capsule-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--an-cap-bg);
+  border-radius: 10px;
+  border: 0;
+  box-shadow: none;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.an-capsule-bar {
+  flex: none;
+  width: 100%;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  padding: 0 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  -webkit-app-region: drag;
+}
+
+.an-capsule-bar button {
+  -webkit-app-region: no-drag;
+}
+
+.an-cap-left {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.an-cap-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--an-cap-danger);
+  animation: an-cap-pulse 1.4s ease-in-out infinite;
+}
+
+.an-cap-dot.is-paused {
+  background: var(--an-cap-warning);
+  animation: none;
+}
+
+@keyframes an-cap-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.an-cap-eq {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 16px;
+}
+
+.an-cap-eq span {
+  width: 2.5px;
+  min-height: 3px;
+  border-radius: 999px;
+  background: var(--an-cap-accent);
+  transition: height 80ms linear;
+}
+
+.an-cap-time {
+  flex: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--an-cap-text);
+  white-space: nowrap;
+}
+
+.an-cap-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.an-cap-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--an-cap-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 120ms var(--an-ease), color 120ms var(--an-ease);
+}
+
+.an-cap-btn svg {
+  display: block;
+  flex: none;
+}
+
+.an-cap-btn:hover {
+  background: var(--an-cap-hover);
+  color: var(--an-cap-text);
+}
+
+.an-cap-btn.is-stop {
+  background: var(--an-cap-danger);
+  color: #FFFFFF;
+}
+
+.an-cap-btn.is-stop:hover {
+  opacity: 0.9;
+}
+
+.an-cap-btn.is-flash {
+  color: var(--an-cap-warning);
+  background: var(--an-cap-hover);
+}
+
+.an-cap-src-chip {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--an-cap-border);
+  background: var(--an-cap-subtle);
+  color: var(--an-cap-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.an-cap-src-chip:hover {
+  background: var(--an-cap-hover);
+}
+
+.an-cap-start-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin: 0;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--an-cap-accent);
+  color: var(--an-cap-on-accent);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.an-cap-start-btn:hover {
+  background: var(--an-cap-accent-hover);
+}
+
+.an-cap-start-btn .an-cap-dot {
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  animation: none;
+}
+
+.an-capsule-caption {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--an-cap-border);
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.48;
+  overflow: hidden;
+}
+
+.an-cap-speaker {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--an-cap-subtle);
+  color: var(--an-cap-accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.an-cap-text {
+  color: var(--an-cap-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.an-cap-placeholder {
+  color: var(--an-cap-muted);
+}

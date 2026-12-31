@@ -8,11 +8,23 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  copyFileSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import type { Duplex } from 'node:stream'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import {
   DEFAULT_LLM_MAX_CONCURRENCY,
@@ -67,6 +79,11 @@ import {
   runDeepSeekOcr,
   runDeepSeekSearch,
 } from './deepseek-api.ts'
+import {
+  MAX_AUDIO_UPLOAD_BYTES,
+  serveAudioStreamWithRange,
+  transcribeAudioFilePipeline,
+} from './audio-pipeline.ts'
 import { appendLiveStreamDraft, type LiveActivityTracker } from './live-activity.ts'
 import {
   normalizeCaptureRegion,
@@ -3579,6 +3596,20 @@ export class CapabilityBridge {
       provider?: string
     }
   >()
+  private readonly audioCaptureOptions = new Map<
+    string,
+    {
+      captureId: string
+      recordId?: string
+      source: 'mic' | 'system' | 'both'
+      wavPath: string
+      relWavPath: string
+      transcribe: boolean
+      language?: string
+      provider?: string
+    }
+  >()
+  private readonly audioSegmentQueues = new Map<string, Promise<void>>()
   private readonly pendingUiCapabilities = new Map<
     string,
     {
@@ -7418,8 +7449,9 @@ export class CapabilityBridge {
 
   private setCorsHeaders(res: ServerResponse): void {
     res.setHeader('Access-Control-Allow-Origin', '*')
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-DSH-App-Id')
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-DSH-App-Id, Range')
+    res.setHeader('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS')
   }
 
   private sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -8086,6 +8118,155 @@ export class CapabilityBridge {
               clearTimeout(timer)
             }
           })()
+          return
+        } else if (evType === 'audio-level' && targetAppId) {
+          const captureId = typeof body.captureId === 'string' ? body.captureId : undefined
+          const capOpts = this.audioCaptureOptions.get(targetAppId)
+          this.broadcastToApp(targetAppId, {
+            type: 'audio:capture',
+            event: 'level',
+            appId: targetAppId,
+            ...(captureId ? { captureId } : {}),
+            ...(capOpts?.recordId ? { recordId: capOpts.recordId } : {}),
+            micLevel: typeof body.micLevel === 'number' ? body.micLevel : 0,
+            systemLevel: typeof body.systemLevel === 'number' ? body.systemLevel : 0,
+            durationMs: typeof body.durationMs === 'number' ? body.durationMs : 0,
+            paused: body.paused === true,
+            ts: typeof body.ts === 'number' ? body.ts : Date.now(),
+          })
+          this.sendJson(res, 200, { ok: true, type: evType, forwarded: true })
+          return
+        } else if (evType === 'audio-error' && targetAppId) {
+          const captureId = typeof body.captureId === 'string' ? body.captureId : undefined
+          const capOpts = this.audioCaptureOptions.get(targetAppId)
+          this.broadcastToApp(targetAppId, {
+            type: 'audio:capture',
+            event: 'error',
+            appId: targetAppId,
+            ...(captureId ? { captureId } : {}),
+            ...(capOpts?.recordId ? { recordId: capOpts.recordId } : {}),
+            error: typeof body.error === 'string' ? body.error : 'Audio capture error',
+            ts: typeof body.ts === 'number' ? body.ts : Date.now(),
+          })
+          this.sendJson(res, 200, { ok: true, type: evType, forwarded: true })
+          return
+        } else if (evType === 'audio-segment' && targetAppId) {
+          const captureId = typeof body.captureId === 'string' ? body.captureId : ''
+          const track = body.track === 'system' ? 'system' : 'mic'
+          const segmentIndex =
+            typeof body.segmentIndex === 'number' && Number.isFinite(body.segmentIndex)
+              ? body.segmentIndex
+              : 0
+          const startMs =
+            typeof body.startMs === 'number' && Number.isFinite(body.startMs) ? body.startMs : 0
+          const endMs =
+            typeof body.endMs === 'number' && Number.isFinite(body.endMs) ? body.endMs : startMs
+          const durationMs =
+            typeof body.durationMs === 'number' && Number.isFinite(body.durationMs)
+              ? body.durationMs
+              : Math.max(0, endMs - startMs)
+          const wavBase64 = typeof body.wavBase64 === 'string' ? body.wavBase64 : ''
+          const ts = typeof body.ts === 'number' ? body.ts : Date.now()
+          const capOpts = this.audioCaptureOptions.get(targetAppId)
+          const recordId = capOpts?.recordId
+
+          // Respond immediately so Helper webhook never stalls on STT latency
+          this.sendJson(res, 200, { ok: true, type: evType, accepted: true })
+
+          this.broadcastToApp(targetAppId, {
+            type: 'audio:capture',
+            event: 'segment-pending',
+            appId: targetAppId,
+            captureId,
+            ...(recordId ? { recordId } : {}),
+            track,
+            segmentIndex,
+            startMs,
+            endMs,
+            durationMs,
+            ts,
+          })
+
+          if (capOpts && capOpts.transcribe === false) {
+            return
+          }
+
+          const queueKey = `${targetAppId}:${captureId || 'default'}`
+          const prev = this.audioSegmentQueues.get(queueKey) ?? Promise.resolve()
+          const next = prev
+            .catch(() => {})
+            .then(async () => {
+              if (!wavBase64) return
+              const speech = getHostService<DshSpeechController>(this.ctx, 'speechController')
+              if (!speech) {
+                this.broadcastToApp(targetAppId, {
+                  type: 'audio:capture',
+                  event: 'segment-error',
+                  appId: targetAppId,
+                  captureId,
+                  ...(recordId ? { recordId } : {}),
+                  track,
+                  segmentIndex,
+                  startMs,
+                  endMs,
+                  durationMs,
+                  error: 'DSH speechController (STT) is not available.',
+                  ts: Date.now(),
+                })
+                return
+              }
+              const ac = new AbortController()
+              const timer = setTimeout(() => ac.abort(), 60_000)
+              if (typeof timer.unref === 'function') timer.unref()
+              try {
+                const tr = await speech.transcribe(
+                  {
+                    audioBase64: wavBase64,
+                    ...(capOpts?.language ? { language: capOpts.language } : {}),
+                    ...(capOpts?.provider ? { provider: capOpts.provider } : {}),
+                  },
+                  ac.signal,
+                )
+                const text =
+                  typeof tr?.text === 'string'
+                    ? tr.text.trim()
+                    : typeof tr?.transcript === 'string'
+                      ? tr.transcript.trim()
+                      : ''
+                this.broadcastToApp(targetAppId, {
+                  type: 'audio:capture',
+                  event: 'segment-transcribed',
+                  appId: targetAppId,
+                  captureId,
+                  ...(recordId ? { recordId } : {}),
+                  track,
+                  segmentIndex,
+                  startMs,
+                  endMs,
+                  durationMs,
+                  text,
+                  ts: Date.now(),
+                })
+              } catch (err) {
+                this.broadcastToApp(targetAppId, {
+                  type: 'audio:capture',
+                  event: 'segment-error',
+                  appId: targetAppId,
+                  captureId,
+                  ...(recordId ? { recordId } : {}),
+                  track,
+                  segmentIndex,
+                  startMs,
+                  endMs,
+                  durationMs,
+                  error: err instanceof Error ? err.message : String(err),
+                  ts: Date.now(),
+                })
+              } finally {
+                clearTimeout(timer)
+              }
+            })
+          this.audioSegmentQueues.set(queueKey, next)
           return
         }
 
@@ -10538,6 +10719,486 @@ export class CapabilityBridge {
         try {
           const stopped = await this.helperManager.stopAutoListen()
           this.sendJson(res, 200, { ok: true, ...stopped })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      /* -------- Multi-Track Audio Capture, Import/Decode & Range Streaming (`/v1/audio/*`) -------- */
+      if (pathname === '/v1/audio/sources' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.listSources', 'List audio capture sources'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const sources = await this.helperManager.audioListSources()
+          this.sendJson(res, 200, sources)
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/capture/status' && method === 'GET') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.captureStatus', 'Read audio capture status'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const st = await this.helperManager.audioCaptureStatus()
+          const meta = this.audioCaptureOptions.get(appId)
+          this.sendJson(res, 200, {
+            ...st,
+            ...(meta?.recordId ? { recordId: meta.recordId } : {}),
+            ...(meta?.relWavPath ? { relAudioPath: meta.relWavPath } : {}),
+          })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/capture/start' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.captureStart', 'Start multi-track audio capture'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const source =
+          body.source === 'mic' || body.source === 'system' || body.source === 'both'
+            ? body.source
+            : 'both'
+        const rawRecordId =
+          typeof body.recordId === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(body.recordId.trim())
+            ? body.recordId.trim()
+            : `rec-${Date.now()}-${randomBytes(3).toString('hex')}`
+        const appDir = this.registry.getAppDir(appId)
+        const audioDir = resolve(appDir, 'data', 'audio')
+        mkdirSync(audioDir, { recursive: true })
+        const relWavPath = `data/audio/${rawRecordId}.wav`
+        const outputWavPath = resolve(appDir, relWavPath)
+        const targetPid =
+          typeof body.targetPid === 'number' && Number.isFinite(body.targetPid) && body.targetPid > 0
+            ? Math.floor(body.targetPid)
+            : undefined
+        const silenceMs =
+          typeof body.silenceMs === 'number' && Number.isFinite(body.silenceMs)
+            ? body.silenceMs
+            : undefined
+        const maxSegmentMs =
+          typeof body.maxSegmentMs === 'number' && Number.isFinite(body.maxSegmentMs)
+            ? body.maxSegmentMs
+            : undefined
+        const transcribe = body.transcribe !== false
+        const language =
+          typeof body.language === 'string' && body.language.trim() ? body.language.trim() : undefined
+        const provider =
+          typeof body.provider === 'string' && body.provider.trim() ? body.provider.trim() : undefined
+
+        try {
+          const started = await this.helperManager.audioCaptureStart({
+            appId,
+            source,
+            outputWavPath,
+            ...(targetPid ? { targetPid } : {}),
+            ...(silenceMs ? { silenceMs } : {}),
+            ...(maxSegmentMs ? { maxSegmentMs } : {}),
+          })
+          if (!started.ok || started.data.ok === false) {
+            this.sendJson(res, started.status >= 400 ? started.status : 500, {
+              ok: false,
+              ...started.data,
+            })
+            return
+          }
+          const captureId =
+            typeof started.data.captureId === 'string' ? started.data.captureId : randomUUID()
+          this.audioCaptureOptions.set(appId, {
+            captureId,
+            recordId: rawRecordId,
+            source,
+            wavPath: outputWavPath,
+            relWavPath,
+            transcribe,
+            ...(language ? { language } : {}),
+            ...(provider ? { provider } : {}),
+          })
+          this.broadcastToApp(appId, {
+            type: 'audio:capture',
+            event: 'started',
+            appId,
+            captureId,
+            recordId: rawRecordId,
+            source,
+            relAudioPath: relWavPath,
+            audioPath: outputWavPath,
+            ts: Date.now(),
+          })
+          this.sendJson(res, 200, {
+            ok: true,
+            ...started.data,
+            captureId,
+            recordId: rawRecordId,
+            relAudioPath: relWavPath,
+            audioPath: outputWavPath,
+          })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/capture/pause' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.capturePause', 'Pause audio capture'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const paused = await this.helperManager.audioCapturePause()
+          const meta = this.audioCaptureOptions.get(appId)
+          this.broadcastToApp(appId, {
+            type: 'audio:capture',
+            event: 'paused',
+            appId,
+            ...(meta?.captureId ? { captureId: meta.captureId } : {}),
+            ...(meta?.recordId ? { recordId: meta.recordId } : {}),
+            ts: Date.now(),
+          })
+          this.sendJson(res, 200, { ok: true, ...paused })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/capture/resume' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.captureResume', 'Resume audio capture'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const resumed = await this.helperManager.audioCaptureResume()
+          const meta = this.audioCaptureOptions.get(appId)
+          this.broadcastToApp(appId, {
+            type: 'audio:capture',
+            event: 'resumed',
+            appId,
+            ...(meta?.captureId ? { captureId: meta.captureId } : {}),
+            ...(meta?.recordId ? { recordId: meta.recordId } : {}),
+            ts: Date.now(),
+          })
+          this.sendJson(res, 200, { ok: true, ...resumed })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/capture/stop' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.captureStop', 'Stop audio capture'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        try {
+          const meta = this.audioCaptureOptions.get(appId)
+          const stopped = await this.helperManager.audioCaptureStop()
+          const queueKey = `${appId}:${meta?.captureId || 'default'}`
+          const pending = this.audioSegmentQueues.get(queueKey)
+          if (pending) {
+            await Promise.race([pending, new Promise((r) => setTimeout(r, 15_000))])
+            this.audioSegmentQueues.delete(queueKey)
+          }
+          this.audioCaptureOptions.delete(appId)
+          this.broadcastToApp(appId, {
+            type: 'audio:capture',
+            event: 'stopped',
+            appId,
+            ...(meta?.captureId ? { captureId: meta.captureId } : {}),
+            ...(meta?.recordId ? { recordId: meta.recordId } : {}),
+            ...(meta?.relWavPath ? { relAudioPath: meta.relWavPath } : {}),
+            ...(meta?.wavPath ? { audioPath: meta.wavPath } : {}),
+            durationMs: typeof stopped.durationMs === 'number' ? stopped.durationMs : 0,
+            ts: Date.now(),
+          })
+          this.sendJson(res, 200, {
+            ok: true,
+            ...stopped,
+            ...(meta?.recordId ? { recordId: meta.recordId } : {}),
+            ...(meta?.relWavPath ? { relAudioPath: meta.relWavPath } : {}),
+            ...(meta?.wavPath ? { audioPath: meta.wavPath } : {}),
+          })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/capture/cancel' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.captureCancel', 'Cancel audio capture'))) {
+          return
+        }
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const meta = this.audioCaptureOptions.get(appId)
+        this.audioCaptureOptions.delete(appId)
+        try {
+          const canceled = await this.helperManager.audioCaptureCancel()
+          this.broadcastToApp(appId, {
+            type: 'audio:capture',
+            event: 'canceled',
+            appId,
+            ...(meta?.captureId ? { captureId: meta.captureId } : {}),
+            ...(meta?.recordId ? { recordId: meta.recordId } : {}),
+            ts: Date.now(),
+          })
+          this.sendJson(res, 200, { ...canceled, ok: canceled.ok !== false })
+        } catch (err) {
+          this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/upload' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.upload', 'Upload audio/video file'))) {
+          return
+        }
+        const appDir = this.registry.getAppDir(appId)
+        const audioDir = resolve(appDir, 'data', 'audio')
+        mkdirSync(audioDir, { recursive: true })
+        const rawFileName = basename((url.searchParams.get('fileName') ?? 'audio.bin').trim() || 'audio.bin')
+        const rawExt = extname(rawFileName).toLowerCase()
+        const safeExt = /^[.][a-z0-9]{1,8}$/.test(rawExt) ? rawExt : '.bin'
+        const rawRecordId = (url.searchParams.get('recordId') ?? '').trim()
+        const safeId =
+          rawRecordId && /^[a-zA-Z0-9._-]{1,80}$/.test(rawRecordId)
+            ? rawRecordId
+            : `imp-${Date.now()}-${randomBytes(3).toString('hex')}`
+        const relAudioPath = `data/audio/${safeId}${safeExt}`
+        const absAudioPath = resolve(appDir, relAudioPath)
+
+        try {
+          const byteLength = await new Promise<number>((resolveWrite, rejectWrite) => {
+            const ws = createWriteStream(absAudioPath)
+            let total = 0
+            let failed = false
+            const fail = (err: Error) => {
+              if (failed) return
+              failed = true
+              ws.destroy()
+              try {
+                rmSync(absAudioPath, { force: true })
+              } catch {
+                // ignore
+              }
+              rejectWrite(err)
+            }
+            req.on('data', (chunk: Buffer) => {
+              total += chunk.byteLength
+              if (total > MAX_AUDIO_UPLOAD_BYTES) {
+                fail(new Error(`File exceeds maximum 512 MiB limit (${total} bytes).`))
+                req.destroy()
+                return
+              }
+              if (!ws.write(chunk)) {
+                req.pause()
+                ws.once('drain', () => req.resume())
+              }
+            })
+            req.on('end', () => {
+              if (failed) return
+              ws.end()
+            })
+            req.on('error', (err) => fail(err instanceof Error ? err : new Error(String(err))))
+            ws.on('error', (err) => fail(err instanceof Error ? err : new Error(String(err))))
+            ws.on('finish', () => {
+              if (!failed) resolveWrite(total)
+            })
+          })
+          this.sendJson(res, 200, {
+            ok: true,
+            recordId: safeId,
+            fileName: rawFileName,
+            relAudioPath,
+            audioPath: absAudioPath,
+            byteLength,
+          })
+        } catch (err) {
+          this.sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/import-transcribe' && method === 'POST') {
+        if (!(await this.checkCapability(res, appId, 'stt', 'audio.importTranscribe', 'Import and transcribe audio/video'))) {
+          return
+        }
+        const speech = getHostService<DshSpeechController>(this.ctx, 'speechController')
+        if (!speech) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH speechController (STT) is not available.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const rawPath = typeof body.filePath === 'string' ? body.filePath.trim() : ''
+        if (!rawPath) {
+          this.sendJson(res, 400, { ok: false, error: 'filePath is required.' })
+          return
+        }
+        const appDir = this.registry.getAppDir(appId)
+        let sourceAbsPath: string
+        try {
+          sourceAbsPath = resolveAppSystemPath(appDir, rawPath)
+        } catch (err) {
+          this.sendJson(res, 403, { ok: false, error: err instanceof Error ? err.message : String(err) })
+          return
+        }
+        if (!existsSync(sourceAbsPath) || !statSync(sourceAbsPath).isFile()) {
+          this.sendJson(res, 404, { ok: false, error: `Audio/video file not found: ${sourceAbsPath}` })
+          return
+        }
+
+        const audioDir = resolve(appDir, 'data', 'audio')
+        const tempDir = resolve(appDir, 'data', '.tmp-audio')
+        mkdirSync(audioDir, { recursive: true })
+        mkdirSync(tempDir, { recursive: true })
+
+        const rawRecordId =
+          typeof body.recordId === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(body.recordId.trim())
+            ? body.recordId.trim()
+            : `imp-${Date.now()}-${randomBytes(3).toString('hex')}`
+        const jobId =
+          typeof body.jobId === 'string' && body.jobId.trim() ? body.jobId.trim() : randomUUID()
+
+        const ext = extname(sourceAbsPath).toLowerCase() || '.wav'
+        let relAudioPath: string
+        let storedAudioPath: string
+        const realAudioDir = realpathSync(audioDir)
+        const realSrc = realpathSync(sourceAbsPath)
+        if (realSrc.startsWith(realAudioDir + sep)) {
+          storedAudioPath = realSrc
+          relAudioPath = relative(realpathSync(appDir), realSrc).split(sep).join('/')
+        } else {
+          relAudioPath = `data/audio/${rawRecordId}${ext}`
+          storedAudioPath = resolve(appDir, relAudioPath)
+          if (body.copyOriginal !== false) {
+            copyFileSync(sourceAbsPath, storedAudioPath)
+          } else {
+            storedAudioPath = sourceAbsPath
+          }
+        }
+
+        const language =
+          typeof body.language === 'string' && body.language.trim() ? body.language.trim() : undefined
+        const provider =
+          typeof body.provider === 'string' && body.provider.trim() ? body.provider.trim() : undefined
+
+        try {
+          const result = await transcribeAudioFilePipeline({
+            inputPath: storedAudioPath,
+            tempDir,
+            jobId,
+            speech,
+            helperManager: this.helperManager,
+            ...(language ? { language } : {}),
+            ...(provider ? { provider } : {}),
+            signal,
+            onProgress: (ev) => {
+              this.broadcastToApp(appId, {
+                type: 'audio:import',
+                appId,
+                recordId: rawRecordId,
+                ...ev,
+              })
+            },
+          })
+          this.sendJson(res, 200, {
+            ok: true,
+            jobId,
+            recordId: rawRecordId,
+            relAudioPath,
+            audioPath: storedAudioPath,
+            fileName: basename(sourceAbsPath),
+            ...result,
+          })
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          this.broadcastToApp(appId, {
+            type: 'audio:import',
+            appId,
+            recordId: rawRecordId,
+            jobId,
+            phase: 'error',
+            error: msg,
+            ts: Date.now(),
+          })
+          this.sendJson(res, 500, { ok: false, error: msg })
+        }
+        return
+      }
+
+      if (pathname === '/v1/audio/stream' && (method === 'GET' || method === 'HEAD')) {
+        const relPath = (url.searchParams.get('path') ?? '').trim()
+        if (!relPath) {
+          this.sendJson(res, 400, { ok: false, error: 'path query parameter is required.' })
+          return
+        }
+        const appDir = this.registry.getAppDir(appId)
+        const dataDir = resolve(appDir, 'data')
+        const normalizedRel = relPath.replace(/^data[\\/]/, '')
+        const jailed = resolveJailedFile(dataDir, normalizedRel)
+        if (!jailed) {
+          this.sendJson(res, 404, { ok: false, error: 'Audio file not found inside app data directory.' })
+          return
+        }
+        serveAudioStreamWithRange(req, res, jailed, getMimeType(jailed), {
+          'Access-Control-Allow-Origin': '*',
+        })
+        return
+      }
+
+      if (pathname === '/v1/helper/permissions/open' && method === 'POST') {
+        if (!this.helperManager) {
+          this.sendJson(res, 503, { ok: false, error: 'DSH App Center Helper is unavailable.' })
+          return
+        }
+        const body = await this.readJsonBody(req)
+        const perm =
+          body.permission === 'microphone' ||
+          body.permission === 'system-audio' ||
+          body.permission === 'screen-recording' ||
+          body.permission === 'accessibility'
+            ? (body.permission as HelperPermissionKind)
+            : null
+        if (!perm) {
+          this.sendJson(res, 400, {
+            ok: false,
+            error: 'permission must be microphone, system-audio, screen-recording, or accessibility.',
+          })
+          return
+        }
+        try {
+          const opened = await this.helperManager.openPermissionSettings(perm)
+          this.sendJson(res, 200, opened)
         } catch (err) {
           this.sendJson(res, 503, { ok: false, error: err instanceof Error ? err.message : String(err) })
         }

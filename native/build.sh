@@ -48,6 +48,9 @@ echo "[build] Compiling ${HELPER_SRC} -> ${HELPER_BIN} (${TARGET_TRIPLE})"
   -framework Cocoa \
   -framework WebKit \
   -framework AVFoundation \
+  -framework CoreAudio \
+  -framework AudioToolbox \
+  -framework ScreenCaptureKit \
   -framework Carbon \
   -framework ApplicationServices \
   -framework CryptoKit \

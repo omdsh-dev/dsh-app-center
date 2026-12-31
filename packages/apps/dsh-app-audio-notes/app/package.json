@@ -1,0 +1,13 @@
+{
+  "name": "dsh-app-audio-notes",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "听记：支持拖入音视频、麦克风、macOS 系统内录与组合录制的 AI 实时转写与要点提问工作台",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "node scripts/build.mjs --typecheck-only",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test scripts/test-audio-notes.mjs"
+  }
+}

@@ -11465,11 +11465,13 @@ test('Official 6 Flagship Apps 3-tier install: pluginManager first, graceful fal
   runtimeRef = runtime
 
   try {
-    // Catalog lists all 6 official flagship apps with packageName populated
+    // Catalog lists all 7 official flagship apps with packageName populated
     const catalog = await runtime.apps.listBuiltinApps()
-    assert.equal(catalog.builtins.length, 6)
+    assert.equal(catalog.builtins.length, 7)
     const liveIsland = catalog.builtins.find((b) => b.id === 'live-island')
     assert.equal(liveIsland?.packageName, 'dsh-app-live-island')
+    const audioNotes = catalog.builtins.find((b) => b.id === 'audio-notes')
+    assert.equal(audioNotes?.packageName, 'dsh-app-audio-notes')
 
     // Tier 1: pluginManager.installBundle succeeds
     const tier1Res = await runtime.apps.installBuiltinApp({ builtinId: 'live-island' })

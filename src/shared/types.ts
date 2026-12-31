@@ -74,7 +74,31 @@ export type HotkeyWorkflowStepKind =
   | 'open-app'
   | 'toggle-floating'
 
-export type HelperPermissionKind = 'microphone' | 'screen-recording' | 'accessibility'
+export type HelperPermissionKind = 'microphone' | 'system-audio' | 'screen-recording' | 'accessibility'
+
+export type AudioCaptureSource = 'mic' | 'system' | 'both'
+
+export interface AudioProcessSourceInfo {
+  pid: number
+  name: string
+  bundleId?: string
+  isAudioActive?: boolean
+}
+
+export interface AudioDeviceInfo {
+  id: string
+  name: string
+}
+
+export interface AudioSourcesResult {
+  ok: boolean
+  systemAudioSupported: boolean
+  systemAudioBackend?: 'coreaudio-tap' | 'screencapturekit'
+  micPermission?: string
+  screenRecordingGranted?: boolean
+  microphones: AudioDeviceInfo[]
+  apps: AudioProcessSourceInfo[]
+}
 
 export type GlobalHotkeyAction = 'toggle-floating' | 'focus-app' | 'workflow' | 'custom'
 
@@ -227,6 +251,7 @@ export interface HelperStatusInfo {
   bundlePath: string
   binarySha?: string
   micPermission?: 'authorized' | 'denied' | 'notDetermined' | 'unknown'
+  systemAudioBackend?: 'coreaudio-tap' | 'screencapturekit'
   screenRecordingGranted?: boolean
   accessibilityTrusted?: boolean
   hotkeys?: string[]

@@ -812,8 +812,10 @@
       },
     }
 
-    // --- STT Continuous Auto-Listen WebSocket Listener Pool ---
+    // --- STT Continuous Auto-Listen & Audio Capture WebSocket Listener Pool ---
     const autoListenListeners = new Set()
+    const audioCaptureListeners = new Set()
+    const audioImportListeners = new Set()
     let autoListenWs = null
     let autoListenWsConnecting = false
     let autoListenWsReconnectTimer = null
@@ -838,7 +840,11 @@
     }
 
     async function ensureAutoListenWs() {
-      if (autoListenListeners.size === 0) return
+      if (
+        autoListenListeners.size === 0 &&
+        audioCaptureListeners.size === 0 &&
+        audioImportListeners.size === 0
+      ) return
       if (autoListenWs && (autoListenWs.readyState === 0 || autoListenWs.readyState === 1)) return
       if (autoListenWsConnecting) return
       autoListenWsConnecting = true
@@ -871,19 +877,42 @@
               return
             }
           }
-          if (!msg || typeof msg !== 'object' || msg.type !== 'stt:auto-listen') return
-          for (const listener of Array.from(autoListenListeners)) {
-            try {
-              listener(msg)
-            } catch {
-              // isolate listener errors
+          if (!msg || typeof msg !== 'object') return
+          if (msg.type === 'stt:auto-listen') {
+            for (const listener of Array.from(autoListenListeners)) {
+              try {
+                listener(msg)
+              } catch {
+                // isolate listener errors
+              }
+            }
+          } else if (msg.type === 'audio:capture') {
+            for (const listener of Array.from(audioCaptureListeners)) {
+              try {
+                listener(msg)
+              } catch {
+                // isolate listener errors
+              }
+            }
+          } else if (msg.type === 'audio:import') {
+            for (const listener of Array.from(audioImportListeners)) {
+              try {
+                listener(msg)
+              } catch {
+                // isolate listener errors
+              }
             }
           }
         }
 
         const handleClose = () => {
           if (autoListenWs === ws) autoListenWs = null
-          if (autoListenListeners.size > 0 && !autoListenWsReconnectTimer) {
+          if (
+            (autoListenListeners.size > 0 ||
+              audioCaptureListeners.size > 0 ||
+              audioImportListeners.size > 0) &&
+            !autoListenWsReconnectTimer
+          ) {
             const delay = Math.min(10000, 400 * Math.pow(2, autoListenWsAttempt))
             autoListenWsAttempt += 1
             autoListenWsReconnectTimer = setTimeout(() => {
@@ -988,7 +1017,11 @@
         void ensureAutoListenWs()
         const unsub = () => {
           autoListenListeners.delete(listener)
-          if (autoListenListeners.size === 0) {
+          if (
+            autoListenListeners.size === 0 &&
+            audioCaptureListeners.size === 0 &&
+            audioImportListeners.size === 0
+          ) {
             closeAutoListenWs()
           }
         }
@@ -1195,6 +1228,158 @@
           if (durationMs > 0) {
             setTimeout(finish, durationMs)
           }
+        })
+      },
+    }
+
+    // --- Multi-Track Audio Capture, Import/Transcribe & Range Streaming Namespace ---
+    const audio = {
+      async listSources() {
+        return await request('GET', '/v1/audio/sources')
+      },
+      async startCapture(opts = {}) {
+        const body = {}
+        if (opts && typeof opts === 'object') {
+          if (opts.source === 'mic' || opts.source === 'system' || opts.source === 'both') {
+            body.source = opts.source
+          }
+          if (typeof opts.recordId === 'string' && opts.recordId.trim()) {
+            body.recordId = opts.recordId.trim()
+          }
+          if (typeof opts.targetPid === 'number' && Number.isFinite(opts.targetPid) && opts.targetPid > 0) {
+            body.targetPid = Math.floor(opts.targetPid)
+          }
+          if (typeof opts.silenceMs === 'number' && Number.isFinite(opts.silenceMs)) {
+            body.silenceMs = opts.silenceMs
+          }
+          if (typeof opts.maxSegmentMs === 'number' && Number.isFinite(opts.maxSegmentMs)) {
+            body.maxSegmentMs = opts.maxSegmentMs
+          }
+          if (typeof opts.transcribe === 'boolean') {
+            body.transcribe = opts.transcribe
+          }
+          if (typeof opts.language === 'string' && opts.language.trim()) {
+            body.language = opts.language.trim()
+          }
+          if (typeof opts.provider === 'string' && opts.provider.trim()) {
+            body.provider = opts.provider.trim()
+          }
+        }
+        return await request('POST', '/v1/audio/capture/start', { body })
+      },
+      async pauseCapture() {
+        return await request('POST', '/v1/audio/capture/pause', { body: {} })
+      },
+      async resumeCapture() {
+        return await request('POST', '/v1/audio/capture/resume', { body: {} })
+      },
+      async stopCapture() {
+        return await request('POST', '/v1/audio/capture/stop', { body: {} })
+      },
+      async cancelCapture() {
+        return await request('POST', '/v1/audio/capture/cancel', { body: {} })
+      },
+      async getCaptureStatus() {
+        return await request('GET', '/v1/audio/capture/status')
+      },
+      onCaptureEvent(listener) {
+        if (typeof listener !== 'function') {
+          throw new DSHBridgeError('INVALID_ARG', 'listener function is required for audio.onCaptureEvent')
+        }
+        audioCaptureListeners.add(listener)
+        void ensureAutoListenWs()
+        const unsub = () => {
+          audioCaptureListeners.delete(listener)
+          if (
+            autoListenListeners.size === 0 &&
+            audioCaptureListeners.size === 0 &&
+            audioImportListeners.size === 0
+          ) {
+            closeAutoListenWs()
+          }
+        }
+        unsub.close = unsub
+        unsub.unsubscribe = unsub
+        return unsub
+      },
+      async uploadFile(fileOrBytes, fileName, opts = {}) {
+        const cfg = await resolveConfig(false)
+        const name =
+          (typeof fileName === 'string' && fileName.trim()) ||
+          (fileOrBytes && typeof fileOrBytes.name === 'string' && fileOrBytes.name) ||
+          'audio.bin'
+        const qs = new URLSearchParams({ fileName: name })
+        if (opts && typeof opts.recordId === 'string' && opts.recordId.trim()) {
+          qs.set('recordId', opts.recordId.trim())
+        }
+        const url = `${cfg.httpUrl}/v1/audio/upload?${qs.toString()}`
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cfg.appToken}`,
+            'X-DSH-App-Id': cfg.appId,
+            'Content-Type': 'application/octet-stream',
+          },
+          body: fileOrBytes,
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok || data.ok === false) {
+          throw new DSHBridgeError(
+            data.code || `HTTP_${res.status}`,
+            data.error || `Audio upload failed (HTTP ${res.status})`,
+            { status: res.status, details: data },
+          )
+        }
+        return data
+      },
+      async importAndTranscribe(opts = {}) {
+        if (!opts || typeof opts.filePath !== 'string' || !opts.filePath.trim()) {
+          throw new DSHBridgeError('INVALID_ARG', 'filePath is required for audio.importAndTranscribe')
+        }
+        return await request('POST', '/v1/audio/import-transcribe', {
+          body: {
+            filePath: opts.filePath.trim(),
+            ...(typeof opts.recordId === 'string' && opts.recordId.trim() ? { recordId: opts.recordId.trim() } : {}),
+            ...(typeof opts.jobId === 'string' && opts.jobId.trim() ? { jobId: opts.jobId.trim() } : {}),
+            ...(typeof opts.language === 'string' && opts.language.trim() ? { language: opts.language.trim() } : {}),
+            ...(typeof opts.provider === 'string' && opts.provider.trim() ? { provider: opts.provider.trim() } : {}),
+            ...(typeof opts.copyOriginal === 'boolean' ? { copyOriginal: opts.copyOriginal } : {}),
+          },
+          timeoutMs: 600_000,
+        })
+      },
+      onImportEvent(listener) {
+        if (typeof listener !== 'function') {
+          throw new DSHBridgeError('INVALID_ARG', 'listener function is required for audio.onImportEvent')
+        }
+        audioImportListeners.add(listener)
+        void ensureAutoListenWs()
+        const unsub = () => {
+          audioImportListeners.delete(listener)
+          if (
+            autoListenListeners.size === 0 &&
+            audioCaptureListeners.size === 0 &&
+            audioImportListeners.size === 0
+          ) {
+            closeAutoListenWs()
+          }
+        }
+        unsub.close = unsub
+        unsub.unsubscribe = unsub
+        return unsub
+      },
+      async getStreamUrl(relOrDataPath) {
+        const cfg = await resolveConfig(false)
+        const qs = new URLSearchParams({
+          path: String(relOrDataPath || ''),
+          appId: cfg.appId,
+          token: cfg.appToken,
+        })
+        return `${cfg.httpUrl}/v1/audio/stream?${qs.toString()}`
+      },
+      async openPermissionSettings(permission) {
+        return await request('POST', '/v1/helper/permissions/open', {
+          body: { permission },
         })
       },
     }
@@ -1659,12 +1844,20 @@
         const payload = typeof opts === 'string' ? { path: opts } : (opts || {})
         return await request('POST', '/v1/system/read-file', { body: payload })
       },
-      async writeFile(opts) {
+      async writeFile(opts, contentArg, extraOpts) {
+        const payload =
+          typeof opts === 'string'
+            ? {
+                path: opts,
+                content: contentArg !== undefined ? String(contentArg) : '',
+                ...(extraOpts && typeof extraOpts === 'object' ? extraOpts : {}),
+              }
+            : (opts || {})
         const native = getNative()
         if (typeof native?.system?.writeFile === 'function') {
-          return await native.system.writeFile(opts)
+          return await native.system.writeFile(payload)
         }
-        return await request('POST', '/v1/system/write-file', { body: opts || {} })
+        return await request('POST', '/v1/system/write-file', { body: payload })
       },
       async listDir(opts) {
         const native = getNative()
@@ -2679,6 +2872,7 @@
       me,
       agent,
       stt,
+      audio,
       tts,
       cua,
       schedule,

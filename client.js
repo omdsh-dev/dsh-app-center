@@ -23913,6 +23913,9 @@ var zh = {
   smartRecComboFlowNotesTitle: "\u5DE1\u68C0\u6458\u8981\u81EA\u52A8\u5165\u5E93",
   smartRecComboFlowNotesDesc: "\u5C06\u667A\u6D41\u5B9A\u671F\u5DE1\u68C0\u4EA7\u51FA\u7684\u91CD\u70B9\u53D8\u5316\u6301\u7EED\u6C89\u6DC0\u8FDB\u968F\u8BB0",
   smartRecComboFlowNotesPrompt: "\u8BF7\u8054\u52A8 @{flow} \u548C @{notes}\uFF0C\u628A\u6700\u8FD1\u5DE1\u68C0\u4EFB\u52A1\u4EA7\u51FA\u7684\u5173\u952E\u6458\u8981\u6574\u7406\u5E76\u5F52\u6863\u5230 @{notes} \u4E2D",
+  smartRecComboAudioNotesTitle: "\u5F55\u97F3\u7EAA\u8981\u4E00\u952E\u6C89\u6DC0\u5165\u5E93",
+  smartRecComboAudioNotesDesc: "\u68C0\u7D22\u542C\u8BB0\u4E2D\u7684\u4F1A\u8BAE\u5F55\u97F3\u4E0E\u8981\u70B9\uFF0C\u6574\u7406\u4E3A\u7ED3\u6784\u5316\u7B14\u8BB0\u5B58\u5165\u968F\u8BB0",
+  smartRecComboAudioNotesPrompt: "\u8BF7\u8054\u52A8 @{audio} \u548C @{notes}\uFF0C\u68C0\u7D22\u6700\u8FD1\u4E00\u6B21\u91CD\u8981\u5F55\u97F3\u7684\u8F6C\u5199\u8981\u70B9\u4E0E\u5F85\u529E\uFF0C\u6574\u7406\u540E\u4FDD\u5B58\u5230 @{notes} \u77E5\u8BC6\u5E93",
   smartRecComboRehearsalNotesTitle: "\u6F14\u7EC3\u590D\u76D8\u6574\u7406\u4E3A\u6E05\u5355",
   smartRecComboRehearsalNotesDesc: "\u6C47\u603B\u5B9E\u6218\u6F14\u7EC3\u7684\u8BC4\u5206\u4E0E\u5EFA\u8BAE\uFF0C\u6C89\u6DC0\u6210\u53EF\u6267\u884C\u7684\u6539\u8FDB\u6E05\u5355",
   smartRecComboRehearsalNotesPrompt: "\u8BFB\u53D6 @{rehearsal} \u6700\u8FD1\u7684\u590D\u76D8\u62A5\u544A\u4E0E\u6539\u8FDB\u5EFA\u8BAE\uFF0C\u6574\u7406\u6210\u4E00\u4EFD\u6E05\u6670\u7684\u884C\u52A8\u6E05\u5355\u4FDD\u5B58\u5230 @{notes}",
@@ -23940,6 +23943,9 @@ var zh = {
   smartRecModFlowTitle: "\u4F18\u5316\u300C{app}\u300D\u5DE1\u68C0\u5DEE\u5F02\u9AD8\u4EAE",
   smartRecModFlowDesc: "\u5728\u5DE1\u68C0\u7ED3\u679C\u5361\u7247\u4E2D\u6E05\u6670\u6807\u51FA\u4E0E\u4E0A\u6B21\u76F8\u6BD4\u7684\u65B0\u589E\u53D8\u5316",
   smartRecModFlowPrompt: "/\u4FEE\u6539 \u8BF7\u5E2E\u6211\u4FEE\u6539 @{app}\uFF0C\u4F18\u5316\u5DE1\u68C0\u7ED3\u679C\u9875\uFF0C\u6E05\u6670\u9AD8\u4EAE\u4E0E\u4E0A\u6B21\u76F8\u6BD4\u7684\u65B0\u589E\u53D8\u5316\uFF1A",
+  smartRecModAudioNotesTitle: "\u5B9A\u5236\u300C{app}\u300D\u4E13\u5C5E\u7EAA\u8981\u6A21\u677F",
+  smartRecModAudioNotesDesc: "\u65B0\u589E\u7814\u53D1\u5468\u4F1A\u6216\u5BA2\u6237\u8BBF\u8C08\u6A21\u677F\uFF0C\u5E76\u652F\u6301\u81EA\u5B9A\u4E49\u672F\u8BED\u8BCD\u8868\u6821\u6B63",
+  smartRecModAudioNotesPrompt: "/\u4FEE\u6539 \u8BF7\u5E2E\u6211\u4FEE\u6539 @{app}\uFF0C\u65B0\u589E\u4E00\u5957\u300C\u7814\u53D1\u5468\u4F1A\u4E0E\u98CE\u9669\u8FFD\u8E2A\u300D\u7ED3\u6784\u5316\u8981\u70B9\u6A21\u677F\uFF1A",
   smartRecModRehearsalTitle: "\u6269\u5C55\u300C{app}\u300D\u6F14\u7EC3\u573A\u666F\u6A21\u677F",
   smartRecModRehearsalDesc: "\u65B0\u589E\u6280\u672F\u7B54\u8FA9\u6216\u82F1\u6587\u9762\u8BD5\u573A\u666F\u4E0E\u9488\u5BF9\u6027\u8FFD\u95EE\u7EF4\u5EA6",
   smartRecModRehearsalPrompt: "/\u4FEE\u6539 \u8BF7\u5E2E\u6211\u4FEE\u6539 @{app}\uFF0C\u65B0\u589E\u4E00\u5957\u300C\u6280\u672F\u7B54\u8FA9\u4E0E\u538B\u529B\u8FFD\u95EE\u300D\u6F14\u7EC3\u6A21\u677F\u5E76\u4E30\u5BCC\u590D\u76D8\u70B9\u8BC4\u7EF4\u5EA6\uFF1A",
@@ -24935,6 +24941,9 @@ var en = {
   smartRecComboFlowNotesTitle: "Archive scheduled digests",
   smartRecComboFlowNotesDesc: "Collect recurring Flow Pilot summaries into your notes library",
   smartRecComboFlowNotesPrompt: "Connect @{flow} and @{notes}: organize the latest scheduled digest highlights and archive them in @{notes}",
+  smartRecComboAudioNotesTitle: "Archive meeting transcripts to notes",
+  smartRecComboAudioNotesDesc: "Search recent recordings in Audio Notes and save clean takeaways into Notes",
+  smartRecComboAudioNotesPrompt: "Connect @{audio} and @{notes}: pull takeaways and action items from my latest recording and archive them in @{notes}",
   smartRecComboRehearsalNotesTitle: "Turn rehearsal feedback into action items",
   smartRecComboRehearsalNotesDesc: "Summarize coaching scores and suggestions into a checklist note",
   smartRecComboRehearsalNotesPrompt: "Read the latest rehearsal report from @{rehearsal} and save a clear improvement checklist into @{notes}",
@@ -24962,6 +24971,9 @@ var en = {
   smartRecModFlowTitle: 'Highlight diff changes in "{app}"',
   smartRecModFlowDesc: "Clearly highlight what changed since the previous scheduled run",
   smartRecModFlowPrompt: "/edit Modify @{app} to highlight newly detected changes compared to the previous run: ",
+  smartRecModAudioNotesTitle: 'Add custom summary templates to "{app}"',
+  smartRecModAudioNotesDesc: "Add an engineering sync or customer interview template with glossary hints",
+  smartRecModAudioNotesPrompt: '/edit Modify @{app} to add an "Engineering Sync & Risk Tracker" structured summary template: ',
   smartRecModRehearsalTitle: 'Add coaching templates to "{app}"',
   smartRecModRehearsalDesc: "Add a technical Q&A or interview scenario with custom rubrics",
   smartRecModRehearsalPrompt: "/edit Modify @{app} to add a Technical Defense coaching preset with deeper follow-up rubrics: ",
@@ -53106,6 +53118,7 @@ function buildSmartRecommendations(apps, t) {
   const fp = byId.get("flow-pilot");
   const rc = byId.get("rehearsal-coach");
   const li = byId.get("live-island");
+  const an = byId.get("audio-notes");
   if (pr && ks) {
     pushCompose({
       id: "combo-paper-notes",
@@ -53140,6 +53153,21 @@ function buildSmartRecommendations(apps, t) {
       badge: `${fp.name} + ${ks.name}`,
       prompt: formatText(t, "smartRecComboFlowNotesPrompt", { flow: fp.name, notes: ks.name }),
       chips: [createAppContextChip(fp), createAppContextChip(ks)]
+    });
+  }
+  if (an && ks) {
+    pushCompose({
+      id: "combo-audio-notes-suiji",
+      category: "compose",
+      iconKind: "layers",
+      title: t("smartRecComboAudioNotesTitle"),
+      description: t("smartRecComboAudioNotesDesc"),
+      badge: `${an.name} + ${ks.name}`,
+      prompt: formatText(t, "smartRecComboAudioNotesPrompt", {
+        audio: an.name,
+        notes: ks.name
+      }),
+      chips: [createAppContextChip(an), createAppContextChip(ks)]
     });
   }
   if (rc && ks) {
@@ -53229,7 +53257,8 @@ function buildSmartRecommendations(apps, t) {
     "snap-pilot",
     "flow-pilot",
     "rehearsal-coach",
-    "live-island"
+    "live-island",
+    "audio-notes"
   ]);
   const modify = [];
   const usedModifyAppIds = /* @__PURE__ */ new Set();
@@ -53283,6 +53312,14 @@ function buildSmartRecommendations(apps, t) {
       title: formatText(t, "smartRecModFlowTitle", { app: fp.name }),
       description: t("smartRecModFlowDesc"),
       prompt: formatText(t, "smartRecModFlowPrompt", { app: fp.name })
+    });
+  }
+  if (an) {
+    pushModify(an, {
+      id: "mod-audio-notes",
+      title: formatText(t, "smartRecModAudioNotesTitle", { app: an.name }),
+      description: t("smartRecModAudioNotesDesc"),
+      prompt: formatText(t, "smartRecModAudioNotesPrompt", { app: an.name })
     });
   }
   if (rc) {
@@ -59854,7 +59891,8 @@ var BUILTIN_UNIFIED_TOPBAR_APP_IDS = /* @__PURE__ */ new Set([
   "flow-pilot",
   "rehearsal-coach",
   "live-island",
-  "snap-pilot"
+  "snap-pilot",
+  "audio-notes"
 ]);
 function detectCurrentDshTheme() {
   if (typeof document === "undefined") return "light";

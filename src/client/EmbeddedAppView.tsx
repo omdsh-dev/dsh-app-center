@@ -67,6 +67,7 @@ const BUILTIN_UNIFIED_TOPBAR_APP_IDS = new Set([
   'rehearsal-coach',
   'live-island',
   'snap-pilot',
+  'audio-notes',
 ])
 
 function detectCurrentDshTheme(): 'light' | 'dark' {

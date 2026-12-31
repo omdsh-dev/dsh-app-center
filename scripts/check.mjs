@@ -532,6 +532,17 @@ if (existsSync(packageAppsRoot)) {
         { name: 'startRehearsal', mode: 'ui-rpc', readOnly: false, wakeModes: ['auto'] },
       ],
     },
+    {
+      id: 'audio-notes',
+      allowedDisplayModes: ['sidebar'],
+      expectedCuaPolicy: 'ask',
+      actions: [
+        { name: 'searchTranscripts', mode: 'headless', readOnly: true, handler: 'handlers/search-transcripts.mjs' },
+        { name: 'importAudio', mode: 'headless', readOnly: false, handler: 'handlers/import-audio.mjs' },
+        { name: 'openRecord', mode: 'ui-rpc', readOnly: false, wakeModes: ['auto'] },
+        { name: 'startRecording', mode: 'ui-rpc', readOnly: false, wakeModes: ['auto'] },
+      ],
+    },
   ]
 
   for (const appSpec of newBuiltins) {

@@ -1,6 +1,6 @@
-# 内置 6 大示范样本按需索引 (`05-builtin-reference-samples.md`)
+# 内置 7 大示范样本按需索引 (`05-builtin-reference-samples.md`)
 
-`<pluginRoot>/packages/apps/dsh-app-<id>/app/` 内置了 6 款经过生产打磨的旗舰 APP 源码示范样本（各子 APP 均已独立发布为 npm DSH 插件包 `dsh-app-*`，主包默认内置其轻量源码样本并向中枢/创作 Agent 默认注入路径索引）。**创建或组装新 APP 时，不要凭空从零摸索——先根据下表定位最贴近的示范样本，再按需精准读取 1–3 个核心源码文件直接借鉴其架构、视觉层次与交互细节！**
+`<pluginRoot>/packages/apps/dsh-app-<id>/app/` 内置了 7 款经过生产打磨的旗舰 APP 源码示范样本（各子 APP 均已独立发布为 npm DSH 插件包 `dsh-app-*`，主包默认内置其轻量源码样本并向中枢/创作 Agent 默认注入路径索引）。**创建或组装新 APP 时，不要凭空从零摸索——先根据下表定位最贴近的示范样本，再按需精准读取 1–3 个核心源码文件直接借鉴其架构、视觉层次与交互细节！**
 
 > **黄金首推标杆：「随记」（`dsh-app-knowledge-studio`）**
 > 如果你在构建任何带首页 Omnibox、对话工作区、文档/知识管理、文件入库或侧栏工作台体验的 APP，优先读 `dsh-app-knowledge-studio/app/src/components/HomeHub.tsx`、`src/composer-triggers.ts`、`src/components/RightAgentPane.tsx`、`src/components/IngestQueueCard.tsx` 与 `src/ingest.ts`——它完整示范了最克制美观的现代 DSH 原生 Agent 风格（冷静单行 `44px` 顶栏 + 居中 `ChatComposer variant="hero"` + `@`/`/` 触发器 + 轻盈卡片网格 + 保原文入库 + 静默防抖保存）。
@@ -19,6 +19,7 @@
 | **自动化流程 / DAG 编排 / 定时巡检 / CSV 批处理** | **`flow-pilot`**（「智流」，`dsh-app-flow-pilot`） | `dsh-app-center-ui` `WorkflowDagCanvas` + `runWorkflowDag` 并行编排、自然语言一键生成流程、去黑话消费级文案、`DSHApp.schedule` 定时巡检、每行独立隔离会话的 CSV 批处理与失败行重试、悬浮接管条 | `dsh-app-flow-pilot/app/app.json`<br>`dsh-app-flow-pilot/app/src/runner.ts`<br>`dsh-app-flow-pilot/app/src/recipes.ts`<br>`dsh-app-flow-pilot/app/src/components/BatchTableEditor.tsx`<br>`dsh-app-flow-pilot/app/src/components/ScheduleSection.tsx`<br>`dsh-app-flow-pilot/app/src/floating.tsx`<br>`dsh-app-flow-pilot/app/handlers/list-workflows.mjs` |
 | **截图 / 标注贴图 / 视觉快问 / 开放动作中枢** | **`snap-pilot`**（「智能截图」，`dsh-app-snap-pilot`） | `displayMode: "floating"` (`hasMainView: false`) + 声明式 `preCapture: "region" \| "screen"` 零闪屏截屏、高 DPI Canvas 标注/裁切/马赛克/贴图、`DSHApp.ocr` + 表格提取 CSV、开放截图动作协议 `DSHApp.screenshotActions`、临时 AI + 一键转存 DSH 主会话 | `dsh-app-snap-pilot/app/app.json`<br>`dsh-app-snap-pilot/app/src/SnapPilotApp.tsx`<br>`dsh-app-snap-pilot/app/src/annotation-engine.ts`<br>`dsh-app-snap-pilot/app/src/action-hub.ts`<br>`dsh-app-snap-pilot/app/src/vision-ai.ts`<br>`dsh-app-snap-pilot/app/src/ephemeral-store.ts`<br>`dsh-app-snap-pilot/app/src/floating.tsx` |
 | **灵动岛 / 多态悬浮监控 / DSH 全局任务总控** | **`live-island`**（「执行悬浮窗」，`dsh-app-live-island`） | `displayMode: "floating"` 三态动态缩放（`compact` / `peek` 悬停暂停自动收起 / `expanded`）、`DSHApp.dsh.{listLiveSessions,promptSession,delegateSession,subscribeLiveSessions}`、越界自翻转浮层 `InBoundsPickers`、零双重描边浮窗样式 | `dsh-app-live-island/app/app.json`<br>`dsh-app-live-island/app/src/floating.tsx`<br>`dsh-app-live-island/app/src/use-live-sessions.ts`<br>`dsh-app-live-island/app/src/island-state.ts`<br>`dsh-app-live-island/app/src/components/InBoundsPickers.tsx`<br>`dsh-app-live-island/app/src/components/QuickComposer.tsx`<br>`dsh-app-live-island/app/ui/floating.css` |
+| **会议听记 / 音视频转写 / macOS 系统内录 / 播客笔记** | **`audio-notes`**（「听记」，`dsh-app-audio-notes`） | `DSHApp.audio.*` 麦克风/macOS 系统内录（CoreAudio Process Tap 含单应用锁定）/组合双轨实时录制与边录边出字幕（自动区分「我 / 对方」）、原生 `AVAssetReader` 音视频拖入抽音轨、HTTP 206 Range 流式播控、SQLite FTS5 跨录音全文检索与全局问答、5 场景要点模板与待办、保原文精修、迷你录音悬浮胶囊（`Alt+Shift+T`） | `dsh-app-audio-notes/app/app.json`<br>`dsh-app-audio-notes/app/src/main.tsx`<br>`dsh-app-audio-notes/app/src/ai-engine.ts`<br>`dsh-app-audio-notes/app/src/components/WaveformPlayerBar.tsx`<br>`dsh-app-audio-notes/app/src/components/TranscriptStream.tsx`<br>`dsh-app-audio-notes/app/src/floating.tsx`<br>`dsh-app-audio-notes/app/handlers/_store.mjs` · `search-transcripts.mjs` · `import-audio.mjs` |
 
 ---
 
@@ -54,6 +55,10 @@
 | | | `runWorkflow` | `ui-rpc` (`auto`) | `{ workflowId?, workflowName?, input?, imagePath?, variables?, autoRun? }` | 以文本或截图为输入启动指定自动化流程（支持 `uiContexts: ["screenshot"]`） |
 | **`rehearsal-coach`** | 实战演练 (`v1.2.2`) | `listReports` | `headless` / 只读 | `{ mode?: "interview"\|"presentation"\|"pitch"\|"all", query?, limit?, includeTurns? }` | 读取历史模拟面试/演讲复盘评分与薄弱项 |
 | | | `startRehearsal` | `ui-rpc` (`auto`) | `{ mode?, title?, role?, strictness?, language?, material?, enableSlideSync?, autoBegin? }` | 带入简历/大纲材料一键发起一场语音模拟面试或演讲彩排 |
+| **`audio-notes`** | 听记 (`v1.0.0`) | `searchTranscripts` | `headless` / 只读 | `{ query?, source?: "all"\|"mic"\|"system"\|"both"\|"import", limit? }` | 基于 SQLite FTS5 跨全部历史听记检索逐字稿、要点与精确时间戳 |
+| | | `importAudio` | `headless` / 写盘 | `{ filePath, title?, language?, tags? }` | 后台静默解码并分段转写本地音视频文件落盘 |
+| | | `openRecord` | `ui-rpc` (`auto`) | `{ id?, query?, seekMs? }` | 在听记界面打开指定录音并直接跳播到对应时间戳 |
+| | | `startRecording` | `ui-rpc` (`auto`) | `{ source?: "mic"\|"system"\|"both", title?, targetAppName? }` | 一键唤醒听记按指定音源（含单应用内录）开始实时录制转写 |
 
 > **组合调用示例（在新建 APP 前端 TS/TSX 中使用 `window.DSHApp.capabilities.invoke`）**：
 >

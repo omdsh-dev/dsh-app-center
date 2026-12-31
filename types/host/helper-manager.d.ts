@@ -9,6 +9,9 @@ export interface HelperRuntimeRecord {
     binarySha?: string;
     capabilities?: {
         mic?: boolean;
+        systemAudio?: boolean;
+        audioCapture?: boolean;
+        audioDecode?: boolean;
         hotkey?: boolean;
         floating?: boolean;
         capture?: boolean;
@@ -249,6 +252,58 @@ export declare class HelperManager {
     pauseAutoListen(): Promise<Record<string, unknown>>;
     resumeAutoListen(): Promise<Record<string, unknown>>;
     stopAutoListen(): Promise<Record<string, unknown>>;
+    audioListSources(): Promise<{
+        ok: boolean;
+        systemAudioSupported: boolean;
+        systemAudioBackend?: 'coreaudio-tap' | 'screencapturekit';
+        micPermission?: string;
+        screenRecordingGranted?: boolean;
+        microphones: Array<{
+            id: string;
+            name: string;
+        }>;
+        apps: Array<{
+            pid: number;
+            name: string;
+            bundleId?: string;
+            isAudioActive?: boolean;
+        }>;
+    }>;
+    audioCaptureStatus(): Promise<Record<string, unknown>>;
+    audioCaptureStart(params: {
+        appId: string;
+        source: 'mic' | 'system' | 'both';
+        outputWavPath: string;
+        targetPid?: number;
+        silenceMs?: number;
+        maxSegmentMs?: number;
+    }): Promise<{
+        status: number;
+        ok: boolean;
+        data: Record<string, unknown>;
+    }>;
+    audioCapturePause(): Promise<Record<string, unknown>>;
+    audioCaptureResume(): Promise<Record<string, unknown>>;
+    audioCaptureStop(): Promise<Record<string, unknown>>;
+    audioCaptureCancel(): Promise<{
+        ok: boolean;
+    }>;
+    audioDecode(params: {
+        inputPath: string;
+        outputWavPath: string;
+    }, options?: {
+        signal?: AbortSignal;
+    }): Promise<{
+        ok: boolean;
+        wavPath?: string;
+        durationMs?: number;
+        byteLength?: number;
+        sampleRate?: number;
+        channels?: number;
+        silencePointsMs?: number[];
+        code?: string;
+        error?: string;
+    }>;
     syncHotkeys(bindings: GlobalHotkeyBinding[], options?: {
         signal?: AbortSignal;
     }): Promise<{

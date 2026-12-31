@@ -1,0 +1,7 @@
+# dsh-app-audio-notes bundle patch (macOS DSH Desktop 0.4.0-rc.1).
+# Requires the `dsh-app-center` infrastructure bundle; declares ONLY this APP's
+# own row so enabling/disabling/uninstalling never locks other bundles.
+
+- insert:
+    - id: app-audio-notes
+      name: dsh-app-audio-notes
