@@ -1,0 +1,1167 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ==========================================================================
+ * DSH APP Center — Sculptural Daylight Design System (DSH Go / go.chimneys.ai)
+ *
+ * Palette:  Daylight paper #f8f9fc / Dark graphite #111318
+ * Ink:      #222631 primary · #7a8396 quiet line-2 · #6c7483 body · #8290a5 mono
+ * Accent:   #526bd2 cobalt (hover #425bc2 · wordmark #5e76ca)
+ * Soft:     #edf0f7 / #eff2f8 borderless cards · #e4e8f0 whisper hairlines
+ * Weights:  Strictly 400 / 500 / 600 (never 700)
+ * Motion:   Critically damped cubic-bezier(0.22, 1, 0.36, 1) — ZERO bounce
+ * Rules:    ZERO left accent bars · ZERO neon glows · Full reduced-motion
+ * ========================================================================== */
+
+@theme inline {
+  --font-sans: var(--ui-font-sans);
+  --font-display: var(--ui-font-display);
+  --font-mono: var(--ui-font-mono);
+
+  --color-canvas: var(--ui-bg-canvas);
+  --color-surface: var(--ui-bg-base);
+  --color-subtle: var(--ui-bg-subtle);
+  --color-muted: var(--ui-bg-muted);
+  --color-ink-1: var(--ui-ink-1);
+  --color-ink-2: var(--ui-ink-2);
+  --color-ink-3: var(--ui-ink-3);
+  --color-ink-4: var(--ui-ink-4);
+  --color-line-1: var(--ui-line-1);
+  --color-line-2: var(--ui-line-2);
+  --color-line-3: var(--ui-line-3);
+  --color-accent: var(--ui-accent);
+  --color-accent-solid: var(--ui-accent-solid);
+  --color-accent-soft: var(--ui-accent-soft);
+  --color-accent-line: var(--ui-accent-line);
+  --color-success: var(--ui-success);
+  --color-warn: var(--ui-warn);
+  --color-danger: var(--ui-danger);
+  --color-series-1: var(--ui-series-1);
+  --color-series-2: var(--ui-series-2);
+  --color-series-3: var(--ui-series-3);
+  --color-series-4: var(--ui-series-4);
+  --color-series-5: var(--ui-series-5);
+  --color-series-6: var(--ui-series-6);
+}
+
+:root {
+  color-scheme: light;
+
+  /* ---------- Typography ---------- */
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --ui-font-display: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --ui-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --ui-container-max: 1200px;
+
+  /* ---------- Daylight Surfaces (DSH Go Exact) ---------- */
+  --ui-bg-canvas: #f8f9fc;
+  --ui-bg-base: #ffffff;
+  --ui-bg-subtle: #eff2f8;
+  --ui-bg-muted: #edf0f7;
+  --ui-bg-soft-hover: #e6ebf5;
+  --ui-bg-nav: rgba(248, 249, 252, 0.72);
+  --ui-bg-hover: rgba(34, 38, 49, 0.045);
+  --ui-bg-active: rgba(34, 38, 49, 0.08);
+  --ui-bg-selected: rgba(82, 107, 210, 0.09);
+  --ui-bg-code: #edf0f7;
+
+  /* ---------- Ink Hierarchy ---------- */
+  --ui-ink-1: #222631;
+  --ui-ink-2: #6c7483;
+  --ui-ink-3: #7a8396;
+  --ui-ink-4: #8290a5;
+
+  /* ---------- Hairlines & Specular ---------- */
+  --ui-line-1: #e4e8f0;
+  --ui-line-2: #d6dce8;
+  --ui-line-3: #c3ccdc;
+  --ui-line-4: #a8b4ca;
+  --ui-specular: rgba(255, 255, 255, 0.90);
+
+  /* ---------- Cobalt Accent (#526bd2) ---------- */
+  --ui-accent: #526bd2;
+  --ui-accent-text: #425bc2;
+  --ui-accent-wordmark: #5e76ca;
+  --ui-accent-solid: #526bd2;
+  --ui-accent-solid-hover: #425bc2;
+  --ui-accent-soft: rgba(82, 107, 210, 0.10);
+  --ui-accent-soft-strong: rgba(82, 107, 210, 0.16);
+  --ui-accent-line: rgba(82, 107, 210, 0.28);
+  --ui-accent-ring: rgba(82, 107, 210, 0.34);
+  --ui-on-solid: #ffffff;
+
+  /* ---------- Semantic Status (Status ONLY) ---------- */
+  --ui-success: #18794e;
+  --ui-success-soft: rgba(24, 121, 78, 0.09);
+  --ui-success-line: rgba(24, 121, 78, 0.24);
+  --ui-warn: #ad6707;
+  --ui-warn-soft: rgba(173, 103, 7, 0.10);
+  --ui-warn-line: rgba(173, 103, 7, 0.24);
+  --ui-danger: #c6363c;
+  --ui-danger-soft: rgba(198, 54, 60, 0.09);
+  --ui-danger-line: rgba(198, 54, 60, 0.24);
+
+  /* ---------- 6-Color Schematic Series ---------- */
+  --ui-series-1: #526bd2;
+  --ui-series-2: #158f73;
+  --ui-series-3: #7658d8;
+  --ui-series-4: #c47616;
+  --ui-series-5: #cf4868;
+  --ui-series-6: #7a8396;
+
+  /* ---------- Shadows ---------- */
+  --ui-shadow-xs: 0 1px 2px rgba(34, 38, 49, 0.04);
+  --ui-shadow-card: 0 0 0 1px var(--ui-line-1), 0 1px 3px rgba(34, 38, 49, 0.04);
+  --ui-shadow-card-hover: 0 0 0 1px var(--ui-line-2), 0 12px 28px -12px rgba(34, 38, 49, 0.12);
+  --ui-shadow-ribbon-hover: 0 26px 56px -24px rgba(34, 38, 49, 0.22), 0 8px 20px -10px rgba(34, 38, 49, 0.08);
+  --ui-shadow-popover: 0 0 0 1px var(--ui-line-2), 0 12px 32px -8px rgba(34, 38, 49, 0.14);
+  --ui-shadow-lightbox: 0 28px 72px -12px rgba(15, 23, 42, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+  /* ---------- macOS Window Dots ---------- */
+  --ui-dot-close: #ff5f57;
+  --ui-dot-min: #febc2e;
+  --ui-dot-max: #28c840;
+
+  /* ---------- Media Control Overlay Pill ---------- */
+  --ui-media-pill-bg: rgba(24, 28, 38, 0.76);
+  --ui-media-pill-ink: #f4f6fb;
+  --ui-media-pill-border: rgba(255, 255, 255, 0.16);
+
+  /* ---------- 3D Brushed-Aluminum Window & Orbits (Light) ---------- */
+  --chassis-top: #f1f4fa;
+  --chassis-mid: #dde3ef;
+  --chassis-edge-1: #ced6e6;
+  --chassis-edge-2: #bcc6da;
+  --chassis-edge-3: #a6b2ca;
+  --chassis-bezel: #1b1f29;
+  --chassis-floor: rgba(106, 127, 160, 0.24);
+  --orbit-stroke: rgba(130, 144, 165, 0.24);
+  --orbit-runner: #9bafe3;
+  --sketch-stroke: #8c9cc0;
+  --hero-dot: rgba(34, 38, 49, 0.095);
+  --hero-mesh: rgba(82, 107, 210, 0.055);
+
+  /* ---------- 7 Signature Pastel Asymmetric Ribbon Frames (Light) ---------- */
+  --pastel-ice-bg: #e3eafb;      --pastel-ice-ink: #4e628f;
+  --pastel-mint-bg: #dff0e8;     --pastel-mint-ink: #416d60;
+  --pastel-lavender-bg: #ebe5f8; --pastel-lavender-ink: #705d97;
+  --pastel-sand-bg: #f8edcf;     --pastel-sand-ink: #8c692f;
+  --pastel-cyan-bg: #dceef2;     --pastel-cyan-ink: #3c6977;
+  --pastel-blush-bg: #f7e4ec;    --pastel-blush-ink: #935776;
+  --pastel-peach-bg: #f7e5da;    --pastel-peach-ink: #965e43;
+
+  /* ---------- Centerpiece Wide Stage Gradient (Light) ---------- */
+  --centerpiece-from: #e4ebfb;
+  --centerpiece-to: #eef2fa;
+
+  /* ---------- 6 Extruded 3D Tactile App Tile Palettes (Light) ---------- */
+  --tile-ice-face: #eef3fe;      --tile-ice-side: #cdd9f4;      --tile-ice-edge: #b4c5ec;
+  --tile-mint-face: #ebf7f2;     --tile-mint-side: #c6e5d8;     --tile-mint-edge: #a9d5c3;
+  --tile-lavender-face: #f3effc; --tile-lavender-side: #d8ccf2; --tile-lavender-edge: #c1b0e8;
+  --tile-peach-face: #fcf1ea;    --tile-peach-side: #efd2c0;    --tile-peach-edge: #e2b89e;
+  --tile-cyan-face: #eaf5f8;     --tile-cyan-side: #c3dfe8;     --tile-cyan-edge: #a5cdd9;
+  --tile-sand-face: #fbf5e4;     --tile-sand-side: #ecdcb4;     --tile-sand-edge: #dec68e;
+  --tile-highlight: rgba(255, 255, 255, 0.92);
+  --tile-shadow: rgba(54, 68, 98, 0.18);
+
+  /* ---------- macOS Wallpaper Stage (Light) ---------- */
+  --wallpaper-a: #e8eefb;
+  --wallpaper-b: #eef2fa;
+  --wallpaper-c: #e5ecf7;
+  --wallpaper-dot: rgba(34, 38, 49, 0.055);
+  --mesh-rail-stroke: rgba(130, 144, 165, 0.30);
+  --mesh-rail-blocked: rgba(130, 144, 165, 0.24);
+
+  /* ---------- Progressive Bottom Blur Tint ---------- */
+  --ui-fade-canvas: rgba(248, 249, 252, 0.86);
+
+  /* ---------- Motion ---------- */
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ui-bg-canvas: #111318;
+  --ui-bg-base: #171a22;
+  --ui-bg-subtle: #1c202a;
+  --ui-bg-muted: #222733;
+  --ui-bg-soft-hover: #282e3d;
+  --ui-bg-nav: rgba(17, 19, 24, 0.74);
+  --ui-bg-hover: rgba(255, 255, 255, 0.05);
+  --ui-bg-active: rgba(255, 255, 255, 0.09);
+  --ui-bg-selected: rgba(126, 154, 245, 0.15);
+  --ui-bg-code: #14171f;
+
+  --ui-ink-1: #edf0f7;
+  --ui-ink-2: #a0a8b8;
+  --ui-ink-3: #8a94a8;
+  --ui-ink-4: #6e788d;
+
+  --ui-line-1: rgba(255, 255, 255, 0.085);
+  --ui-line-2: rgba(255, 255, 255, 0.13);
+  --ui-line-3: rgba(255, 255, 255, 0.20);
+  --ui-line-4: rgba(255, 255, 255, 0.28);
+  --ui-specular: rgba(255, 255, 255, 0.10);
+
+  --ui-accent: #7e9af5;
+  --ui-accent-text: #92acf8;
+  --ui-accent-wordmark: #8da6f5;
+  --ui-accent-solid: #526bd2;
+  --ui-accent-solid-hover: #627be0;
+  --ui-accent-soft: rgba(126, 154, 245, 0.14);
+  --ui-accent-soft-strong: rgba(126, 154, 245, 0.22);
+  --ui-accent-line: rgba(126, 154, 245, 0.30);
+  --ui-accent-ring: rgba(126, 154, 245, 0.40);
+  --ui-on-solid: #ffffff;
+
+  --ui-success: #3cc984;
+  --ui-success-soft: rgba(60, 201, 132, 0.12);
+  --ui-success-line: rgba(60, 201, 132, 0.28);
+  --ui-warn: #e5a33c;
+  --ui-warn-soft: rgba(229, 163, 60, 0.13);
+  --ui-warn-line: rgba(229, 163, 60, 0.28);
+  --ui-danger: #f0656d;
+  --ui-danger-soft: rgba(240, 101, 109, 0.13);
+  --ui-danger-line: rgba(240, 101, 109, 0.28);
+
+  --ui-series-1: #7e9af5;
+  --ui-series-2: #3cc99e;
+  --ui-series-3: #9b85f5;
+  --ui-series-4: #e5a33c;
+  --ui-series-5: #f06d88;
+  --ui-series-6: #828c9f;
+
+  --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.30);
+  --ui-shadow-card: 0 0 0 1px var(--ui-line-1), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --ui-shadow-card-hover: 0 0 0 1px var(--ui-line-2), 0 14px 32px -12px rgba(0, 0, 0, 0.52);
+  --ui-shadow-ribbon-hover: 0 30px 64px -22px rgba(0, 0, 0, 0.72), 0 10px 24px -10px rgba(0, 0, 0, 0.45);
+  --ui-shadow-popover: 0 0 0 1px var(--ui-line-2), 0 14px 36px -8px rgba(0, 0, 0, 0.56);
+  --ui-shadow-lightbox: 0 28px 72px -12px rgba(0, 0, 0, 0.80), 0 0 0 1px rgba(255, 255, 255, 0.10);
+
+  --ui-media-pill-bg: rgba(17, 19, 24, 0.84);
+  --ui-media-pill-ink: #edf0f7;
+  --ui-media-pill-border: rgba(255, 255, 255, 0.14);
+
+  /* ---------- 3D Dark Anodized Aluminum Window (Dark) ---------- */
+  --chassis-top: #2c3140;
+  --chassis-mid: #232836;
+  --chassis-edge-1: #1d222e;
+  --chassis-edge-2: #171b25;
+  --chassis-edge-3: #12151e;
+  --chassis-bezel: #0d0f14;
+  --chassis-floor: rgba(0, 0, 0, 0.62);
+  --orbit-stroke: rgba(142, 162, 204, 0.16);
+  --orbit-runner: #7e9af5;
+  --sketch-stroke: #6579aa;
+  --hero-dot: rgba(255, 255, 255, 0.068);
+  --hero-mesh: rgba(126, 154, 245, 0.075);
+
+  /* ---------- Calibrated Deep Pastel Frames (Dark) ---------- */
+  --pastel-ice-bg: #1d2436;      --pastel-ice-ink: #9bb4ee;
+  --pastel-mint-bg: #192924;     --pastel-mint-ink: #84cbb3;
+  --pastel-lavender-bg: #241f33; --pastel-lavender-ink: #bba8e6;
+  --pastel-sand-bg: #2b261a;     --pastel-sand-ink: #dcc280;
+  --pastel-cyan-bg: #18262c;     --pastel-cyan-ink: #82c2d4;
+  --pastel-blush-bg: #2c1e26;    --pastel-blush-ink: #df9ebc;
+  --pastel-peach-bg: #2c211c;    --pastel-peach-ink: #dfa98d;
+
+  --centerpiece-from: #1b2234;
+  --centerpiece-to: #161b28;
+
+  /* ---------- 6 Extruded 3D Tiles (Dark) ---------- */
+  --tile-ice-face: #232b42;      --tile-ice-side: #1a2134;      --tile-ice-edge: #131827;
+  --tile-mint-face: #1d302a;     --tile-mint-side: #152520;     --tile-mint-edge: #0f1b17;
+  --tile-lavender-face: #29233b; --tile-lavender-side: #1f1a2e; --tile-lavender-edge: #171322;
+  --tile-peach-face: #332620;    --tile-peach-side: #271c17;    --tile-peach-edge: #1d1511;
+  --tile-cyan-face: #1d2d34;     --tile-cyan-side: #152228;     --tile-cyan-edge: #0f191e;
+  --tile-sand-face: #312b1d;     --tile-sand-side: #252015;     --tile-sand-edge: #1b170f;
+  --tile-highlight: rgba(255, 255, 255, 0.14);
+  --tile-shadow: rgba(0, 0, 0, 0.56);
+
+  /* ---------- macOS Wallpaper Stage (Dark) ---------- */
+  --wallpaper-a: #181e2d;
+  --wallpaper-b: #141822;
+  --wallpaper-c: #1a2130;
+  --wallpaper-dot: rgba(255, 255, 255, 0.048);
+  --mesh-rail-stroke: rgba(142, 162, 204, 0.22);
+  --mesh-rail-blocked: rgba(142, 162, 204, 0.16);
+
+  --ui-fade-canvas: rgba(17, 19, 24, 0.86);
+}
+
+/* ==========================================================================
+ * Base Layer — Strict 400 / 500 / 600 Weights & Calm Editorial Rhythm
+ * ========================================================================== */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    background: var(--ui-bg-canvas);
+  }
+
+  body {
+    margin: 0;
+    background: var(--ui-bg-canvas);
+    color: var(--ui-ink-1);
+    font-family: var(--ui-font-sans);
+    font-size: 15px;
+    line-height: 1.75;
+    font-weight: 400;
+    letter-spacing: -0.008em;
+    accent-color: var(--ui-accent);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--ui-font-display);
+    font-weight: 600;
+    letter-spacing: -0.032em;
+    text-wrap: balance;
+  }
+
+  strong, b {
+    font-weight: 600;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :is(button, a, input, textarea, select, [role="tab"], [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+
+  code, pre, kbd {
+    font-family: var(--ui-font-mono);
+  }
+}
+
+.site-container {
+  width: 100%;
+  max-width: var(--ui-container-max);
+  margin-inline: auto;
+  padding-inline: clamp(20px, 3.6vw, 40px);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ==========================================================================
+ * Band 1 — 50/50 Sculptural Hero, Dot Field, SVG Sketch & 3D Aluminum Window
+ * ========================================================================== */
+.hero-dot-field {
+  background-image:
+    radial-gradient(ellipse 64% 58% at 68% 42%, var(--hero-mesh), transparent 72%),
+    radial-gradient(var(--hero-dot) 1.05px, transparent 1.05px);
+  background-size: 100% 100%, 24px 24px;
+  mask-image: radial-gradient(ellipse 92% 84% at 54% 44%, black 52%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 92% 84% at 54% 44%, black 52%, transparent 100%);
+}
+
+/* Crisp DSH Go buttons (7px radius, zero generic pill spam) */
+.cta-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding-inline: 22px;
+  border-radius: 7px;
+  background: var(--ui-accent-solid);
+  color: var(--ui-on-solid);
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  transition: background 160ms var(--ui-ease), transform 140ms var(--ui-ease);
+}
+
+.cta-solid:hover {
+  background: var(--ui-accent-solid-hover);
+}
+
+.cta-solid:active {
+  transform: translateY(1px);
+}
+
+.repo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding-inline: 14px;
+  border-radius: 7px;
+  background: var(--ui-bg-muted);
+  color: var(--ui-ink-2);
+  font-family: var(--ui-font-mono);
+  font-size: 12.5px;
+  transition: background 160ms var(--ui-ease), color 160ms var(--ui-ease);
+}
+
+.repo-pill:hover {
+  background: var(--ui-bg-soft-hover);
+  color: var(--ui-ink-1);
+}
+
+/* Opening Phase 1: SVG Wireframe Sketch (0.1s -> 1.35s draw, 1.35s -> 1.75s dissolve) */
+@keyframes hero-sketch-draw {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes hero-sketch-dissolve {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
+.hero-sketch-overlay {
+  pointer-events: none;
+  animation: hero-sketch-dissolve 460ms 1340ms var(--ui-ease) forwards;
+}
+
+.hero-sketch-path {
+  stroke: var(--sketch-stroke);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hero-sketch-draw 1150ms 120ms var(--ui-ease) forwards;
+}
+
+.hero-sketch-path-2 {
+  stroke: var(--ui-accent);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hero-sketch-draw 920ms 340ms var(--ui-ease) forwards;
+}
+
+/* Opening Phase 2: 3D Brushed-Aluminum macOS Window Glide & Isometric Tilt */
+@keyframes hero-window-entry {
+  0% {
+    opacity: 0;
+    transform: perspective(1300px) translate3d(-110px, 16px, 0) rotateX(6deg) rotateY(-2deg) rotateZ(2deg) scale(0.94);
+  }
+  26% {
+    opacity: 1;
+    transform: perspective(1300px) translate3d(-86px, 10px, 0) rotateX(10deg) rotateY(-4deg) rotateZ(4deg) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1300px) translate3d(0, 0, 0) rotateX(40deg) rotateY(-14deg) rotateZ(18deg) scale(1);
+  }
+}
+
+@keyframes hero-floor-entry {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.hero-window-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: perspective(1300px) rotateX(40deg) rotateY(-14deg) rotateZ(18deg);
+  animation: hero-window-entry 1850ms 1220ms var(--ui-ease) both;
+  transition: transform 420ms var(--ui-ease);
+  will-change: transform, opacity;
+}
+
+.hero-stage-3d:hover .hero-window-3d {
+  transform: perspective(1300px) rotateX(34deg) rotateY(-10deg) rotateZ(13deg) translateY(-4px);
+}
+
+.hero-window-shell {
+  position: relative;
+  border-radius: 18px;
+  padding: 6px;
+  background: linear-gradient(150deg, var(--chassis-top) 0%, var(--chassis-mid) 100%);
+  box-shadow:
+    inset 0 1px 0 var(--ui-specular),
+    0 0 0 1px rgba(255, 255, 255, 0.35),
+    1px 2px 0 var(--chassis-edge-1),
+    2px 4px 0 var(--chassis-edge-1),
+    4px 7px 0 var(--chassis-edge-2),
+    6px 11px 0 var(--chassis-edge-3),
+    8px 15px 0 rgba(34, 38, 49, 0.14);
+}
+
+.hero-window-bezel {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--chassis-bezel);
+  padding: 4px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.hero-window-screen {
+  position: relative;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--ui-bg-base);
+}
+
+.hero-window-shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    122deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.05) 36%,
+    transparent 52%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+}
+
+.hero-floor-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  width: 74%;
+  height: 92px;
+  border-radius: 50%;
+  background: var(--chassis-floor);
+  filter: blur(27px);
+  pointer-events: none;
+  animation: hero-floor-entry 1100ms 1550ms var(--ui-ease) both;
+}
+
+/* Faint Elliptical Orbits + Gliding 5x5px #9bafe3 Orbital Runner Dot */
+@keyframes hero-orbit-fade {
+  0% { opacity: 0; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes hero-orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.hero-orbit-layer {
+  pointer-events: none;
+  animation: hero-orbit-fade 900ms 1950ms var(--ui-ease) both;
+}
+
+.hero-orbit-ring {
+  stroke: var(--orbit-stroke);
+  fill: none;
+  stroke-width: 1;
+}
+
+.hero-orbit-runner-track {
+  transform-origin: 50% 50%;
+  animation: hero-orbit-spin 16s linear infinite;
+}
+
+.hero-orbit-runner-dot {
+  fill: var(--orbit-runner);
+}
+
+/* Opening Phase 3: 6 Physically Extruded 3D Tactile App Tiles */
+@keyframes tile-burst-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--burst-x, 0px), var(--burst-y, 24px), 0) scale(0.66);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tile-gentle-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.tile-3d-anchor {
+  position: absolute;
+  animation: tile-burst-in 920ms var(--tile-delay, 2100ms) var(--ui-ease) both;
+}
+
+.tile-3d-bob {
+  animation: tile-gentle-bob 6s var(--bob-delay, 0s) ease-in-out infinite;
+}
+
+.tile-3d {
+  --t-face: var(--tile-ice-face);
+  --t-side: var(--tile-ice-side);
+  --t-edge: var(--tile-ice-edge);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px 8px 9px;
+  border-radius: 15px;
+  background: linear-gradient(145deg, var(--tile-highlight) 0%, var(--t-face) 42%, var(--t-face) 100%);
+  transform: perspective(500px) rotateX(12deg) rotateY(-16deg);
+  box-shadow:
+    inset 0 1px 0 var(--tile-highlight),
+    inset 1px 0 0 var(--tile-highlight),
+    1px 2px 0 var(--t-side),
+    2px 4px 0 var(--t-side),
+    3px 6px 0 var(--t-edge),
+    4px 8px 0 var(--t-edge),
+    10px 18px 26px -10px var(--tile-shadow);
+  transition: transform 240ms var(--ui-ease), box-shadow 240ms var(--ui-ease);
+  white-space: nowrap;
+}
+
+.tile-3d:hover {
+  transform: perspective(500px) rotateX(6deg) rotateY(-8deg) translateY(-3px);
+}
+
+.tile-3d-interactive {
+  cursor: pointer;
+}
+
+.tile-3d-interactive:hover {
+  transform: perspective(500px) rotateX(5deg) rotateY(-7deg) translateY(-5px) scale(1.03);
+  box-shadow:
+    inset 0 1px 0 var(--tile-highlight),
+    inset 1px 0 0 var(--tile-highlight),
+    1px 2px 0 var(--t-side),
+    2px 4px 0 var(--t-side),
+    3px 6px 0 var(--t-edge),
+    4px 8px 0 var(--t-edge),
+    14px 24px 32px -10px var(--tile-shadow);
+}
+
+.tile-3d-interactive:active {
+  transform: perspective(500px) rotateX(10deg) rotateY(-12deg) translateY(-1px) scale(0.99);
+}
+
+/* Sculptural 76x76 Extruded 3D App Tile for Sub-Page Heroes */
+.app-detail-tile-3d {
+  --t-face: var(--tile-ice-face);
+  --t-side: var(--tile-ice-side);
+  --t-edge: var(--tile-ice-edge);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  padding: 13px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, var(--tile-highlight) 0%, var(--t-face) 44%, var(--t-face) 100%);
+  transform: perspective(560px) rotateX(10deg) rotateY(-13deg);
+  box-shadow:
+    inset 0 1px 0 var(--tile-highlight),
+    inset 1px 0 0 var(--tile-highlight),
+    1px 2px 0 var(--t-side),
+    2px 4px 0 var(--t-side),
+    3px 6px 0 var(--t-side),
+    4px 8px 0 var(--t-edge),
+    5px 10px 0 var(--t-edge),
+    14px 24px 34px -12px var(--tile-shadow);
+  transition: transform 260ms var(--ui-ease), box-shadow 260ms var(--ui-ease);
+  flex-shrink: 0;
+}
+
+.app-detail-tile-3d:hover {
+  transform: perspective(560px) rotateX(4deg) rotateY(-6deg) translateY(-3px);
+}
+
+.app-detail-tile-3d > img {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  display: block;
+}
+
+.tile-ice { --t-face: var(--tile-ice-face); --t-side: var(--tile-ice-side); --t-edge: var(--tile-ice-edge); }
+.tile-mint { --t-face: var(--tile-mint-face); --t-side: var(--tile-mint-side); --t-edge: var(--tile-mint-edge); }
+.tile-lavender { --t-face: var(--tile-lavender-face); --t-side: var(--tile-lavender-side); --t-edge: var(--tile-lavender-edge); }
+.tile-peach { --t-face: var(--tile-peach-face); --t-side: var(--tile-peach-side); --t-edge: var(--tile-peach-edge); }
+.tile-cyan { --t-face: var(--tile-cyan-face); --t-side: var(--tile-cyan-side); --t-edge: var(--tile-cyan-edge); }
+.tile-sand { --t-face: var(--tile-sand-face); --t-side: var(--tile-sand-side); --t-edge: var(--tile-sand-edge); }
+
+/* Left Column Copy Reveal (translateX 40px + blur 6px -> crisp 0) */
+@keyframes hero-copy-in {
+  0% {
+    opacity: 0;
+    transform: translateX(40px);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+
+.hero-copy-reveal {
+  animation: hero-copy-in 920ms var(--copy-delay, 1850ms) var(--ui-ease) both;
+}
+
+/* Mobile / Tablet Hero Graceful Flattening */
+@media (max-width: 1023px) {
+  @keyframes hero-window-entry {
+    0% {
+      opacity: 0;
+      transform: translateY(18px) scale(0.96);
+    }
+    100% {
+      opacity: 1;
+      transform: perspective(1300px) rotateX(12deg) rotateY(-6deg) rotateZ(4deg) scale(1);
+    }
+  }
+
+  .hero-window-3d {
+    transform: perspective(1300px) rotateX(12deg) rotateY(-6deg) rotateZ(4deg);
+  }
+
+  .hero-stage-3d:hover .hero-window-3d {
+    transform: perspective(1300px) rotateX(8deg) rotateY(-4deg) rotateZ(2deg);
+  }
+}
+
+@media (max-width: 640px) {
+  @keyframes hero-window-entry {
+    0% {
+      opacity: 0;
+      transform: translateY(14px) scale(0.97);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .hero-window-3d,
+  .hero-stage-3d:hover .hero-window-3d {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+ * Band 2 — Edge-to-Edge Asymmetric Pastel Ribbon + Hover Sibling Dim
+ * ========================================================================== */
+.ribbon-track {
+  display: flex;
+  gap: 24px;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  padding-top: 18px;
+  padding-bottom: 18px;
+  padding-inline: max(20px, calc((100vw - var(--ui-container-max)) / 2 + 40px));
+  cursor: grab;
+  user-select: none;
+}
+
+.ribbon-track.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+}
+
+.ribbon-card {
+  flex: 0 0 clamp(300px, 34vw, 440px);
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  transition: opacity 280ms var(--ui-ease), filter 280ms var(--ui-ease), transform 280ms var(--ui-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ribbon-track:hover .ribbon-card:not(:hover) {
+    opacity: 0.65;
+    filter: blur(1.2px) brightness(0.94);
+  }
+}
+
+.ribbon-frame {
+  --frame-bg: var(--pastel-ice-bg);
+  --feature-ink: var(--pastel-ice-ink);
+
+  position: relative;
+  border-radius: 46px 24px 24px 24px;
+  padding: 10px;
+  background: var(--frame-bg);
+  transition: transform 320ms var(--ui-ease), box-shadow 320ms var(--ui-ease);
+}
+
+.ribbon-card:hover .ribbon-frame {
+  transform: translateY(-11px) scale(1.028);
+  box-shadow: var(--ui-shadow-ribbon-hover);
+}
+
+.ribbon-media {
+  position: relative;
+  border-radius: 36px 16px 16px 16px;
+  overflow: hidden;
+  aspect-ratio: 1500 / 1060;
+  background: var(--ui-bg-base);
+  box-shadow: 0 2px 10px rgba(34, 38, 49, 0.08);
+}
+
+.ribbon-media > img,
+.ribbon-media > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  pointer-events: none;
+}
+
+.ribbon-feature-ink {
+  color: var(--feature-ink);
+}
+
+.pastel-ice      { --frame-bg: var(--pastel-ice-bg);      --feature-ink: var(--pastel-ice-ink); }
+.pastel-mint     { --frame-bg: var(--pastel-mint-bg);     --feature-ink: var(--pastel-mint-ink); }
+.pastel-lavender { --frame-bg: var(--pastel-lavender-bg); --feature-ink: var(--pastel-lavender-ink); }
+.pastel-sand     { --frame-bg: var(--pastel-sand-bg);     --feature-ink: var(--pastel-sand-ink); }
+.pastel-cyan     { --frame-bg: var(--pastel-cyan-bg);     --feature-ink: var(--pastel-cyan-ink); }
+.pastel-blush    { --frame-bg: var(--pastel-blush-bg);    --feature-ink: var(--pastel-blush-ink); }
+.pastel-peach    { --frame-bg: var(--pastel-peach-bg);    --feature-ink: var(--pastel-peach-ink); }
+
+.ribbon-arrow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--ui-bg-subtle);
+  color: var(--ui-ink-1);
+  transition: background 160ms var(--ui-ease), transform 140ms var(--ui-ease), opacity 160ms var(--ui-ease);
+}
+
+.ribbon-arrow-btn:hover {
+  background: var(--ui-bg-soft-hover);
+}
+
+.ribbon-arrow-btn:active {
+  transform: scale(0.96);
+}
+
+/* ==========================================================================
+ * Band 3 — Wide 2:1 Centerpiece Stage + Borderless Soft Cards
+ * ========================================================================== */
+.centerpiece-frame {
+  border-radius: 52px 26px 26px 26px;
+  padding: 14px;
+  background: linear-gradient(135deg, var(--centerpiece-from), var(--centerpiece-to));
+}
+
+.centerpiece-inner {
+  border-radius: 38px 16px 16px 16px;
+  background: var(--ui-bg-base);
+  overflow: hidden;
+  box-shadow: 0 12px 36px -18px rgba(34, 38, 49, 0.14);
+}
+
+.soft-card {
+  border-radius: 22px;
+  background: var(--ui-bg-subtle);
+  padding: 24px 26px;
+  transition: background 180ms var(--ui-ease), transform 200ms var(--ui-ease);
+}
+
+.soft-card:hover {
+  background: var(--ui-bg-soft-hover);
+}
+
+@media (max-width: 640px) {
+  .ribbon-card {
+    flex: 0 0 84vw;
+  }
+
+  .ribbon-frame {
+    border-radius: 32px 18px 18px 18px;
+    padding: 8px;
+  }
+
+  .ribbon-media {
+    border-radius: 24px 12px 12px 12px;
+  }
+
+  .centerpiece-frame {
+    border-radius: 30px 18px 18px 18px;
+    padding: 10px;
+  }
+
+  .centerpiece-inner {
+    border-radius: 20px 12px 12px 12px;
+  }
+}
+
+/* ==========================================================================
+ * Band 4 — 4-Layer Progressive Bottom Blur (.viewport-softness, 72px height)
+ * ========================================================================== */
+.viewport-softness {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  height: 72px;
+  pointer-events: none;
+  z-index: 30;
+  background: linear-gradient(to bottom, transparent 0%, var(--ui-fade-canvas) 100%);
+}
+
+.viewport-softness-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.viewport-softness-layer-1 {
+  backdrop-filter: blur(1px);
+  -webkit-backdrop-filter: blur(1px);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 30%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%);
+}
+
+.viewport-softness-layer-2 {
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  mask-image: linear-gradient(to bottom, transparent 22%, #000 58%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 22%, #000 58%);
+}
+
+.viewport-softness-layer-3 {
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  mask-image: linear-gradient(to bottom, transparent 48%, #000 84%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 48%, #000 84%);
+}
+
+.viewport-softness-layer-4 {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  mask-image: linear-gradient(to bottom, transparent 70%, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 70%, #000 100%);
+}
+
+/* ==========================================================================
+ * Dual-Tray, Diagrams & Interactive Helpers (Compatible with Primitives)
+ * ========================================================================== */
+.ui-tray {
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--ui-bg-subtle);
+  border: 1px solid var(--ui-line-1);
+}
+
+.ui-card {
+  border-radius: 12px;
+  background: var(--ui-bg-base);
+  box-shadow: var(--ui-shadow-card);
+  transition: box-shadow 180ms var(--ui-ease), border-color 180ms var(--ui-ease);
+}
+
+.editorial-prose {
+  line-height: 1.78;
+  color: var(--ui-ink-2);
+  text-wrap: pretty;
+}
+
+@keyframes ui-svg-dash {
+  from { stroke-dashoffset: 28; }
+  to { stroke-dashoffset: 0; }
+}
+
+.svg-flow-dash {
+  stroke-dasharray: 6 8;
+  animation: ui-svg-dash 1.25s linear infinite;
+}
+
+.svg-flow-dash-slow {
+  stroke-dasharray: 4 10;
+  animation: ui-svg-dash 2.1s linear infinite;
+}
+
+@keyframes ui-soft-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.42; transform: scale(0.86); }
+}
+
+.chapter-pulse-dot {
+  animation: ui-soft-pulse 2.6s var(--ui-ease) infinite;
+}
+
+/* ==========================================================================
+ * Precision Scroll Hairline, Agent Mesh Ports/Beams & macOS Wallpaper Stage
+ * ========================================================================== */
+.scroll-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--ui-accent);
+  transform-origin: 0% 50%;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.mesh-port {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--ui-bg-base);
+  border: 2px solid var(--ui-line-3);
+  flex-shrink: 0;
+  transition: border-color 180ms var(--ui-ease), background 180ms var(--ui-ease), transform 180ms var(--ui-ease);
+}
+
+.mesh-port.is-active {
+  border-color: var(--ui-accent);
+  background: var(--ui-bg-base);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+
+.mesh-port.is-success {
+  border-color: var(--ui-success);
+  background: var(--ui-bg-base);
+  box-shadow: 0 0 0 3px var(--ui-success-soft);
+}
+
+.mesh-port.is-blocked {
+  border-color: var(--ui-ink-4);
+  background: var(--ui-bg-subtle);
+}
+
+.mesh-rail {
+  fill: none;
+  stroke: var(--mesh-rail-stroke);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transition: stroke 180ms var(--ui-ease), opacity 180ms var(--ui-ease);
+}
+
+.mesh-rail-blocked {
+  fill: none;
+  stroke: var(--mesh-rail-blocked);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+  stroke-linecap: round;
+}
+
+@keyframes ui-mesh-beam {
+  from {
+    stroke-dashoffset: 120;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.mesh-beam {
+  fill: none;
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 28 92;
+  animation: ui-mesh-beam 1.65s linear infinite;
+}
+
+.mesh-beam-slow {
+  fill: none;
+  stroke: var(--ui-success);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 24 96;
+  animation: ui-mesh-beam 2.25s linear infinite;
+}
+
+.macos-wallpaper-stage {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--ui-line-1);
+  background-image:
+    radial-gradient(var(--wallpaper-dot) 1px, transparent 1px),
+    radial-gradient(ellipse 75% 65% at 18% 12%, var(--wallpaper-a), transparent 72%),
+    radial-gradient(ellipse 70% 60% at 88% 88%, var(--wallpaper-c), transparent 74%),
+    linear-gradient(155deg, var(--wallpaper-b) 0%, var(--wallpaper-a) 100%);
+  background-size: 18px 18px, 100% 100%, 100% 100%, 100% 100%;
+  box-shadow: inset 0 1px 0 var(--ui-specular);
+}
+
+/* ==========================================================================
+ * Motion Pause (.motion-paused) & Reduced Motion Accessibility
+ * ========================================================================== */
+.motion-paused .tile-3d-bob,
+.motion-paused .hero-orbit-runner-track,
+.motion-paused .svg-flow-dash,
+.motion-paused .svg-flow-dash-slow,
+.motion-paused .mesh-beam,
+.motion-paused .mesh-beam-slow,
+.motion-paused .chapter-pulse-dot {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .hero-sketch-overlay {
+    display: none !important;
+  }
+
+  .hero-window-3d,
+  .hero-floor-shadow,
+  .hero-orbit-layer,
+  .tile-3d-anchor,
+  .hero-copy-reveal {
+    opacity: 1 !important;
+    filter: none !important;
+  }
+
+  .tile-3d-bob,
+  .hero-orbit-runner-track,
+  .svg-flow-dash,
+  .svg-flow-dash-slow,
+  .mesh-beam,
+  .mesh-beam-slow,
+  .chapter-pulse-dot {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <linearGradient id="sp-bg" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8A9E" />
+      <stop offset="55%" stop-color="#F2416A" />
+      <stop offset="100%" stop-color="#C9214F" />
+    </linearGradient>
+    <linearGradient id="sp-gloss" x1="512" y1="100" x2="512" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="sp-white" x1="512" y1="236" x2="512" y2="788" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FFE6EC" />
+    </linearGradient>
+    <linearGradient id="sp-card" x1="512" y1="340" x2="512" y2="690" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FBEFF2" />
+    </linearGradient>
+    <linearGradient id="sp-bar" x1="512" y1="340" x2="512" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8CA0" />
+      <stop offset="100%" stop-color="#F2416A" />
+    </linearGradient>
+    <linearGradient id="sp-ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF8CA0" />
+      <stop offset="100%" stop-color="#E5345A" />
+    </linearGradient>
+    <clipPath id="sp-card-clip">
+      <rect x="330" y="340" width="364" height="344" rx="48" />
+    </clipPath>
+    <filter id="sp-shadow" x="120" y="140" width="784" height="780" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#5A0820" flood-opacity="0.18" />
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#5A0820" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sp-bg)" />
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sp-gloss)" />
+
+  <g filter="url(#sp-shadow)">
+    <!-- Capture brackets -->
+    <g stroke="url(#sp-white)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M244 344V302C244 270 270 244 302 244H344" />
+      <path d="M680 244H722C754 244 780 270 780 302V344" />
+      <path d="M244 680V722C244 754 270 780 302 780H344" />
+      <path d="M780 680V722C780 754 754 780 722 780H680" />
+    </g>
+
+    <!-- Captured window snapshot -->
+    <g transform="rotate(-5 512 512)">
+      <rect x="330" y="340" width="364" height="344" rx="48" fill="url(#sp-card)" />
+      <rect x="330" y="340" width="364" height="68" fill="url(#sp-bar)" clip-path="url(#sp-card-clip)" />
+      <circle cx="378" cy="374" r="10" fill="#FFFFFF" />
+      <circle cx="410" cy="374" r="10" fill="#FFFFFF" fill-opacity="0.75" />
+      <circle cx="442" cy="374" r="10" fill="#FFFFFF" fill-opacity="0.5" />
+      <circle cx="606" cy="476" r="26" fill="#FFC2CD" />
+      <path d="M386 628L466 532C474 522 488 522 496 532L550 598L580 564C588 555 602 555 610 564L638 596V628Z" fill="url(#sp-ink)" stroke="url(#sp-ink)" stroke-width="18" stroke-linejoin="round" />
+    </g>
+  </g>
+</svg>
