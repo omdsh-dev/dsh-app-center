@@ -21,6 +21,43 @@ const COLLAPSED_HEIGHT = 46
 const EXPANDED_HEIGHT = 126
 const CAPSULE_WIDTH = 340
 
+function applyCapsuleTheme(theme: 'light' | 'dark'): void {
+  document.documentElement.dataset.theme = theme
+  document.documentElement.style.colorScheme = theme
+  try {
+    ;(window as unknown as { dshFloating?: { setTheme?: (t: string) => void } }).dshFloating?.setTheme?.(theme)
+  } catch {
+    // ignore
+  }
+}
+
+function syncCapsuleTheme(): void {
+  try {
+    const qTheme = new URLSearchParams(window.location.search).get('theme')
+    if (qTheme === 'dark' || qTheme === 'light') {
+      applyCapsuleTheme(qTheme)
+    } else if (typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(prefers-color-scheme: dark)')
+      applyCapsuleTheme(mql.matches ? 'dark' : 'light')
+      mql.addEventListener?.('change', (ev) => {
+        if (!new URLSearchParams(window.location.search).get('theme')) {
+          applyCapsuleTheme(ev.matches ? 'dark' : 'light')
+        }
+      })
+    }
+  } catch {
+    // ignore
+  }
+  window.addEventListener('message', (ev: MessageEvent) => {
+    const data = ev.data as { type?: string; theme?: string } | null
+    if (data && data.type === 'dsh-theme' && (data.theme === 'dark' || data.theme === 'light')) {
+      applyCapsuleTheme(data.theme)
+    }
+  })
+}
+
+syncCapsuleTheme()
+
 function FloatingCapsuleApp() {
   const [source, setSource] = useState<AudioCaptureSource>('both')
   const [expanded, setExpanded] = useState(false)

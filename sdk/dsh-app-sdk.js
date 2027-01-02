@@ -313,6 +313,45 @@
       }
     }
 
+    function getSyncConfig() {
+      const embedCfg = getEmbedConfig()
+      return {
+        httpUrl: state.httpUrl || (embedCfg && embedCfg.httpUrl) || '',
+        wsUrl: state.wsUrl || (embedCfg && embedCfg.wsUrl) || '',
+        appId: state.appId || (embedCfg && embedCfg.appId) || '',
+        appToken: state.appToken || (embedCfg && (embedCfg.token || embedCfg.appToken)) || '',
+        appDir: state.appDir || (embedCfg && embedCfg.appDir) || '',
+      }
+    }
+
+    function buildFileUrlFromConfig(cfg, rawPath) {
+      const input = String(rawPath || '').trim()
+      if (!input) return null
+      if (/^(?:https?:\/\/|blob:)/i.test(input)) return input
+      if (/^data:image\/(?:png|jpeg|jpg|gif|webp|avif|bmp|svg\+xml|x-icon|vnd\.microsoft\.icon)[;,]/i.test(input)) {
+        return input
+      }
+      if (/^(?:javascript|vbscript|data):/i.test(input)) return null
+      if (!cfg || !cfg.httpUrl || !cfg.appId || !cfg.appToken) return null
+      const base = normalizeBaseUrl(cfg.httpUrl)
+      if (/^\/v1\//i.test(input)) {
+        try {
+          const u = new URL(base + input)
+          if (!u.searchParams.has('appId')) u.searchParams.set('appId', cfg.appId)
+          if (!u.searchParams.has('token')) u.searchParams.set('token', cfg.appToken)
+          return u.toString()
+        } catch {
+          return null
+        }
+      }
+      const qs = new URLSearchParams({
+        path: input,
+        appId: cfg.appId,
+        token: cfg.appToken,
+      })
+      return `${base}/v1/system/file?${qs.toString()}`
+    }
+
     async function resolveConfig(forceReload = false) {
       if (forceReload || !state.configLoaded || !state.httpUrl) {
         const native = getNative()
@@ -573,10 +612,11 @@
     }
 
     // --- Agent Namespace ---
+    const activeSubscriptionsBySession = new Map()
     const agent = {
-      async createSession({ preset, title, cwd, role, model, scopeKey, hidden, pinned } = {}) {
+      async createSession({ preset, title, cwd, role, model, reasoningEffort, scopeKey, hidden, pinned } = {}) {
         return await request('POST', '/v1/agent/sessions', {
-          body: { preset, title, cwd, role, model, scopeKey, hidden, pinned },
+          body: { preset, title, cwd, role, model, reasoningEffort, scopeKey, hidden, pinned },
         })
       },
       async listSessions(queryOrScopeKey) {
@@ -626,10 +666,15 @@
         if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
         return await request('GET', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/state`)
       },
-      async getMessages(sessionId, { maxMessages, throughSeq, beforeSeq } = {}) {
+      async getMessages(sessionId, { maxMessages, throughSeq, beforeSeq, cursorOnly } = {}) {
         if (!sessionId) throw new DSHBridgeError('INVALID_ARG', 'sessionId is required')
         return await request('GET', `/v1/agent/sessions/${encodeURIComponent(sessionId)}/messages`, {
-          query: { maxMessages, throughSeq, beforeSeq },
+          query: {
+            maxMessages,
+            throughSeq,
+            beforeSeq,
+            ...(cursorOnly ? { cursorOnly: 1 } : {}),
+          },
         })
       },
       async getLastReply(sessionId) {
@@ -647,10 +692,28 @@
         if (!text || !String(text).trim()) {
           throw new DSHBridgeError('INVALID_ARG', 'text is required for agent.askAndWait')
         }
+        // If caller just subscribed via agent.subscribe(sessionId, ...), briefly wait for
+        // WS 'subscribed' confirmation (bounded 600ms) so early streaming deltas are never missed.
+        const subReady = activeSubscriptionsBySession.get(sessionId)
+        if (subReady) {
+          let subTimer = null
+          try {
+            await Promise.race([
+              subReady,
+              new Promise((resolve) => {
+                subTimer = setTimeout(resolve, 600)
+              }),
+            ])
+          } catch {
+            // Never block prompt if WS fails
+          } finally {
+            if (subTimer) clearTimeout(subTimer)
+          }
+        }
         let cursorAfterSeq = afterSeq
         if (cursorAfterSeq === undefined) {
           try {
-            const pre = await agent.getMessages(sessionId, { maxMessages: 1 })
+            const pre = await agent.getMessages(sessionId, { maxMessages: 1, cursorOnly: true })
             if (typeof pre?.cursor === 'number') cursorAfterSeq = pre.cursor
           } catch {
             // Optional baseline cursor
@@ -666,6 +729,9 @@
           ok: true,
           sessionId,
           reason: waited?.reason || 'idle',
+          ...(waited?.turnEndReason ? { turnEndReason: waited.turnEndReason } : {}),
+          ...(waited?.blocked === true ? { blocked: true } : {}),
+          ...(typeof waited?.error === 'string' && waited.error ? { error: waited.error } : {}),
           state: waited?.state || null,
           replyText: typeof waited?.replyText === 'string' ? waited.replyText : '',
           messages: Array.isArray(waited?.messages) ? waited.messages : [],
@@ -701,9 +767,22 @@
         let ws = null
         let attempt = 0
         let reconnectTimer = null
+        let readyResolved = false
+        let resolveReady = null
+        const readyPromise = new Promise((resolve) => {
+          resolveReady = (val) => {
+            if (readyResolved) return
+            readyResolved = true
+            resolve(Boolean(val))
+          }
+        })
+        activeSubscriptionsBySession.set(sessionId, readyPromise)
 
         const connect = async () => {
-          if (closed) return
+          if (closed) {
+            resolveReady?.(false)
+            return
+          }
           try {
             const cfg = await resolveConfig(false)
             const WS = getWebSocketCtor()
@@ -737,16 +816,25 @@
               if (parsed && typeof parsed === 'object' && parsed.sessionId && parsed.sessionId !== sessionId) {
                 return
               }
+              if (
+                parsed &&
+                typeof parsed === 'object' &&
+                (parsed.type === 'subscribed' || parsed.type === 'snapshot')
+              ) {
+                resolveReady?.(true)
+              }
               if (typeof onEvent === 'function') {
                 onEvent(parsed)
               }
             }
 
             const handleError = (err) => {
+              resolveReady?.(false)
               if (typeof opts.onError === 'function') opts.onError(err)
             }
 
             const handleClose = (ev) => {
+              resolveReady?.(false)
               if (typeof opts.onClose === 'function') opts.onClose(ev)
               if (!closed && autoReconnect) {
                 const delay = Math.min(maxDelay, baseDelay * Math.pow(2, attempt))
@@ -769,6 +857,7 @@
               ws.onclose = handleClose
             }
           } catch (err) {
+            resolveReady?.(false)
             if (typeof opts.onError === 'function') opts.onError(err)
             if (!closed && autoReconnect) {
               const delay = Math.min(maxDelay, baseDelay * Math.pow(2, attempt))
@@ -784,6 +873,10 @@
 
         const unsubscribe = () => {
           closed = true
+          resolveReady?.(false)
+          if (activeSubscriptionsBySession.get(sessionId) === readyPromise) {
+            activeSubscriptionsBySession.delete(sessionId)
+          }
           if (reconnectTimer) {
             clearTimeout(reconnectTimer)
             reconnectTimer = null
@@ -803,6 +896,7 @@
 
         unsubscribe.close = unsubscribe
         unsubscribe.unsubscribe = unsubscribe
+        unsubscribe.ready = readyPromise
         Object.defineProperty(unsubscribe, 'readyState', {
           get() {
             return ws ? ws.readyState : 3
@@ -1897,7 +1991,22 @@
         }
         return await request('POST', '/v1/system/reveal-in-finder', { body: { path } })
       },
+      getFileUrlSync(filePath) {
+        return buildFileUrlFromConfig(getSyncConfig(), filePath)
+      },
+      async getFileUrl(filePath) {
+        const syncHit = buildFileUrlFromConfig(getSyncConfig(), filePath)
+        if (syncHit) return syncHit
+        const cfg = await resolveConfig(false)
+        return buildFileUrlFromConfig(cfg, filePath)
+      },
       quit: () => callNative('system', 'quit', []),
+    }
+
+    // Eagerly warm runtime config in native shell so synchronous helpers (like getFileUrlSync)
+    // work immediately on first render without waiting for the first Bridge RPC.
+    if (getNative()?.dsh?.getRuntimeConfig && !state.httpUrl) {
+      void resolveConfig(false).catch(() => {})
     }
 
     // --- Direct Stateless LLM Namespace (Zero-Session) ---
@@ -1909,6 +2018,10 @@
         const body = {
           role: opts.role === 'auxiliary' ? 'auxiliary' : opts.role === 'primary' ? 'primary' : undefined,
           model: opts.model,
+          reasoningEffort:
+            typeof opts.reasoningEffort === 'string' && opts.reasoningEffort.trim()
+              ? opts.reasoningEffort.trim()
+              : undefined,
           system: opts.system,
           prompt: opts.prompt,
           messages: opts.messages,
@@ -1958,6 +2071,10 @@
         const payload = {
           role: opts.role === 'auxiliary' ? 'auxiliary' : opts.role === 'primary' ? 'primary' : undefined,
           model: opts.model,
+          reasoningEffort:
+            typeof opts.reasoningEffort === 'string' && opts.reasoningEffort.trim()
+              ? opts.reasoningEffort.trim()
+              : undefined,
           system: opts.system,
           prompt: opts.prompt,
           messages: opts.messages,

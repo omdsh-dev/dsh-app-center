@@ -105,6 +105,37 @@ export function buildCoachSystemPrompt(cfg: CoachContextConfig): string {
     .join('\n')
 }
 
+/**
+ * Cache-preserving chunked turn windowing:
+ * Keeps up to `maxTurns` (24) turns completely intact so the prompt prefix stays
+ * 100% append-only (maximal LLM Prefix Cache hits). Once exceeded, drops oldest turns
+ * in fixed `chunkSize` (8) blocks instead of sliding by 1 every turn (which would
+ * invalidate the entire prefix cache on every single turn!).
+ */
+export function sliceTurnsPreservingPrefixCache<T>(
+  turns: readonly T[],
+  maxTurns = 24,
+  chunkSize = 8,
+): T[] {
+  if (turns.length <= maxTurns) return Array.from(turns)
+  const overflow = turns.length - maxTurns
+  const dropCount = Math.ceil(overflow / chunkSize) * chunkSize
+  return turns.slice(dropCount)
+}
+
+function formatSlideContextNote(slide?: SlideCard | null): string {
+  if (!slide) return ''
+  const bullets = slide.bullets?.length ? slide.bullets.join('；').slice(0, 600) : ''
+  const vision = slide.visionSummary ? slide.visionSummary.trim().slice(0, 400) : ''
+  return [
+    `[当前幻灯片：第 ${slide.index + 1} 页《${slide.title.slice(0, 120)}》]`,
+    bullets ? `要点：${bullets}` : '',
+    vision ? `实时画面识别：${vision}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 export async function generateCoachReplyStream(opts: {
   config: CoachContextConfig
   turns: RehearsalTurn[]
@@ -113,15 +144,20 @@ export async function generateCoachReplyStream(opts: {
   signal?: AbortSignal
 }): Promise<string> {
   const { config, turns, isOpening, onDelta, signal } = opts
-  const system = buildCoachSystemPrompt(config)
+  // Keep the system prompt strictly static across slide transitions so LLM Prefix Cache stays warm;
+  // dynamic `activeSlide` details are attached to the latest user message instead.
+  const system = buildCoachSystemPrompt({ ...config, activeSlide: null })
 
-  const messages: DshLlmMessage[] = turns.slice(-14).map((t) => {
+  const windowedTurns = sliceTurnsPreservingPrefixCache(turns)
+  const messages: DshLlmMessage[] = windowedTurns.map((t) => {
     const body = t.text.length > 1500 ? `${t.text.slice(0, 1450)}…[已截断]` : t.text
     return {
       role: t.role === 'coach' ? 'assistant' : 'user',
       content: t.slideTitle ? `[当前幻灯片：${t.slideTitle.slice(0, 80)}] ${body}` : body,
     }
   })
+
+  const activeSlideNote = formatSlideContextNote(config.activeSlide)
 
   if (isOpening || messages.length === 0) {
     const openingPrompt =
@@ -130,7 +166,16 @@ export async function generateCoachReplyStream(opts: {
         : config.mode === 'presentation'
           ? '请作为现场听众开场，提醒我可以开始演讲第一页，并说明你会重点关注论据与时间节奏。'
           : `请以「${config.stakeholder || '评审方'}」身份直接切入正题，提出第一个最关键的质疑或谈判议题。`
-    messages.push({ role: 'user', content: openingPrompt })
+    messages.push({
+      role: 'user',
+      content: activeSlideNote ? `${activeSlideNote}\n\n${openingPrompt}` : openingPrompt,
+    })
+  } else if (activeSlideNote && messages[messages.length - 1]?.role === 'user') {
+    const last = messages[messages.length - 1]!
+    messages[messages.length - 1] = {
+      ...last,
+      content: `${activeSlideNote}\n\n${last.content}`,
+    }
   }
 
   const llm = window.DSHApp?.llm
@@ -150,13 +195,16 @@ export async function generateCoachReplyStream(opts: {
     const res = await llm.stream(
       {
         role: 'primary',
+        reasoningEffort: 'low',
         system,
         messages,
         temperature: config.strictness === 'pressure' ? 0.65 : 0.55,
-        maxTokens: 320,
+        // Generous ceiling so reasoning models never starve spoken text while prompt keeps replies 65-130 chars
+        maxTokens: 2048,
         signal,
       },
       (chunk) => {
+        if (signal?.aborted) return
         if (chunk.type === 'text-delta') {
           accumulated += chunk.delta || chunk.text || ''
           onDelta(accumulated)
@@ -166,20 +214,61 @@ export async function generateCoachReplyStream(opts: {
         }
       },
     )
+    if (signal?.aborted) return ''
     return (res.text || accumulated).trim()
   }
 
   const res = await llm.complete({
     role: 'primary',
+    reasoningEffort: 'low',
     system,
     messages,
     temperature: 0.6,
-    maxTokens: 320,
+    maxTokens: 2048,
     signal,
   })
+  if (signal?.aborted) return ''
   const text = (res.text || '').trim()
   onDelta(text)
   return text
+}
+
+/**
+ * Robustly extracts a JSON object from raw LLM output that may include
+ * prose preambles, markdown code fences, or trailing commentary.
+ */
+export function extractJsonObject(rawText: string): Record<string, unknown> | null {
+  const src = String(rawText || '').trim()
+  if (!src) return null
+
+  const tryParse = (candidate: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(candidate)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null
+    } catch {
+      return null
+    }
+  }
+
+  const direct = tryParse(src)
+  if (direct) return direct
+
+  const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(src)
+  if (fenceMatch?.[1]) {
+    const fenced = tryParse(fenceMatch[1].trim())
+    if (fenced) return fenced
+  }
+
+  const firstBrace = src.indexOf('{')
+  const lastBrace = src.lastIndexOf('}')
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    const sliced = tryParse(src.slice(firstBrace, lastBrace + 1))
+    if (sliced) return sliced
+  }
+
+  return null
 }
 
 /**
@@ -214,7 +303,7 @@ export async function summarizeSlideFrameWithVision(
     const parsed =
       res.parsedJson && typeof res.parsedJson === 'object'
         ? (res.parsedJson as Record<string, unknown>)
-        : JSON.parse(res.text || '{}')
+        : extractJsonObject(res.text || '') || {}
     return {
       title:
         typeof parsed.title === 'string' && parsed.title.trim()
@@ -300,6 +389,8 @@ export async function evaluateRehearsalScorecard(
     .join('\n')
 
   try {
+    // Scale output budget with turn count so multi-turn rehearsals never truncate mid-JSON
+    const maxTokens = Math.min(4096, Math.max(2400, 1400 + userTurns.length * 320))
     const res = await llm.complete({
       role: 'primary',
       json: true,
@@ -307,15 +398,18 @@ export async function evaluateRehearsalScorecard(
       system,
       prompt,
       temperature: 0.25,
-      maxTokens: 2400,
+      maxTokens,
     })
     const parsed =
-      res.parsedJson !== undefined
+      res.parsedJson && typeof res.parsedJson === 'object'
         ? res.parsedJson
-        : JSON.parse((res.text || '{}').replace(/^```json\s*/i, '').replace(/```$/i, '').trim())
+        : extractJsonObject(res.text || '')
+    if (!parsed) {
+      return { ...normalizeScorecardJson({}, session.turns), fallbackUsed: true }
+    }
     return normalizeScorecardJson(parsed, session.turns)
   } catch {
-    return normalizeScorecardJson({}, session.turns)
+    return { ...normalizeScorecardJson({}, session.turns), fallbackUsed: true }
   }
 }
 

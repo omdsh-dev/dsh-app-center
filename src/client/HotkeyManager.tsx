@@ -79,10 +79,10 @@ export function formatShortcutDisplay(shortcut: string): string {
   return parts
     .map((part) => {
       const lower = part.toLowerCase()
-      if (lower === 'command' || lower === 'cmd' || lower === 'meta' || lower === 'commandorcontrol') {
+      if (lower === 'command' || lower === 'cmd' || lower === 'meta' || lower === 'super' || lower === 'commandorcontrol' || lower === 'cmdorctrl') {
         return '⌘'
       }
-      if (lower === 'option' || lower === 'alt') return '⌥'
+      if (lower === 'option' || lower === 'opt' || lower === 'alt') return '⌥'
       if (lower === 'control' || lower === 'ctrl') return '⌃'
       if (lower === 'shift') return '⇧'
       if (lower === 'space') return 'Space'
@@ -107,9 +107,9 @@ export function normalizeShortcutCanonical(shortcut: string): string {
 
   for (const part of parts) {
     const lower = part.toLowerCase()
-    if (lower === 'command' || lower === 'cmd' || lower === 'meta' || lower === 'commandorcontrol') {
+    if (lower === 'command' || lower === 'cmd' || lower === 'meta' || lower === 'super' || lower === 'commandorcontrol' || lower === 'cmdorctrl') {
       hasCmd = true
-    } else if (lower === 'option' || lower === 'alt') {
+    } else if (lower === 'option' || lower === 'opt' || lower === 'alt') {
       hasOpt = true
     } else if (lower === 'control' || lower === 'ctrl') {
       hasCtrl = true

@@ -1,16 +1,19 @@
 /**
- * On-Demand Smart Recommendations Panel (`SmartRecommendations.tsx`).
+ * On-Demand AI-Powered Smart Recommendations Panel (`SmartRecommendations.tsx`).
  *
  * Attached beneath the Home Hero Omnibox and revealed on demand (click Hero heading,
  * click the lightweight「智能推荐」pill, or focus an empty Hero input).
- * Dynamically blends 3 categories tailored to the user's installed apps:
- *   1. `compose` — Existing APP actions & cross-APP combinations (auto-attaches `@APP` chips)
- *   2. `modify`  — Enhance or modify installed APPs (auto-attaches `@APP` chip + `/修改` seed)
- *   3. `build`   — 6 freshly curated modern AI-native macOS building-block starters
+ *
+ * Architecture:
+ *   - Uses unified `UiRecommendationGrid` & `UiRecommendationCard` from `dsh-app-center-ui`
+ *     for Apple-grade visual scannability (category icon tile + tone pill, app badge,
+ *     crisp title + 1-2 line rationale, footer metadata + 1-click action cue, shimmer skeleton).
+ *   - Backed by real Host LLM (`appCenterApps/generateSmartRecommendations`, `reasoningEffort: 'low'`),
+ *     cached locally in `localStorage` per installed-app fingerprint + locale (6h TTL),
+ *     with crisp `AI 换一批` refresh trigger & instant deterministic fallback cards (`buildSmartRecommendations`).
  */
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowUpRight,
   BookOpen,
   Compass,
   Folder,
@@ -18,33 +21,134 @@ import {
   Layers,
   Mic,
   Pencil,
-  Sparkles,
   Timer,
-  X,
   Zap,
 } from 'lucide-react'
-import type { ContextChipItem } from '../../packages/dsh-app-ui/dist/index.js'
+import {
+  UiBadge,
+  UiRecommendationCard,
+  UiRecommendationGrid,
+  type ContextChipItem,
+  type UiRecommendationTone,
+  type UiSegmentedItem,
+} from '../../packages/dsh-app-ui/dist/index.js'
 import { createAppContextChip } from './hub-triggers'
 import { formatText } from './locale'
-import type { AppSummary, TranslateFn } from './types'
+import type {
+  AppSummary,
+  GenerateSmartRecommendationsRequest,
+  GenerateSmartRecommendationsResult,
+  SmartRecommendationCategory,
+  SmartRecommendationDto,
+  SmartRecommendationIconKind,
+  TranslateFn,
+} from './types'
 
-export type SmartRecommendationCategory = 'compose' | 'modify' | 'build'
+export type { SmartRecommendationCategory }
 export type SmartRecommendationTab = 'all' | SmartRecommendationCategory
 
 export interface SmartRecommendationItem {
   id: string
   category: SmartRecommendationCategory
-  iconKind: 'layers' | 'zap' | 'pencil' | 'inbox' | 'mic' | 'compass' | 'book' | 'timer' | 'folder'
+  iconKind: SmartRecommendationIconKind
   title: string
   description: string
   badge: string
+  actionLabel?: string
   prompt: string
   chips: ContextChipItem[]
+  source?: 'ai' | 'fallback'
+}
+
+const SMART_REC_CACHE_PREFIX = 'dsh-app-center.smart-recs.v1'
+const SMART_REC_CACHE_TTL_MS = 6 * 60 * 60 * 1000
+
+interface CachedRecommendationsPayload {
+  items: SmartRecommendationDto[]
+  generatedAt: string
+  savedAt: number
+}
+
+function buildAppsFingerprint(apps: readonly AppSummary[]): string {
+  return [...apps]
+    .map((a) => `${a.id}:${(a.exposedActions?.length ?? 0)}`)
+    .sort()
+    .join(',')
+}
+
+function readCachedRecommendations(
+  cacheKey: string,
+): CachedRecommendationsPayload | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(cacheKey)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as CachedRecommendationsPayload
+    if (
+      !parsed ||
+      !Array.isArray(parsed.items) ||
+      parsed.items.length === 0 ||
+      typeof parsed.savedAt !== 'number'
+    ) {
+      return null
+    }
+    if (Date.now() - parsed.savedAt > SMART_REC_CACHE_TTL_MS) {
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function writeCachedRecommendations(
+  cacheKey: string,
+  items: SmartRecommendationDto[],
+  generatedAt: string,
+): void {
+  if (typeof window === 'undefined' || items.length === 0) return
+  try {
+    const payload: CachedRecommendationsPayload = {
+      items,
+      generatedAt,
+      savedAt: Date.now(),
+    }
+    window.localStorage.setItem(cacheKey, JSON.stringify(payload))
+  } catch {
+    // ignore quota/sandbox errors
+  }
+}
+
+function hydrateDtoItems(
+  dtos: readonly SmartRecommendationDto[],
+  apps: readonly AppSummary[],
+): SmartRecommendationItem[] {
+  const byId = new Map<string, AppSummary>()
+  for (const app of apps) byId.set(app.id, app)
+  return dtos.map((dto) => {
+    const chips: ContextChipItem[] = []
+    for (const appId of dto.appIds) {
+      const matched = byId.get(appId)
+      if (matched) chips.push(createAppContextChip(matched))
+    }
+    return {
+      id: dto.id,
+      category: dto.category,
+      iconKind: dto.iconKind,
+      title: dto.title,
+      description: dto.description,
+      badge: dto.badge,
+      actionLabel: dto.actionLabel,
+      prompt: dto.prompt,
+      chips,
+      source: 'ai',
+    }
+  })
 }
 
 /**
- * Pure builder producing dynamic recommendations from currently installed apps
- * plus 6 modern AI-native macOS building-block starters.
+ * Pure builder producing instant deterministic fallback recommendations from currently
+ * installed apps plus 6 modern AI-native macOS building-block starters.
  */
 export function buildSmartRecommendations(
   apps: readonly AppSummary[],
@@ -62,7 +166,7 @@ export function buildSmartRecommendations(
   const pushCompose = (item: SmartRecommendationItem) => {
     if (usedComposeIds.has(item.id) || compose.length >= 6) return
     usedComposeIds.add(item.id)
-    compose.push(item)
+    compose.push({ ...item, source: 'fallback' })
   }
 
   const ks = byId.get('knowledge-studio')
@@ -157,7 +261,7 @@ export function buildSmartRecommendations(
     })
   }
 
-  // 2. Single-app real capability calls (works for both flagship & user-created custom apps)
+  // 2. Single-app real capability calls
   for (const app of apps) {
     if (compose.length >= 6) break
     const actions = Array.isArray(app.exposedActions) ? app.exposedActions : []
@@ -185,7 +289,6 @@ export function buildSmartRecommendations(
     }
   }
 
-  // If user has 2+ custom apps with no preset combos, offer a generic cross-app combo
   if (compose.length === 0 && apps.length >= 2) {
     const a = apps[0]!
     const b = apps[1]!
@@ -213,7 +316,7 @@ export function buildSmartRecommendations(
     })
   }
 
-  // 3. Dynamic Modify / Enhance Existing APPs (prioritize user custom apps alongside flagship apps)
+  // 3. Dynamic Modify / Enhance Existing APPs
   const OFFICIAL_FLAGSHIP_IDS = new Set([
     'knowledge-studio',
     'paper-reader',
@@ -227,7 +330,7 @@ export function buildSmartRecommendations(
   const usedModifyAppIds = new Set<string>()
   const pushModify = (
     app: AppSummary,
-    item: Omit<SmartRecommendationItem, 'category' | 'iconKind' | 'badge' | 'chips'>,
+    item: Omit<SmartRecommendationItem, 'category' | 'iconKind' | 'badge' | 'chips' | 'source'>,
   ) => {
     if (usedModifyAppIds.has(app.id) || modify.length >= 6) return
     usedModifyAppIds.add(app.id)
@@ -237,10 +340,10 @@ export function buildSmartRecommendations(
       iconKind: 'pencil',
       badge: `@${app.name}`,
       chips: [createAppContextChip(app)],
+      source: 'fallback',
     })
   }
 
-  // Surface up to 2 user-created / external apps first so they are never starved by flagship apps
   const customApps = apps.filter((app) => !OFFICIAL_FLAGSHIP_IDS.has(app.id))
   for (const app of customApps.slice(0, 2)) {
     pushModify(app, {
@@ -307,7 +410,6 @@ export function buildSmartRecommendations(
       prompt: formatText(t, 'smartRecModIslandPrompt', { app: li.name }),
     })
   }
-  // Fill any remaining slots with additional custom apps
   for (const app of apps) {
     if (modify.length >= 6) break
     pushModify(app, {
@@ -318,7 +420,7 @@ export function buildSmartRecommendations(
     })
   }
 
-  // 4. Freshly Curated Modern AI-Native macOS Building-Block Starters (6 items)
+  // 4. Freshly Curated Modern AI-Native macOS Building-Block Starters
   const build: SmartRecommendationItem[] = [
     {
       id: 'build-clip-hub',
@@ -329,6 +431,7 @@ export function buildSmartRecommendations(
       badge: t('smartRecBuildClipMeta'),
       prompt: t('smartRecBuildClipPrompt'),
       chips: [],
+      source: 'fallback',
     },
     {
       id: 'build-meeting-coach',
@@ -339,6 +442,7 @@ export function buildSmartRecommendations(
       badge: t('smartRecBuildMeetingMeta'),
       prompt: t('smartRecBuildMeetingPrompt'),
       chips: [],
+      source: 'fallback',
     },
     {
       id: 'build-daily-brief',
@@ -349,6 +453,7 @@ export function buildSmartRecommendations(
       badge: t('smartRecBuildBriefMeta'),
       prompt: t('smartRecBuildBriefPrompt'),
       chips: [],
+      source: 'fallback',
     },
     {
       id: 'build-web-clipper',
@@ -359,6 +464,7 @@ export function buildSmartRecommendations(
       badge: t('smartRecBuildResearchMeta'),
       prompt: t('smartRecBuildResearchPrompt'),
       chips: [],
+      source: 'fallback',
     },
     {
       id: 'build-focus-rhythm',
@@ -369,6 +475,7 @@ export function buildSmartRecommendations(
       badge: t('smartRecBuildFocusMeta'),
       prompt: t('smartRecBuildFocusPrompt'),
       chips: [],
+      source: 'fallback',
     },
     {
       id: 'build-file-tidy',
@@ -379,6 +486,7 @@ export function buildSmartRecommendations(
       badge: t('smartRecBuildTidyMeta'),
       prompt: t('smartRecBuildTidyPrompt'),
       chips: [],
+      source: 'fallback',
     },
   ]
 
@@ -406,13 +514,38 @@ function RecommendationIcon({ kind }: { kind: SmartRecommendationItem['iconKind'
       return <Timer {...props} />
     case 'folder':
       return <Folder {...props} />
+    case 'sparkles':
+    default:
+      return <Compass {...props} />
   }
+}
+
+function toneForCategory(category: SmartRecommendationCategory): UiRecommendationTone {
+  if (category === 'compose') return 'accent'
+  if (category === 'modify') return 'warning'
+  return 'success'
+}
+
+function categoryLabel(category: SmartRecommendationCategory, t: TranslateFn): string {
+  if (category === 'compose') return t('smartRecCatCompose')
+  if (category === 'modify') return t('smartRecCatModify')
+  return t('smartRecCatBuild')
+}
+
+function defaultActionLabel(category: SmartRecommendationCategory, t: TranslateFn): string {
+  if (category === 'compose') return t('smartRecActionCompose')
+  if (category === 'modify') return t('smartRecActionModify')
+  return t('smartRecActionBuild')
 }
 
 export interface SmartRecommendationsProps {
   open: boolean
   apps: readonly AppSummary[]
+  locale?: 'zh' | 'en'
   t: TranslateFn
+  onGenerate?: (
+    input: GenerateSmartRecommendationsRequest,
+  ) => Promise<GenerateSmartRecommendationsResult>
   onSelect: (item: SmartRecommendationItem) => void
   onClose: () => void
 }
@@ -420,13 +553,116 @@ export interface SmartRecommendationsProps {
 export function SmartRecommendations({
   open,
   apps,
+  locale = 'zh',
   t,
+  onGenerate,
   onSelect,
   onClose,
 }: SmartRecommendationsProps) {
   const [activeTab, setActiveTab] = useState<SmartRecommendationTab>('all')
+  const [aiItems, setAiItems] = useState<SmartRecommendationItem[]>([])
+  const [loadingMode, setLoadingMode] = useState<'idle' | 'initial' | 'refresh'>('idle')
 
-  const groups = useMemo(() => buildSmartRecommendations(apps, t), [apps, t])
+  const appsFingerprint = useMemo(() => buildAppsFingerprint(apps), [apps])
+  const cacheKey = `${SMART_REC_CACHE_PREFIX}:${locale}:${appsFingerprint}`
+
+  const hydratedCacheKeyRef = useRef<string | null>(null)
+  const fetchedKeyRef = useRef<string | null>(null)
+  const requestSeqRef = useRef(0)
+  const onGenerateRef = useRef(onGenerate)
+  onGenerateRef.current = onGenerate
+  const appsRef = useRef(apps)
+  appsRef.current = apps
+  const aiItemsRef = useRef(aiItems)
+  aiItemsRef.current = aiItems
+
+  // Hydrate cached AI recommendations when fingerprint/locale changes
+  useEffect(() => {
+    if (hydratedCacheKeyRef.current === cacheKey) return
+    hydratedCacheKeyRef.current = cacheKey
+    const cached = readCachedRecommendations(cacheKey)
+    if (cached) {
+      setAiItems(hydrateDtoItems(cached.items, appsRef.current))
+      fetchedKeyRef.current = cacheKey
+    } else {
+      setAiItems([])
+      fetchedKeyRef.current = null
+    }
+  }, [cacheKey])
+
+  const triggerGenerate = useCallback(
+    async (refresh: boolean) => {
+      const genFn = onGenerateRef.current
+      if (!genFn) return
+      const seq = ++requestSeqRef.current
+      setLoadingMode(refresh ? 'refresh' : 'initial')
+      try {
+        const excludeTitles = refresh ? aiItemsRef.current.map((item) => item.title) : undefined
+        const result = await genFn({
+          locale,
+          refresh,
+          ...(excludeTitles && excludeTitles.length > 0 ? { excludeTitles } : {}),
+        })
+        if (requestSeqRef.current !== seq) return
+        if (result.usedAi && Array.isArray(result.items) && result.items.length > 0) {
+          writeCachedRecommendations(cacheKey, result.items, result.generatedAt)
+          setAiItems(hydrateDtoItems(result.items, appsRef.current))
+        }
+      } catch {
+        // Silently retain instant fallback cards if LLM is unavailable
+      } finally {
+        if (requestSeqRef.current === seq) {
+          setLoadingMode('idle')
+        }
+      }
+    },
+    [locale, cacheKey],
+  )
+
+  // Auto-generate real AI recommendations once when opened without a valid cache
+  useEffect(() => {
+    if (!open || !onGenerateRef.current) return
+    if (fetchedKeyRef.current === cacheKey) return
+    fetchedKeyRef.current = cacheKey
+    void triggerGenerate(false)
+  }, [open, cacheKey, triggerGenerate])
+
+  const fallbackGroups = useMemo(() => buildSmartRecommendations(apps, t), [apps, t])
+
+  // Merge AI recommendations cleanly with deterministic fallback groups so every tab is populated
+  const groups = useMemo(() => {
+    if (aiItems.length === 0) return fallbackGroups
+    const mergeCategory = (
+      aiList: SmartRecommendationItem[],
+      fallbackList: SmartRecommendationItem[],
+    ): SmartRecommendationItem[] => {
+      const merged: SmartRecommendationItem[] = [...aiList]
+      const seen = new Set(aiList.map((i) => i.title.toLowerCase()))
+      for (const fb of fallbackList) {
+        if (merged.length >= 6) break
+        if (!seen.has(fb.title.toLowerCase())) {
+          seen.add(fb.title.toLowerCase())
+          merged.push(fb)
+        }
+      }
+      return merged
+    }
+    return {
+      compose: mergeCategory(
+        aiItems.filter((i) => i.category === 'compose'),
+        fallbackGroups.compose,
+      ),
+      modify: mergeCategory(
+        aiItems.filter((i) => i.category === 'modify'),
+        fallbackGroups.modify,
+      ),
+      build: mergeCategory(
+        aiItems.filter((i) => i.category === 'build'),
+        fallbackGroups.build,
+      ),
+    }
+  }, [aiItems, fallbackGroups])
+
   const hasInstalledRecs = groups.compose.length > 0 || groups.modify.length > 0
 
   const effectiveTab: SmartRecommendationTab =
@@ -435,11 +671,21 @@ export function SmartRecommendations({
       : activeTab
 
   const visibleItems = useMemo<SmartRecommendationItem[]>(() => {
-    if (!hasInstalledRecs) return groups.build
-    if (effectiveTab === 'compose') return groups.compose
-    if (effectiveTab === 'modify') return groups.modify
-    if (effectiveTab === 'build') return groups.build
-    // 'all': balanced showcase across all 3 categories (2 compose + 2 modify + 2 build)
+    if (!hasInstalledRecs) return groups.build.slice(0, 6)
+    if (effectiveTab === 'compose') return groups.compose.slice(0, 6)
+    if (effectiveTab === 'modify') return groups.modify.slice(0, 6)
+    if (effectiveTab === 'build') return groups.build.slice(0, 6)
+    // 'all': if we have a full AI batch of 6, showcase them directly; else balanced 2+2+2
+    if (aiItems.length >= 4) {
+      const picked: SmartRecommendationItem[] = [...aiItems.slice(0, 6)]
+      if (picked.length < 6) {
+        for (const fb of [...fallbackGroups.compose, ...fallbackGroups.modify, ...fallbackGroups.build]) {
+          if (picked.length >= 6) break
+          if (!picked.some((p) => p.title === fb.title)) picked.push(fb)
+        }
+      }
+      return picked
+    }
     const picked: SmartRecommendationItem[] = [
       ...groups.compose.slice(0, 2),
       ...groups.modify.slice(0, 2),
@@ -452,7 +698,28 @@ export function SmartRecommendations({
       }
     }
     return picked
-  }, [effectiveTab, groups, hasInstalledRecs])
+  }, [effectiveTab, groups, hasInstalledRecs, aiItems, fallbackGroups])
+
+  const tabs = useMemo<UiSegmentedItem[]>(() => {
+    if (!hasInstalledRecs) return []
+    const out: UiSegmentedItem[] = [
+      {
+        id: 'all',
+        label: t('smartRecTabAll'),
+      },
+    ]
+    if (groups.compose.length > 0) {
+      out.push({ id: 'compose', label: t('smartRecTabCompose') })
+    }
+    if (groups.modify.length > 0) {
+      out.push({ id: 'modify', label: t('smartRecTabModify') })
+    }
+    out.push({ id: 'build', label: t('smartRecTabBuild') })
+    return out
+  }, [hasInstalledRecs, groups.compose.length, groups.modify.length, t])
+
+  const isRefreshing = loadingMode !== 'idle'
+  const showSkeleton = loadingMode === 'refresh' || (loadingMode === 'initial' && aiItems.length === 0)
 
   return (
     <div
@@ -461,124 +728,50 @@ export function SmartRecommendations({
       aria-hidden={!open}
     >
       <div className="dsh-app-center-smart-recs-inner">
-        <div
-          className="dsh-app-center-smart-recs"
-          role="region"
-          aria-label={t('smartRecHeading')}
+        <UiRecommendationGrid
+          className="dsh-app-center-smart-recs-grid-shell"
+          variant="card"
+          title={hasInstalledRecs ? undefined : t('smartRecTabBuild')}
+          badge={
+            aiItems.length > 0 ? (
+              <UiBadge tone="accent" size="sm">
+                {t('smartRecAiBadge')}
+              </UiBadge>
+            ) : undefined
+          }
+          tabs={tabs}
+          activeTab={effectiveTab}
+          onTabChange={(id) => setActiveTab(id as SmartRecommendationTab)}
+          loading={showSkeleton}
+          skeletonCount={6}
+          refreshLabel={isRefreshing ? t('smartRecRefreshing') : t('smartRecRefresh')}
+          refreshing={isRefreshing}
+          onRefresh={onGenerate ? () => void triggerGenerate(true) : undefined}
+          onClose={onClose}
+          closeLabel={t('smartRecClose')}
+          columns={2}
+          compact
         >
-          <div className="dsh-app-center-smart-recs-head">
-            <div className="dsh-app-center-smart-recs-tabs" role="tablist" aria-label={t('smartRecHeading')}>
-              {hasInstalledRecs ? (
-                <>
-                  <button
-                    type="button"
-                    role="tab"
-                    tabIndex={open ? 0 : -1}
-                    aria-selected={effectiveTab === 'all'}
-                    className="dsh-app-center-smart-rec-tab"
-                    data-active={effectiveTab === 'all' ? 'true' : undefined}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setActiveTab('all')}
-                  >
-                    <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />
-                    <span>{t('smartRecTabAll')}</span>
-                  </button>
-                  {groups.compose.length > 0 && (
-                    <button
-                      type="button"
-                      role="tab"
-                      tabIndex={open ? 0 : -1}
-                      aria-selected={effectiveTab === 'compose'}
-                      className="dsh-app-center-smart-rec-tab"
-                      data-active={effectiveTab === 'compose' ? 'true' : undefined}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setActiveTab('compose')}
-                    >
-                      <span>{t('smartRecTabCompose')}</span>
-                    </button>
-                  )}
-                  {groups.modify.length > 0 && (
-                    <button
-                      type="button"
-                      role="tab"
-                      tabIndex={open ? 0 : -1}
-                      aria-selected={effectiveTab === 'modify'}
-                      className="dsh-app-center-smart-rec-tab"
-                      data-active={effectiveTab === 'modify' ? 'true' : undefined}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setActiveTab('modify')}
-                    >
-                      <span>{t('smartRecTabModify')}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="tab"
-                    tabIndex={open ? 0 : -1}
-                    aria-selected={effectiveTab === 'build'}
-                    className="dsh-app-center-smart-rec-tab"
-                    data-active={effectiveTab === 'build' ? 'true' : undefined}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setActiveTab('build')}
-                  >
-                    <span>{t('smartRecTabBuild')}</span>
-                  </button>
-                </>
-              ) : (
-                <span className="dsh-app-center-smart-rec-solo-label">
-                  <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />
-                  <span>{t('smartRecTabBuild')}</span>
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              tabIndex={open ? 0 : -1}
-              className="dsh-app-center-smart-rec-close"
-              aria-label={t('smartRecClose')}
-              title={t('smartRecClose')}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={onClose}
-            >
-              <X size={13} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="dsh-app-center-smart-recs-grid">
-            {visibleItems.map((item) => (
-              <button
+          {visibleItems.map((item) => {
+            const tone = toneForCategory(item.category)
+            return (
+              <UiRecommendationCard
                 key={item.id}
-                type="button"
+                variant="card"
                 tabIndex={open ? 0 : -1}
-                className="dsh-app-center-smart-rec-card"
+                tone={tone}
+                icon={<RecommendationIcon kind={item.iconKind} />}
+                category={categoryLabel(item.category, t)}
+                title={item.title}
+                description={item.description}
+                meta={item.badge || (item.source === 'ai' ? t('smartRecAiBadge') : undefined)}
+                actionLabel={item.actionLabel || defaultActionLabel(item.category, t)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onSelect(item)}
-              >
-                <div className="dsh-app-center-smart-rec-card-top">
-                  <span
-                    className="dsh-app-center-smart-rec-icon"
-                    data-category={item.category}
-                    aria-hidden="true"
-                  >
-                    <RecommendationIcon kind={item.iconKind} />
-                  </span>
-                  <span className="dsh-app-center-smart-rec-title">{item.title}</span>
-                  <span className="dsh-app-center-smart-rec-badge dsh-app-center-num">
-                    {item.badge}
-                  </span>
-                  <ArrowUpRight
-                    size={13}
-                    strokeWidth={1.75}
-                    className="dsh-app-center-smart-rec-arrow"
-                    aria-hidden="true"
-                  />
-                </div>
-                <p className="dsh-app-center-smart-rec-desc">{item.description}</p>
-              </button>
-            ))}
-          </div>
-        </div>
+              />
+            )
+          })}
+        </UiRecommendationGrid>
       </div>
     </div>
   )

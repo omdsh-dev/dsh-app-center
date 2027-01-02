@@ -36,4 +36,36 @@ export interface ModelSelectorProps {
     /** Optional standalone session model switcher (used in Swift --build-panel). */
     selectModelOverride?: (selection: ModelSelectionChoice) => Promise<void>;
 }
+export interface ClientModelMenuPosition {
+    left: number;
+    top?: number;
+    bottom?: number;
+    width: number;
+    maxHeight: number;
+    placement: 'up' | 'down';
+}
+export declare function detectClientTopSafeInset(defaultMargin?: number): number;
+/**
+ * Computes strictly in-bounds `position: fixed` placement for the portaled ModelSelector menu.
+ * Respects `topSafeInset` (e.g. `52px` when the `44px` topbar is present), auto-flips between
+ * `'up'` and `'down'` when preferred vertical space is insufficient, and clamps `maxHeight`
+ * so the dropdown NEVER gets sliced or masked at the topbar or viewport edges.
+ */
+export declare function computeClientModelMenuPosition(input: {
+    triggerRect: {
+        top: number;
+        bottom: number;
+        left: number;
+        right: number;
+        width?: number;
+    };
+    viewportWidth: number;
+    viewportHeight: number;
+    preferredPlacement?: 'up' | 'down';
+    preferredWidth?: number;
+    preferredMaxHeight?: number;
+    margin?: number;
+    topSafeInset?: number;
+    gap?: number;
+}): ClientModelMenuPosition;
 export declare function ModelSelector(props: ModelSelectorProps): React.JSX.Element;

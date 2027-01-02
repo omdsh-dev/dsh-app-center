@@ -569,7 +569,21 @@ export function createBridgeStreamTracker(
         chunkType === 'reasoning' ||
         chunkType === 'thinking'
 
-      if (isReasoningDelta) {
+      if (chunkType === 'block-start') {
+        const blockType = typeof chunk?.blockType === 'string' ? chunk.blockType.toLowerCase() : ''
+        if (blockType === 'reasoning' || blockType === 'thinking') {
+          if (reasoningStartMs === undefined) reasoningStartMs = liveStepStartMs ?? now()
+          if (!liveTools.some((t) => t.status === 'running')) {
+            liveActivity = { phase: 'thinking' }
+          }
+          shouldEmit = true
+        } else if (blockType === 'tool-call' || blockType === 'tool_call' || blockType === 'tool_use') {
+          const toolName = String(chunk?.toolName || chunk?.name || 'tool')
+          const callId = String(chunk?.toolCallId || chunk?.callId || chunk?.id || '')
+          upsertLiveTool({ id: callId || undefined, name: toolName, status: 'running' }, chunk?.input ?? chunk?.args)
+          shouldEmit = true
+        }
+      } else if (isReasoningDelta) {
         const delta =
           (typeof ev.reasoning === 'string' && ev.reasoning) ||
           (typeof chunk?.delta === 'string' && chunk.delta) ||
@@ -589,6 +603,7 @@ export function createBridgeStreamTracker(
       } else if (
         chunkType === 'tool-call' ||
         chunkType === 'tool_call' ||
+        chunkType === 'tool-call-start' ||
         chunkType === 'tool_use' ||
         chunkType === 'tool-input-start'
       ) {
@@ -714,6 +729,26 @@ export function createBridgeStreamTracker(
         timeline = ev.timeline
         shouldEmit = true
       }
+      // Hydrate in-flight assistantStream baseline if subscribed mid-turn
+      const aStream =
+        ev.assistantStream && typeof ev.assistantStream === 'object'
+          ? (ev.assistantStream as Record<string, unknown>)
+          : null
+      if (aStream) {
+        const content = aStream.content ?? (aStream.message as Record<string, unknown> | undefined)?.content
+        if (Array.isArray(content)) {
+          const baseReasoning = extractReasoningFromBlocks(content)
+          if (baseReasoning && !streamedReasoning) {
+            streamedReasoning = baseReasoning
+            shouldEmit = true
+          }
+          const baseText = extractTextFromBlocks(content)
+          if (baseText && !streamedBuffer) {
+            streamedBuffer = baseText
+            shouldEmit = true
+          }
+        }
+      }
     } else if (type === 'event') {
       const outer =
         ev.event && typeof ev.event === 'object' ? (ev.event as Record<string, unknown>) : ev
@@ -762,6 +797,35 @@ export function createBridgeStreamTracker(
         innerType === 'turn/finished'
       ) {
         done = true
+        const reasonObj =
+          data.reason && typeof data.reason === 'object'
+            ? (data.reason as Record<string, unknown>)
+            : null
+        const reasonKind =
+          typeof reasonObj?.kind === 'string'
+            ? reasonObj.kind
+            : typeof data.reason === 'string'
+              ? data.reason
+              : undefined
+        if (reasonKind === 'blocked' && !streamedBuffer.trim()) {
+          streamedError = '本轮请求被会话门禁拦截（blocked），请重试或新建对话。'
+          streaming = false
+          liveActivity = null
+        } else if (reasonKind === 'error' && !streamedBuffer.trim()) {
+          const errObj =
+            reasonObj?.error && typeof reasonObj.error === 'object'
+              ? (reasonObj.error as Record<string, unknown>)
+              : null
+          const errMsg =
+            typeof errObj?.message === 'string' && errObj.message.trim()
+              ? errObj.message.trim()
+              : typeof reasonObj?.message === 'string' && reasonObj.message.trim()
+                ? reasonObj.message.trim()
+                : '本轮对话执行失败，请重试。'
+          streamedError = errMsg
+          streaming = false
+          liveActivity = null
+        }
         const td =
           parseNonNegDurationMs(
             ev.turnDurationMs,

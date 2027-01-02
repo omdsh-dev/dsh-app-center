@@ -375,6 +375,35 @@ export function detectSlideChange(
 }
 
 /**
+ * Compares two downsampled grayscale luminance grids (0..255 per cell, e.g. 16×9 canvas)
+ * so CUA slide-sync ignores macOS clock ticks, cursor blinks, and PNG compression avalanches,
+ * triggering Vision LLM ONLY on real slide transitions.
+ */
+export function comparePerceptualGrids(
+  prevGrid: readonly number[] | null | undefined,
+  nextGrid: readonly number[],
+  threshold = 0.14,
+  luminanceDelta = 14,
+): { changed: boolean; diffRatio: number; fingerprint: number[] } {
+  const next = Array.from(nextGrid)
+  if (!prevGrid || prevGrid.length === 0 || next.length === 0 || prevGrid.length !== next.length) {
+    return { changed: true, diffRatio: 1, fingerprint: next }
+  }
+  let diffCells = 0
+  for (let i = 0; i < next.length; i += 1) {
+    if (Math.abs((prevGrid[i] ?? 0) - (next[i] ?? 0)) > luminanceDelta) {
+      diffCells += 1
+    }
+  }
+  const diffRatio = Math.round((diffCells / next.length) * 1000) / 1000
+  return {
+    changed: diffRatio >= threshold,
+    diffRatio,
+    fingerprint: next,
+  }
+}
+
+/**
  * Checks which talking points appear to have been addressed in user turns.
  */
 export function updateCoveredTalkingPoints(
@@ -632,6 +661,7 @@ export function parseSessionsPayload(raw: unknown): RehearsalSessionRecord[] {
       language: rec.language === 'en' || rec.language === 'bilingual' ? rec.language : 'zh',
       stakeholder: typeof rec.stakeholder === 'string' ? rec.stakeholder : '技术面试官',
       materialTitle: typeof rec.materialTitle === 'string' ? rec.materialTitle : '',
+      materialFilePath: typeof rec.materialFilePath === 'string' && rec.materialFilePath.trim() ? rec.materialFilePath : undefined,
       materialText: typeof rec.materialText === 'string' ? rec.materialText : '',
       projectPath: typeof rec.projectPath === 'string' ? rec.projectPath : undefined,
       projectGrillBrief: typeof rec.projectGrillBrief === 'string' ? rec.projectGrillBrief : undefined,

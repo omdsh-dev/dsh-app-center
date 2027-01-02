@@ -9,11 +9,15 @@
  *   - Instant dispatch toast with 1-click 「前往 DSH」 jump
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ArrowUpIcon,
   CloseIcon,
+  PlusIcon,
   QuietSpinner,
+  UiSegmented,
   VoiceButton,
+  defaultResolveImageUrl,
   type DuiModelSelection,
 } from 'dsh-app-center-ui'
 import {
@@ -92,10 +96,44 @@ export function QuickComposer({
   const [sending, setSending] = useState(false)
   const [capturing, setCapturing] = useState<'none' | 'screen' | 'clipboard'>('none')
   const [toast, setToast] = useState<DispatchToast | null>(null)
-  const [openPicker, setOpenPicker] = useState<'none' | 'model' | 'workspace'>('none')
+  const [openPicker, setOpenPicker] = useState<'none' | 'model' | 'workspace' | 'attach'>('none')
+  const [attachMenuPos, setAttachMenuPos] = useState<{ bottom: number; right: number }>({
+    bottom: 44,
+    right: 8,
+  })
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const attachBtnRef = useRef<HTMLButtonElement | null>(null)
   const toastTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (openPicker !== 'attach') return undefined
+    const updatePos = () => {
+      const rect = attachBtnRef.current?.getBoundingClientRect()
+      const margin = 8
+      if (!rect) {
+        setAttachMenuPos({ bottom: 44, right: margin })
+        return
+      }
+      const menuW = Math.min(164, window.innerWidth - margin * 2)
+      const right = Math.max(margin, Math.min(window.innerWidth - rect.right, window.innerWidth - menuW - margin))
+      const bottom = Math.max(margin, Math.round(window.innerHeight - rect.top + 6))
+      setAttachMenuPos({ bottom, right: Math.round(right) })
+    }
+    updatePos()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOpenPicker('none')
+      }
+    }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [openPicker])
 
   const showToast = useCallback((next: Omit<DispatchToast, 'id'>) => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
@@ -233,11 +271,45 @@ export function QuickComposer({
 
   const handleSubmit = useCallback(async () => {
     if (sending) return
+
+    // If dispatching a new DSH session with unsaved clipboard images, materialize them to
+    // `data/captures/` first so `delegateSession` receives a real inspectable file path!
+    let preparedAttachments = attachments
+    const needsDiskSave =
+      target.kind === 'new' &&
+      attachments.some((a) => a.kind === 'clipboard-image' && a.dataUrl && !a.savedPath)
+    if (needsDiskSave && window.DSHApp?.system?.writeFile) {
+      const nextAtts: ComposerAttachment[] = []
+      for (const att of attachments) {
+        if (att.kind === 'clipboard-image' && att.dataUrl && !att.savedPath) {
+          try {
+            const commaIdx = att.dataUrl.indexOf(',')
+            const base64 = commaIdx >= 0 ? att.dataUrl.slice(commaIdx + 1) : att.dataUrl
+            const relPath = `data/captures/clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.png`
+            await window.DSHApp.system.mkdir?.({ path: 'data/captures', recursive: true }).catch(() => {})
+            const written = await window.DSHApp.system.writeFile({
+              path: relPath,
+              content: base64,
+              encoding: 'base64',
+            })
+            if (written?.ok && written.path) {
+              nextAtts.push({ ...att, savedPath: written.path, relativePath: relPath })
+              continue
+            }
+          } catch {
+            // fall through with original attachment
+          }
+        }
+        nextAtts.push(att)
+      }
+      preparedAttachments = nextAtts
+    }
+
     const plan = resolveComposerDispatch({
       text,
       target,
       sessions,
-      attachments,
+      attachments: preparedAttachments,
       model: selectedModel,
       cwd: selectedWorkspace,
     })
@@ -371,41 +443,40 @@ export function QuickComposer({
               <CloseIcon size={10} />
             </button>
           </span>
-          <div className="li-seg li-seg-xs" role="group" aria-label="发送模式">
-            <button
-              type="button"
-              className={`li-seg-btn ${target.mode === 'steer' ? 'is-active' : ''}`}
-              onClick={() => setDispatchMode('steer')}
-            >
-              插话
-            </button>
-            <button
-              type="button"
-              className={`li-seg-btn ${target.mode === 'queue' ? 'is-active' : ''}`}
-              onClick={() => setDispatchMode('queue')}
-            >
-              排队
-            </button>
-          </div>
+          <UiSegmented
+            size="sm"
+            className="li-exp-segmented"
+            ariaLabel="发送模式"
+            value={target.mode}
+            onChange={(id) => setDispatchMode(id === 'queue' ? 'queue' : 'steer')}
+            items={[
+              { id: 'steer', label: '插话' },
+              { id: 'queue', label: '排队' },
+            ]}
+          />
         </div>
       )}
 
       {attachments.length > 0 && (
         <div className="li-att-row">
-          {attachments.map((att) => (
-            <span key={att.id} className="li-att-chip" title={att.text || att.savedPath || att.label}>
-              {att.dataUrl && <img src={att.dataUrl} alt={att.label} className="li-att-thumb" />}
-              <span className="li-att-label">{att.label}</span>
-              <button
-                type="button"
-                className="li-att-rm"
-                aria-label={`移除 ${att.label}`}
-                onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
-              >
-                <CloseIcon size={9} />
-              </button>
-            </span>
-          ))}
+          {attachments.map((att) => {
+            const thumbSrc =
+              att.dataUrl || (att.savedPath ? defaultResolveImageUrl(att.savedPath) : null)
+            return (
+              <span key={att.id} className="li-att-chip" title={att.text || att.savedPath || att.label}>
+                {thumbSrc && <img src={thumbSrc} alt={att.label} className="li-att-thumb" />}
+                <span className="li-att-label">{att.label}</span>
+                <button
+                  type="button"
+                  className="li-att-rm"
+                  aria-label={`移除 ${att.label}`}
+                  onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+                >
+                  <CloseIcon size={9} />
+                </button>
+              </span>
+            )
+          })}
         </div>
       )}
 
@@ -447,26 +518,73 @@ export function QuickComposer({
         </div>
 
         <div className="li-toolbar-right">
-          <button
-            type="button"
-            className="li-icon-sm"
-            disabled={capturing !== 'none' || sending}
-            onClick={() => void handleCaptureScreen()}
-            title={capturing === 'screen' ? '正在截屏…' : '附带区域截屏'}
-            aria-label="附带区域截屏"
-          >
-            {capturing === 'screen' ? <QuietSpinner size={12} /> : <ScreenCropIcon size={13} />}
-          </button>
-          <button
-            type="button"
-            className="li-icon-sm"
-            disabled={capturing !== 'none' || sending}
-            onClick={() => void handleAttachClipboard()}
-            title={capturing === 'clipboard' ? '正在读取剪贴板…' : '附带剪贴板'}
-            aria-label="附带剪贴板"
-          >
-            {capturing === 'clipboard' ? <QuietSpinner size={12} /> : <ClipboardIcon size={13} />}
-          </button>
+          <div className="li-attach-wrap">
+            <button
+              ref={attachBtnRef}
+              type="button"
+              className={`li-icon-sm ${openPicker === 'attach' ? 'is-active' : ''}`}
+              disabled={capturing !== 'none' || sending}
+              onClick={() => setOpenPicker((cur) => (cur === 'attach' ? 'none' : 'attach'))}
+              title={
+                capturing === 'screen'
+                  ? '正在截屏…'
+                  : capturing === 'clipboard'
+                    ? '正在读取剪贴板…'
+                    : '附带截屏或剪贴板'
+              }
+              aria-label="附带截屏或剪贴板"
+              aria-expanded={openPicker === 'attach'}
+              aria-haspopup="menu"
+            >
+              {capturing !== 'none' ? <QuietSpinner size={12} /> : <PlusIcon size={13} />}
+            </button>
+            {openPicker === 'attach' &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <>
+                  <div className="li-sheet-backdrop" onClick={() => setOpenPicker('none')} />
+                  <div
+                    className="li-attach-menu dui-root"
+                    role="menu"
+                    aria-label="附带上下文"
+                    style={{
+                      bottom: `${attachMenuPos.bottom}px`,
+                      right: `${attachMenuPos.right}px`,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="li-sheet-item"
+                      onClick={() => {
+                        setOpenPicker('none')
+                        void handleCaptureScreen()
+                      }}
+                    >
+                      <span className="li-attach-item-left">
+                        <ScreenCropIcon size={12} />
+                        <span>附带区域截屏</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="li-sheet-item"
+                      onClick={() => {
+                        setOpenPicker('none')
+                        void handleAttachClipboard()
+                      }}
+                    >
+                      <span className="li-attach-item-left">
+                        <ClipboardIcon size={12} />
+                        <span>附带剪贴板内容</span>
+                      </span>
+                    </button>
+                  </div>
+                </>,
+                document.body,
+              )}
+          </div>
           <VoiceButton
             onTranscript={handleTranscript}
             compact

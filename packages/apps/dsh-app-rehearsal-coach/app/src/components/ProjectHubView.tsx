@@ -10,6 +10,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { AppTopbar, UiBadge, UiButton, UiEmptyState, UiTabs } from 'dsh-app-center-ui'
 import {
   BriefcaseIcon,
   EditPenIcon,
@@ -79,15 +80,18 @@ export function ProjectHubView({
     const updatePos = () => {
       const rect = menuContainerRef.current?.getBoundingClientRect()
       if (!rect) return
-      const menuW = 160
-      const menuH = 84
       const margin = 8
+      const topSafe = 52
+      const menuW = Math.min(160, window.innerWidth - margin * 2)
+      const menuH = 84
       const left = Math.max(margin, Math.min(rect.right - menuW, window.innerWidth - menuW - margin))
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 6
+      const spaceAbove = rect.top - topSafe - 6
       const top =
-        rect.bottom + 6 + menuH <= window.innerHeight - margin
-          ? rect.bottom + 6
-          : Math.max(margin, rect.top - menuH - 6)
-      setCardMenuPos({ top, left })
+        spaceBelow >= menuH || spaceBelow >= spaceAbove
+          ? Math.max(topSafe, rect.bottom + 6)
+          : Math.max(topSafe, rect.top - menuH - 6)
+      setCardMenuPos({ top: Math.round(top), left: Math.round(left) })
     }
     updatePos()
     const onDown = (e: MouseEvent) => {
@@ -124,37 +128,34 @@ export function ProjectHubView({
 
   return (
     <div className="rc-hub-shell">
-      {/* Clean Single 44px Unified Topbar */}
-      <header className="rc-topbar">
-        <div className="rc-topbar-left">
-          {showBrand && <span className="rc-brand-title">实战演练</span>}
-          <span className="rc-topbar-count dsh-num">
-            {projects.length} 个项目
-          </span>
-        </div>
-
-        <div className="rc-topbar-right">
-          {reportCount > 0 && (
-            <button
-              type="button"
-              className="rc-btn rc-btn-sm rc-btn-ghost"
-              onClick={onOpenHistory}
-              title="查看历史演练与五维复盘记录"
+      {/* Unified 44px Topbar */}
+      <AppTopbar
+        title={showBrand ? '实战演练' : undefined}
+        subtitle={`${projects.length} 个项目`}
+        right={
+          <>
+            {reportCount > 0 && (
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon={<HistoryClockIcon size={14} />}
+                onClick={onOpenHistory}
+                title="查看历史演练与五维复盘记录"
+              >
+                <span className="dsh-num">复盘记录 ({reportCount})</span>
+              </UiButton>
+            )}
+            <UiButton
+              variant="primary"
+              size="sm"
+              icon={<PlusIcon size={14} />}
+              onClick={onOpenNewProjectWizard}
             >
-              <HistoryClockIcon size={14} />
-              <span className="dsh-num">复盘记录 ({reportCount})</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="rc-btn rc-btn-sm rc-btn-primary"
-            onClick={onOpenNewProjectWizard}
-          >
-            <PlusIcon size={14} />
-            <span>新建演练项目</span>
-          </button>
-        </div>
-      </header>
+              新建演练项目
+            </UiButton>
+          </>
+        }
+      />
 
       {/* Spacious Project Hub Canvas */}
       <main className="rc-hub-scroll">
@@ -168,80 +169,70 @@ export function ProjectHubView({
             </div>
 
             {projects.length > 0 && (
-              <div className="rc-hub-filters" role="tablist" aria-label="按演练类型筛选">
-                {(
-                  [
-                    ['all', '全部'],
-                    ['presentation', 'PPT 演讲'],
-                    ['interview', '模拟面试'],
-                    ['pitch', '汇报谈判'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={filterMode === key}
-                    className={`rc-chip ${filterMode === key ? 'is-selected' : ''}`}
-                    onClick={() => setFilterMode(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <UiTabs
+                variant="pill"
+                size="sm"
+                ariaLabel="按演练类型筛选"
+                value={filterMode}
+                onChange={(id) => setFilterMode(id as 'all' | RehearsalMode)}
+                items={[
+                  { id: 'all', label: '全部' },
+                  { id: 'presentation', label: 'PPT 演讲' },
+                  { id: 'interview', label: '模拟面试' },
+                  { id: 'pitch', label: '汇报谈判' },
+                ]}
+              />
             )}
           </div>
 
           {projects.length === 0 ? (
             <section className="rc-hub-empty">
-              <div className="rc-hub-empty-title">还没有演练项目</div>
-              <p className="rc-hub-empty-desc">
-                创建一个项目并导入你的演示文稿、简历或汇报提纲，也可以一键恢复内置示例先体验流程。
-              </p>
-              <div className="rc-hub-empty-actions">
-                <button
-                  type="button"
-                  className="rc-btn rc-btn-primary"
-                  onClick={onOpenNewProjectWizard}
-                >
-                  <PlusIcon size={14} />
-                  <span>新建演练项目</span>
-                </button>
-                <button
-                  type="button"
-                  className="rc-btn"
-                  onClick={onRestoreStarterDemos}
-                >
-                  <RefreshIcon size={14} />
-                  <span>恢复内置示例项目</span>
-                </button>
-              </div>
+              <UiEmptyState
+                title="还没有演练项目"
+                description="创建一个项目并导入你的演示文稿、简历或汇报提纲，也可以一键恢复内置示例先体验流程。"
+                action={
+                  <div className="rc-hub-empty-actions">
+                    <UiButton
+                      variant="primary"
+                      size="md"
+                      icon={<PlusIcon size={14} />}
+                      onClick={onOpenNewProjectWizard}
+                    >
+                      新建演练项目
+                    </UiButton>
+                    <UiButton
+                      variant="secondary"
+                      size="md"
+                      icon={<RefreshIcon size={14} />}
+                      onClick={onRestoreStarterDemos}
+                    >
+                      恢复内置示例项目
+                    </UiButton>
+                  </div>
+                }
+              />
             </section>
           ) : filteredProjects.length === 0 ? (
             <section className="rc-hub-empty">
-              <div className="rc-hub-empty-title">
-                暂无「{MODE_META[filterMode as RehearsalMode].label}」项目
-              </div>
-              <p className="rc-hub-empty-desc">
-                点击下方按钮新建一个该类型项目，或切换查看全部演练项目。
-              </p>
-              <div className="rc-hub-empty-actions">
-                <button
-                  type="button"
-                  className="rc-btn rc-btn-primary"
-                  onClick={onOpenNewProjectWizard}
-                >
-                  <PlusIcon size={14} />
-                  <span>新建演练项目</span>
-                </button>
-                <button
-                  type="button"
-                  className="rc-btn"
-                  onClick={() => setFilterMode('all')}
-                >
-                  查看全部项目
-                </button>
-              </div>
+              <UiEmptyState
+                title={`暂无「${MODE_META[filterMode as RehearsalMode].label}」项目`}
+                description="点击下方按钮新建一个该类型项目，或切换查看全部演练项目。"
+                action={
+                  <div className="rc-hub-empty-actions">
+                    <UiButton
+                      variant="primary"
+                      size="md"
+                      icon={<PlusIcon size={14} />}
+                      onClick={onOpenNewProjectWizard}
+                    >
+                      新建演练项目
+                    </UiButton>
+                    <UiButton variant="secondary" size="md" onClick={() => setFilterMode('all')}>
+                      查看全部项目
+                    </UiButton>
+                  </div>
+                }
+              />
             </section>
           ) : (
             <section className="rc-project-grid" aria-label="演练项目列表">
@@ -270,12 +261,13 @@ export function ProjectHubView({
                     {/* Card Top: Scenario Badge + Starter Badge + Quiet Menu */}
                     <div className="rc-project-card-head">
                       <div className="rc-project-badges">
-                        <span className="rc-scenario-badge">
-                          <ScenarioIcon mode={project.mode} size={13} />
-                          <span>{modeMeta.label}</span>
-                        </span>
+                        <UiBadge tone="neutral" size="md" icon={<ScenarioIcon mode={project.mode} size={13} />}>
+                          {modeMeta.label}
+                        </UiBadge>
                         {project.isStarterDemo && (
-                          <span className="rc-demo-badge">内置体验</span>
+                          <UiBadge tone="accent" size="md">
+                            内置体验
+                          </UiBadge>
                         )}
                       </div>
 
@@ -302,7 +294,7 @@ export function ProjectHubView({
                           createPortal(
                             <div
                               ref={cardMenuRef}
-                              className="rc-popover-menu rc-card-menu"
+                              className="rc-popover-menu rc-card-menu dui-root"
                               role="menu"
                               style={{ top: `${cardMenuPos.top}px`, left: `${cardMenuPos.left}px` }}
                             >
@@ -378,14 +370,15 @@ export function ProjectHubView({
                         <span className="rc-score-status-muted">尚未演练</span>
                       )}
 
-                      <button
-                        type="button"
-                        className="rc-btn rc-btn-sm rc-btn-primary"
+                      <UiButton
+                        variant="secondary"
+                        size="sm"
+                        className="rc-project-enter-btn"
+                        icon={<PlayIcon size={11} />}
                         onClick={() => onEnterProject(project)}
                       >
-                        <PlayIcon size={11} />
-                        <span>进入演练</span>
-                      </button>
+                        进入演练
+                      </UiButton>
                     </div>
                   </article>
                 )

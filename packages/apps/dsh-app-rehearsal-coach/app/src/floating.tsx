@@ -10,6 +10,7 @@
  *     without fighting the main window for the Helper microphone; gracefully falls back to
  *     direct manual capture when auto-voice is off or main window is not running.
  */
+import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { formatSecondsMmSs } from './analytics.ts'
@@ -338,7 +339,7 @@ function FloatingTeleprompterApp() {
   const isPausedDot = mainOwnsAutoListen && syncState?.autoListenState === 'paused'
 
   return (
-    <div className="rcf-shell">
+    <div className="rcf-shell dui-root">
       <div
         className="rcf-head"
         onMouseDown={() => {

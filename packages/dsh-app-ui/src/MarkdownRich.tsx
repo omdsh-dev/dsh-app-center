@@ -9,9 +9,23 @@
  * - Pure parser exports (`parseRichMarkdown`, `parseInlineTokens`, `extractVisualFences`,
  *   `extractCitations`) for unit testing and non-React consumers.
  */
-import React, { useMemo, useState } from 'react'
-import { CheckIcon, CopyIcon, QuietSpinner } from './icons'
-import type { CitationTarget, DuiLocale, VisualBlockPayload } from './types'
+import React, { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { CheckIcon, CloseIcon, CopyIcon, ImageIcon, QuietSpinner } from './icons'
+import type { CitationTarget, DshAppGlobalLike, DuiLocale, VisualBlockPayload } from './types'
+
+export type ImageUrlResolver = (
+  src: string,
+) => string | null | undefined | Promise<string | null | undefined>
+
+export interface MarkdownImageInfo {
+  alt: string
+  src: string
+  title?: string
+  href?: string
+  width?: number
+  height?: number
+}
 
 export type InlineToken =
   | { type: 'text'; value: string }
@@ -21,11 +35,13 @@ export type InlineToken =
   | { type: 'italic'; value: string }
   | { type: 'strike'; value: string }
   | { type: 'link'; label: string; href: string }
+  | { type: 'image'; alt: string; src: string; title?: string; href?: string; width?: number; height?: number }
   | { type: 'citation'; citation: CitationTarget }
 
 export type MarkdownBlock =
   | { type: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { type: 'paragraph'; text: string }
+  | { type: 'image'; alt: string; src: string; title?: string; href?: string; width?: number; height?: number }
   | { type: 'code'; lang: string; code: string; closed?: boolean }
   | { type: 'visual'; payload: VisualBlockPayload }
   | { type: 'math'; latex: string }
@@ -37,8 +53,210 @@ export type MarkdownBlock =
 
 const VISUAL_FENCE_RE = /^(?:(dsh-ui)|visual(?:-(svg|html|diagram|chart|dsh-ui))?)(?:\s+(.*))?$/i
 const SAFE_HREF_RE = /^(?:https?:\/\/|mailto:|#|\/(?!\/))/i
+const SAFE_DIRECT_IMG_RE =
+  /^(?:https?:\/\/|blob:|data:image\/(?:png|jpeg|jpg|gif|webp|avif|bmp|svg\+xml|x-icon|vnd\.microsoft\.icon)[;,])/i
+const UNSAFE_SCHEME_RE = /^(?:javascript|vbscript|data|mailto|tel):/i
 const PAGE_GROUP_RE =
   /^\[((?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*)\]$/i
+
+function isUnsafeImageScheme(src: string): boolean {
+  const trimmed = String(src ?? '').trim()
+  if (!trimmed) return true
+  if (SAFE_DIRECT_IMG_RE.test(trimmed)) return false
+  return UNSAFE_SCHEME_RE.test(trimmed)
+}
+
+/** Returns true if `src` is a directly renderable safe image URL (`https:`, `http:`, `blob:`, `data:image/*`) or a `/v1/...` Bridge path. */
+export function isSafeImageSrc(src: string): boolean {
+  const trimmed = String(src ?? '').trim()
+  if (!trimmed) return false
+  if (SAFE_DIRECT_IMG_RE.test(trimmed)) return true
+  if (/^\/v1\//i.test(trimmed)) return true
+  return false
+}
+
+function readEmbeddedBridgeContext(): { httpUrl: string; appId: string; token: string } | null {
+  const g = globalThis as unknown as {
+    __DSH_APP_EMBED__?: { httpUrl?: string; appId?: string; token?: string; appToken?: string }
+    location?: { href?: string }
+  }
+  const embed = g.__DSH_APP_EMBED__
+  if (embed && typeof embed === 'object') {
+    const httpUrl = typeof embed.httpUrl === 'string' ? embed.httpUrl.replace(/\/+$/, '') : ''
+    const appId = typeof embed.appId === 'string' ? embed.appId : ''
+    const token =
+      typeof embed.token === 'string' && embed.token
+        ? embed.token
+        : typeof embed.appToken === 'string'
+          ? embed.appToken
+          : ''
+    if (httpUrl && appId && token) return { httpUrl, appId, token }
+  }
+  if (g.location && typeof g.location.href === 'string') {
+    try {
+      const u = new URL(g.location.href)
+      const tokenPathMatch = /^\/v1\/apps\/([^/]+)\/t\/([^/]+)\/ui(?:\/|$)/.exec(u.pathname)
+      if (tokenPathMatch) {
+        return {
+          httpUrl: u.origin.replace(/\/+$/, ''),
+          appId: decodeURIComponent(tokenPathMatch[1]),
+          token: decodeURIComponent(tokenPathMatch[2]),
+        }
+      }
+      const legacyMatch = /^\/v1\/apps\/([^/]+)\/ui(?:\/|$)/.exec(u.pathname)
+      const tok = u.searchParams.get('token') || ''
+      if (legacyMatch && tok) {
+        return {
+          httpUrl: u.origin.replace(/\/+$/, ''),
+          appId: decodeURIComponent(legacyMatch[1]),
+          token: tok,
+        }
+      }
+    } catch {
+      // ignore non-HTTP location
+    }
+  }
+  return null
+}
+
+/**
+ * Default synchronous image URL resolver:
+ * - Passes through `https://`, `http://`, `blob:`, and safe `data:image/*` URLs verbatim.
+ * - Rejects unsafe protocols (`javascript:`, `vbscript:`, non-image `data:`, `mailto:`).
+ * - Resolves `/v1/...` Bridge paths and local/app-relative paths (`attachments/...`,
+ *   `captures/...`, `data/...`, `/Users/...`, `file:///...`) via `DSHApp.system.getFileUrlSync`
+ *   or embedded Bridge context (`GET /v1/system/file?path=...&appId=...&token=...`).
+ */
+export function defaultResolveImageUrl(rawSrc: string): string | null {
+  const src = String(rawSrc ?? '').trim()
+  if (!src) return null
+  if (SAFE_DIRECT_IMG_RE.test(src)) return src
+  if (UNSAFE_SCHEME_RE.test(src)) return null
+
+  const dshApp = (globalThis as { DSHApp?: DshAppGlobalLike }).DSHApp
+  if (typeof dshApp?.system?.getFileUrlSync === 'function') {
+    try {
+      const viaSdk = dshApp.system.getFileUrlSync(src)
+      if (typeof viaSdk === 'string' && viaSdk.trim()) return viaSdk.trim()
+    } catch {
+      // fall through to embed context
+    }
+  }
+
+  const embedCtx = readEmbeddedBridgeContext()
+  if (embedCtx) {
+    if (/^\/v1\//i.test(src)) {
+      try {
+        const u = new URL(`${embedCtx.httpUrl}${src}`)
+        if (!u.searchParams.has('appId')) u.searchParams.set('appId', embedCtx.appId)
+        if (!u.searchParams.has('token')) u.searchParams.set('token', embedCtx.token)
+        return u.toString()
+      } catch {
+        return null
+      }
+    }
+    const qs = new URLSearchParams({
+      path: src,
+      appId: embedCtx.appId,
+      token: embedCtx.token,
+    })
+    return `${embedCtx.httpUrl}/v1/system/file?${qs.toString()}`
+  }
+
+  if (/^\/v1\//i.test(src)) return src
+  return null
+}
+
+function parseMarkdownImageDest(rawDest: string): { src: string; title?: string } | null {
+  const trimmed = String(rawDest ?? '').trim()
+  if (!trimmed) return null
+
+  // Angle-bracket destination: <path with spaces> "optional title"
+  if (trimmed.startsWith('<')) {
+    const closeIdx = trimmed.indexOf('>')
+    if (closeIdx <= 1) return null
+    const src = trimmed.slice(1, closeIdx).trim()
+    if (!src) return null
+    const rest = trimmed.slice(closeIdx + 1).trim()
+    if (!rest) return { src }
+    const titleMatch = /^(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))$/.exec(rest)
+    const title = (titleMatch?.[1] ?? titleMatch?.[2] ?? titleMatch?.[3] ?? '').trim()
+    return title ? { src, title } : { src }
+  }
+
+  // Standard destination with optional trailing "title" or 'title'
+  const titleMatch = /\s+(?:"([^"]*)"|'([^']*)')\s*$/.exec(trimmed)
+  if (titleMatch) {
+    const src = trimmed.slice(0, titleMatch.index).trim()
+    if (!src) return null
+    const title = (titleMatch[1] ?? titleMatch[2] ?? '').trim()
+    return title ? { src, title } : { src }
+  }
+
+  return { src: trimmed }
+}
+
+function decodeBasicHtmlEntities(str: string): string {
+  return str
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&')
+}
+
+function parseSafeHtmlImgTag(rawTag: string): MarkdownImageInfo | null {
+  const trimmed = String(rawTag ?? '').trim()
+  if (!/^<img\s+/i.test(trimmed) || !trimmed.endsWith('>')) return null
+  const attrs: Record<string, string> = {}
+  const attrRe = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
+  let m: RegExpExecArray | null
+  while ((m = attrRe.exec(trimmed)) !== null) {
+    const name = m[1].toLowerCase()
+    if (name.startsWith('on')) continue
+    const val = decodeBasicHtmlEntities(m[2] ?? m[3] ?? m[4] ?? '').trim()
+    attrs[name] = val
+  }
+  const src = attrs.src?.trim()
+  if (!src || isUnsafeImageScheme(src)) return null
+  const alt = attrs.alt ?? ''
+  const title = attrs.title || undefined
+  const parseDim = (v?: string): number | undefined => {
+    if (!v) return undefined
+    const n = Number.parseInt(v, 10)
+    return Number.isFinite(n) && n > 0 && n <= 4096 ? n : undefined
+  }
+  const width = parseDim(attrs.width)
+  const height = parseDim(attrs.height)
+  return {
+    alt,
+    src,
+    ...(title ? { title } : {}),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+  }
+}
+
+function parseStandaloneImageLine(line: string): MarkdownImageInfo | null {
+  const trimmed = line.trim()
+  if (!trimmed) return null
+  if (!trimmed.startsWith('![') && !trimmed.startsWith('[![') && !/^<img\s/i.test(trimmed)) {
+    return null
+  }
+  const tokens = parseInlineTokens(trimmed)
+  if (tokens.length === 1 && tokens[0].type === 'image') {
+    const img = tokens[0]
+    return {
+      alt: img.alt,
+      src: img.src,
+      ...(img.title ? { title: img.title } : {}),
+      ...(img.href ? { href: img.href } : {}),
+      ...(img.width ? { width: img.width } : {}),
+      ...(img.height ? { height: img.height } : {}),
+    }
+  }
+  return null
+}
 
 function parseFenceMeta(metaRaw: string | undefined): { title?: string; caption?: string; height?: number } {
   if (!metaRaw) return {}
@@ -341,6 +559,14 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
       continue
     }
 
+    // Standalone image line (`![alt](src)`, `[![alt](img)](href)`, or `<img ...>`)
+    const standaloneImg = parseStandaloneImageLine(trimmed)
+    if (standaloneImg) {
+      blocks.push({ type: 'image', ...standaloneImg })
+      i += 1
+      continue
+    }
+
     // Paragraph
     const paraLines: string[] = [line]
     i += 1
@@ -356,7 +582,8 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
         /^>\s?/.test(nextTrimmed) ||
         /^\s*[-*•]\s+/.test(next) ||
         /^\s*\d+[.)]\s+/.test(next) ||
-        /^(?:---+|\*\*\*+|___+)$/.test(nextTrimmed)
+        /^(?:---+|\*\*\*+|___+)$/.test(nextTrimmed) ||
+        parseStandaloneImageLine(nextTrimmed) !== null
       ) {
         break
       }
@@ -370,14 +597,15 @@ export function parseRichMarkdown(text: string): MarkdownBlock[] {
 }
 
 /**
- * Parse inline markdown tokens including `[p.N]`, `[p.3, p.5]`, `[第N页]`, `[[note]]` citations,
+ * Parse inline markdown tokens including embedded images (`![alt](src)`, `![alt](src "title")`,
+ * linked images `[![alt](img)](href)`, safe `<img ...>` tags), `[p.N]` / `[[note]]` citations,
  * inline `$math$` & `\(math\)`, `` `code` ``, `**bold**`, `*italic*`, `~~strike~~`,
  * safe `[text](url)` links, and bare `https://...` URLs.
  */
 export function parseInlineTokens(text: string): InlineToken[] {
   const tokens: InlineToken[] = []
   const pattern =
-    /(`[^`\n]+`|\[\[[^\]\n]+?\]\]|\[(?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*\]|\[[^\]\n]+\]\([^)\n]+\)|\\\((?:[^\\\n]|\\(?!\)))+?\\\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*(?!\s)[^*\n]+?(?<!\s)\*|\$(?!\$)(?!\s)[^$\n]+?(?<!\s)\$|https?:\/\/[^\s<>"\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+)/gi
+    /(`[^`\n]+`|\[!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)\]\((?:[^()\n]|\([^()\n]*\))+\)|!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)|<img\s+[^>]*?\bsrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)[^>]*\/?>|\[\[[^\]\n]+?\]\]|\[(?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*\]|\[[^\]\n]+\]\([^)\n]+\)|\\\((?:[^\\\n]|\\(?!\)))+?\\\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*(?!\s)[^*\n]+?(?<!\s)\*|\$(?!\$)(?!\s)[^$\n]+?(?<!\s)\$|https?:\/\/[^\s<>"\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+)/gi
 
   let lastIndex = 0
   let match: RegExpExecArray | null
@@ -390,6 +618,51 @@ export function parseInlineTokens(text: string): InlineToken[] {
 
     if (raw.startsWith('`') && raw.endsWith('`')) {
       tokens.push({ type: 'code', value: raw.slice(1, -1) })
+    } else if (raw.startsWith('[![') && raw.endsWith(')')) {
+      const linkMatch = /^\[!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)\]\(((?:[^()\n]|\([^()\n]*\))+)\)$/.exec(raw)
+      if (linkMatch) {
+        const alt = linkMatch[1] ?? ''
+        const dest = parseMarkdownImageDest(linkMatch[2] ?? '')
+        const href = (linkMatch[3] ?? '').trim()
+        if (dest && !isUnsafeImageScheme(dest.src)) {
+          tokens.push({
+            type: 'image',
+            alt,
+            src: dest.src,
+            ...(dest.title ? { title: dest.title } : {}),
+            ...(SAFE_HREF_RE.test(href) ? { href } : {}),
+          })
+        } else {
+          tokens.push({ type: 'text', value: alt || raw })
+        }
+      } else {
+        tokens.push({ type: 'text', value: raw })
+      }
+    } else if (raw.startsWith('![') && raw.endsWith(')')) {
+      const imgMatch = /^!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)$/.exec(raw)
+      if (imgMatch) {
+        const alt = imgMatch[1] ?? ''
+        const dest = parseMarkdownImageDest(imgMatch[2] ?? '')
+        if (dest && !isUnsafeImageScheme(dest.src)) {
+          tokens.push({
+            type: 'image',
+            alt,
+            src: dest.src,
+            ...(dest.title ? { title: dest.title } : {}),
+          })
+        } else {
+          tokens.push({ type: 'text', value: alt || raw })
+        }
+      } else {
+        tokens.push({ type: 'text', value: raw })
+      }
+    } else if (/^<img\s/i.test(raw)) {
+      const parsedImg = parseSafeHtmlImgTag(raw)
+      if (parsedImg) {
+        tokens.push({ type: 'image', ...parsedImg })
+      } else {
+        tokens.push({ type: 'text', value: raw })
+      }
     } else if (raw.startsWith('[[') && raw.endsWith(']]')) {
       const inner = raw.slice(2, -2)
       const pipeIdx = inner.indexOf('|')
@@ -484,6 +757,53 @@ export function extractVisualFences(text: string): VisualBlockPayload[] {
   const out: VisualBlockPayload[] = []
   for (const b of blocks) {
     if (b.type === 'visual') out.push(b.payload)
+  }
+  return out
+}
+
+/** Extract all embedded images (`![alt](src)`, `[![alt](img)](href)`, `<img ...>`) from markdown text. */
+export function extractImages(text: string): MarkdownImageInfo[] {
+  const blocks = parseRichMarkdown(text)
+  const out: MarkdownImageInfo[] = []
+  const collectInline = (str: string, depth = 0) => {
+    if (depth > 3) return
+    for (const tok of parseInlineTokens(str)) {
+      if (tok.type === 'image') {
+        out.push({
+          alt: tok.alt,
+          src: tok.src,
+          ...(tok.title ? { title: tok.title } : {}),
+          ...(tok.href ? { href: tok.href } : {}),
+          ...(tok.width ? { width: tok.width } : {}),
+          ...(tok.height ? { height: tok.height } : {}),
+        })
+      } else if (tok.type === 'bold' || tok.type === 'italic' || tok.type === 'strike') {
+        collectInline(tok.value, depth + 1)
+      }
+    }
+  }
+  for (const block of blocks) {
+    if (block.type === 'image') {
+      out.push({
+        alt: block.alt,
+        src: block.src,
+        ...(block.title ? { title: block.title } : {}),
+        ...(block.href ? { href: block.href } : {}),
+        ...(block.width ? { width: block.width } : {}),
+        ...(block.height ? { height: block.height } : {}),
+      })
+    } else if (block.type === 'paragraph' || block.type === 'heading') {
+      collectInline(block.text)
+    } else if (block.type === 'ul' || block.type === 'ol') {
+      for (const item of block.items) collectInline(item)
+    } else if (block.type === 'blockquote') {
+      for (const line of block.lines) collectInline(line)
+    } else if (block.type === 'table') {
+      for (const h of block.headers) collectInline(h)
+      for (const row of block.rows) {
+        for (const cell of row) collectInline(cell)
+      }
+    }
   }
   return out
 }
@@ -676,6 +996,413 @@ function CodeBlock({ lang, code, locale }: { lang: string; code: string; locale:
   )
 }
 
+function resolveFinalImageUrlSync(
+  rawSrc: string,
+  resolver?: ImageUrlResolver,
+): { status: 'resolved'; url: string } | { status: 'pending'; promise: Promise<string | null | undefined> } | { status: 'blocked' } | { status: 'needs-async' } {
+  const finishCandidate = (candidate: string): { status: 'resolved'; url: string } | { status: 'blocked' } | { status: 'needs-async' } => {
+    const trimmed = candidate.trim()
+    if (!trimmed || isUnsafeImageScheme(trimmed)) return { status: 'blocked' }
+    if (SAFE_DIRECT_IMG_RE.test(trimmed)) return { status: 'resolved', url: trimmed }
+    const viaDefault = defaultResolveImageUrl(trimmed)
+    if (viaDefault) return { status: 'resolved', url: viaDefault }
+    return { status: 'needs-async' }
+  }
+
+  if (resolver) {
+    try {
+      const res = resolver(rawSrc)
+      if (res && typeof (res as PromiseLike<unknown>).then === 'function') {
+        return { status: 'pending', promise: res as Promise<string | null | undefined> }
+      }
+      if (res === null) return { status: 'blocked' }
+      if (typeof res === 'string') return finishCandidate(res)
+    } catch {
+      return { status: 'blocked' }
+    }
+  }
+
+  return finishCandidate(rawSrc)
+}
+
+function ImageLightbox({
+  src,
+  alt,
+  caption,
+  locale,
+  onClose,
+}: {
+  src: string
+  alt: string
+  caption?: string
+  locale: DuiLocale
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [onClose])
+
+  const isPublicExternal =
+    /^https?:\/\//i.test(src) && !/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/v1\//i.test(src)
+
+  const modal = (
+    <div
+      className="dui-root dui-img-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label={caption || alt || (locale === 'en' ? 'Image preview' : '图片预览')}
+      onClick={onClose}
+    >
+      <div className="dui-img-lightbox-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="dui-img-lightbox-bar">
+          <span className="dui-img-lightbox-title" title={caption || alt}>
+            {caption || alt || (locale === 'en' ? 'Image preview' : '图片预览')}
+          </span>
+          <div className="dui-img-lightbox-actions">
+            {isPublicExternal && (
+              <a
+                className="dui-btn dui-btn-xs dui-btn-subtle"
+                href={src}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {locale === 'en' ? 'Open original' : '打开原图'}
+              </a>
+            )}
+            <button
+              type="button"
+              className="dui-icon-btn dui-icon-btn-sm"
+              aria-label={locale === 'en' ? 'Close preview' : '关闭预览'}
+              title={locale === 'en' ? 'Close (Esc)' : '关闭 (Esc)'}
+              onClick={onClose}
+            >
+              <CloseIcon size={15} />
+            </button>
+          </div>
+        </div>
+        <div className="dui-img-lightbox-stage">
+          <img className="dui-img-lightbox-img" src={src} alt={alt} />
+        </div>
+      </div>
+    </div>
+  )
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modal, document.body)
+  }
+  return modal
+}
+
+function shouldShowCaption(alt: string, title?: string): string | undefined {
+  if (title && title.trim()) return title.trim()
+  const trimmedAlt = alt.trim()
+  if (!trimmedAlt) return undefined
+  // Skip raw URLs or generic placeholder alt strings as visible captions
+  if (/^(?:https?:\/\/|data:|blob:|\/|image|img|screenshot|图|图片)$/i.test(trimmedAlt)) {
+    return undefined
+  }
+  return trimmedAlt
+}
+
+function MarkdownImage({
+  info,
+  inline,
+  locale,
+  resolveImageUrl,
+}: {
+  info: MarkdownImageInfo
+  inline: boolean
+  locale: DuiLocale
+  resolveImageUrl?: ImageUrlResolver
+}) {
+  const syncResult = useMemo(
+    () => resolveFinalImageUrlSync(info.src, resolveImageUrl),
+    [info.src, resolveImageUrl],
+  )
+  const [asyncUrl, setAsyncUrl] = useState<string | null>(null)
+  const [asyncDone, setAsyncDone] = useState(syncResult.status !== 'pending' && syncResult.status !== 'needs-async')
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [retryNonce, setRetryNonce] = useState(0)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+
+  useEffect(() => {
+    setLoaded(false)
+    setFailed(false)
+    setRetryNonce(0)
+    if (syncResult.status === 'resolved' || syncResult.status === 'blocked') {
+      setAsyncUrl(null)
+      setAsyncDone(true)
+      return undefined
+    }
+    let cancelled = false
+    setAsyncUrl(null)
+    setAsyncDone(false)
+
+    const resolveAsync = async () => {
+      try {
+        let candidate: string | null | undefined = info.src
+        if (syncResult.status === 'pending') {
+          candidate = await syncResult.promise
+        }
+        if (cancelled) return
+        if (candidate === null) {
+          setAsyncUrl(null)
+          setAsyncDone(true)
+          return
+        }
+        const effectiveRaw = typeof candidate === 'string' && candidate.trim() ? candidate.trim() : info.src
+        if (isUnsafeImageScheme(effectiveRaw)) {
+          setAsyncUrl(null)
+          setAsyncDone(true)
+          return
+        }
+        if (SAFE_DIRECT_IMG_RE.test(effectiveRaw)) {
+          setAsyncUrl(effectiveRaw)
+          setAsyncDone(true)
+          return
+        }
+        const syncDefault = defaultResolveImageUrl(effectiveRaw)
+        if (syncDefault) {
+          setAsyncUrl(syncDefault)
+          setAsyncDone(true)
+          return
+        }
+        const dshApp = (globalThis as { DSHApp?: DshAppGlobalLike }).DSHApp
+        if (typeof dshApp?.system?.getFileUrl === 'function') {
+          const viaAsyncSdk = await dshApp.system.getFileUrl(effectiveRaw)
+          if (!cancelled) {
+            setAsyncUrl(viaAsyncSdk || null)
+            setAsyncDone(true)
+          }
+          return
+        }
+        if (!cancelled) {
+          setAsyncUrl(null)
+          setAsyncDone(true)
+        }
+      } catch {
+        if (!cancelled) {
+          setAsyncUrl(null)
+          setAsyncDone(true)
+        }
+      }
+    }
+
+    void resolveAsync()
+    return () => {
+      cancelled = true
+    }
+  }, [info.src, syncResult])
+
+  const resolvedUrl =
+    syncResult.status === 'resolved'
+      ? syncResult.url
+      : syncResult.status === 'blocked'
+        ? null
+        : asyncUrl
+
+  const effectiveSrc = useMemo(() => {
+    if (!resolvedUrl) return null
+    if (retryNonce === 0) return resolvedUrl
+    if (/^(?:data:|blob:)/i.test(resolvedUrl)) return resolvedUrl
+    const sep = resolvedUrl.includes('?') ? '&' : '?'
+    return `${resolvedUrl}${sep}_r=${retryNonce}`
+  }, [resolvedUrl, retryNonce])
+
+  const caption = shouldShowCaption(info.alt, info.title)
+  const fallbackLabel =
+    info.alt.trim() ||
+    info.title?.trim() ||
+    (locale === 'en' ? 'Image unavailable' : '图片无法加载')
+
+  const handleRetry = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    e.preventDefault()
+    setFailed(false)
+    setLoaded(false)
+    setRetryNonce((n) => n + 1)
+  }
+
+  if (asyncDone && (!effectiveSrc || failed)) {
+    return inline ? (
+      <span className="dui-md-img-fallback dui-md-img-fallback-inline" role="img" aria-label={fallbackLabel}>
+        <ImageIcon size={12} />
+        <span className="dui-md-img-fallback-text">{fallbackLabel}</span>
+      </span>
+    ) : (
+      <div className="dui-md-img-fallback" role="img" aria-label={fallbackLabel}>
+        <ImageIcon size={15} className="dui-md-img-fallback-icon" />
+        <div className="dui-md-img-fallback-copy">
+          <span className="dui-md-img-fallback-text">{fallbackLabel}</span>
+          <span className="dui-md-img-fallback-sub">
+            {locale === 'en' ? 'Failed to load image' : '图片加载失败'}
+          </span>
+        </div>
+        {resolvedUrl && (
+          <button
+            type="button"
+            className="dui-btn dui-btn-xs dui-btn-subtle dui-md-img-retry"
+            onClick={handleRetry}
+          >
+            {locale === 'en' ? 'Retry' : '重试'}
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  const imgStyle: React.CSSProperties | undefined =
+    info.width || info.height
+      ? {
+          ...(info.width ? { maxWidth: `min(100%, ${info.width}px)` } : {}),
+          ...(info.height ? { maxHeight: `${Math.min(640, info.height)}px` } : {}),
+        }
+      : undefined
+
+  if (inline) {
+    const imgEl = effectiveSrc ? (
+      <img
+        className="dui-md-img-inline"
+        src={effectiveSrc}
+        alt={info.alt}
+        title={info.title || info.alt || undefined}
+        loading="lazy"
+        decoding="async"
+        style={imgStyle}
+        data-loaded={loaded ? 'true' : undefined}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+        onClick={
+          info.href
+            ? undefined
+            : (e) => {
+                e.stopPropagation()
+                setLightboxOpen(true)
+              }
+        }
+      />
+    ) : (
+      <span className="dui-md-img-inline-skeleton" aria-hidden="true" />
+    )
+
+    return (
+      <span className="dui-md-img-inline-wrap">
+        {info.href ? (
+          <a
+            className="dui-md-link dui-md-img-link"
+            href={info.href}
+            target={info.href.startsWith('#') ? undefined : '_blank'}
+            rel="noopener noreferrer"
+          >
+            {imgEl}
+          </a>
+        ) : (
+          imgEl
+        )}
+        {lightboxOpen && effectiveSrc && (
+          <ImageLightbox
+            src={effectiveSrc}
+            alt={info.alt}
+            caption={caption}
+            locale={locale}
+            onClose={() => setLightboxOpen(false)}
+          />
+        )}
+      </span>
+    )
+  }
+
+  const figureMedia = (
+    <div
+      className="dui-md-figure-frame"
+      data-loaded={loaded ? 'true' : undefined}
+      data-interactive={info.href ? undefined : 'true'}
+      role={info.href ? undefined : 'button'}
+      tabIndex={info.href ? undefined : 0}
+      aria-label={
+        info.href
+          ? undefined
+          : locale === 'en'
+            ? `Preview image: ${fallbackLabel}`
+            : `放大查看图片：${fallbackLabel}`
+      }
+      onClick={
+        info.href
+          ? undefined
+          : () => {
+              if (effectiveSrc) setLightboxOpen(true)
+            }
+      }
+      onKeyDown={
+        info.href
+          ? undefined
+          : (e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && effectiveSrc) {
+                e.preventDefault()
+                setLightboxOpen(true)
+              }
+            }
+      }
+    >
+      {!loaded && (
+        <div className="dui-md-img-skeleton" aria-hidden="true">
+          <ImageIcon size={18} />
+        </div>
+      )}
+      {effectiveSrc && (
+        <img
+          className="dui-md-img"
+          src={effectiveSrc}
+          alt={info.alt}
+          title={info.title || undefined}
+          loading="lazy"
+          decoding="async"
+          style={imgStyle}
+          data-loaded={loaded ? 'true' : undefined}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  )
+
+  return (
+    <figure className="dui-md-figure">
+      {info.href ? (
+        <a
+          className="dui-md-link dui-md-img-link"
+          href={info.href}
+          target={info.href.startsWith('#') ? undefined : '_blank'}
+          rel="noopener noreferrer"
+        >
+          {figureMedia}
+        </a>
+      ) : (
+        figureMedia
+      )}
+      {caption && <figcaption className="dui-md-figcaption">{caption}</figcaption>}
+      {lightboxOpen && effectiveSrc && (
+        <ImageLightbox
+          src={effectiveSrc}
+          alt={info.alt}
+          caption={caption}
+          locale={locale}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
+    </figure>
+  )
+}
+
 export interface MarkdownRichProps {
   text: string
   className?: string
@@ -688,6 +1415,12 @@ export interface MarkdownRichProps {
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
   /** Called when a user clicks a `[p.N]` or `[[note]]` citation pill. */
   onCitationClick?: (citation: CitationTarget) => void
+  /**
+   * Optional image URL resolver (sync or async) for embedded `![alt](src)` / `<img>` elements.
+   * Return a direct URL (`https://`, `data:image/*`, `blob:`), a local/Bridge path (auto-resolved
+   * via Bridge `/v1/system/file`), `null` to block/fallback, or `undefined` to use built-in default resolution.
+   */
+  resolveImageUrl?: ImageUrlResolver
 }
 
 export function MarkdownRich({
@@ -698,6 +1431,7 @@ export function MarkdownRich({
   renderMath,
   renderVisualBlock,
   onCitationClick,
+  resolveImageUrl,
 }: MarkdownRichProps) {
   const blocks = useMemo(() => parseRichMarkdown(text), [text])
 
@@ -766,6 +1500,23 @@ export function MarkdownRich({
               {tok.label}
             </a>
           )
+        case 'image':
+          return (
+            <MarkdownImage
+              key={idx}
+              info={{
+                alt: tok.alt,
+                src: tok.src,
+                ...(tok.title ? { title: tok.title } : {}),
+                ...(tok.href ? { href: tok.href } : {}),
+                ...(tok.width ? { width: tok.width } : {}),
+                ...(tok.height ? { height: tok.height } : {}),
+              }}
+              inline
+              locale={locale}
+              resolveImageUrl={resolveImageUrl}
+            />
+          )
         case 'citation': {
           const cit = tok.citation
           return (
@@ -804,6 +1555,23 @@ export function MarkdownRich({
               <p key={idx} className="dui-md-p">
                 {renderInline(block.text)}
               </p>
+            )
+          case 'image':
+            return (
+              <MarkdownImage
+                key={idx}
+                info={{
+                  alt: block.alt,
+                  src: block.src,
+                  ...(block.title ? { title: block.title } : {}),
+                  ...(block.href ? { href: block.href } : {}),
+                  ...(block.width ? { width: block.width } : {}),
+                  ...(block.height ? { height: block.height } : {}),
+                }}
+                inline={false}
+                locale={locale}
+                resolveImageUrl={resolveImageUrl}
+              />
             )
           case 'code':
             return <CodeBlock key={idx} lang={block.lang} code={block.code} locale={locale} />

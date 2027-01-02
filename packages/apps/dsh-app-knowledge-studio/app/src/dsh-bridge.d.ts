@@ -359,6 +359,7 @@ export interface DSHAppClient {
       hidden?: boolean
       model?: string | ModelSelectionChoice
       role?: AppModelRole
+      reasoningEffort?: string
     }): Promise<{ sessionId?: string; id?: string; title?: string; scopeKey?: string }>
     listSessions?(
       queryOrScopeKey?: string | Record<string, string | number | boolean>,

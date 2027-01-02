@@ -13,6 +13,7 @@ import {
   applyAppleOcrStage,
   applyDeepSeekOcrFailure,
   applyDeepSeekOcrStage,
+  isDegenerateOcrRepetition,
   type OcrRunResult,
 } from './vision-ai.ts'
 
@@ -672,6 +673,20 @@ export function applyParallelAppleOcrStage(
   opts: { autoRefine: boolean; deepseekError?: string },
 ): EphemeralResultState {
   if (typeof prev.deepseekText === 'string') {
+    const dsTrim = prev.deepseekText.trim()
+    const appleTrim = (appleRes.text || '').trim()
+    const dsBroken = !dsTrim || dsTrim === '未识别到文字内容。' || isDegenerateOcrRepetition(dsTrim)
+    const appleValid = Boolean(appleTrim && appleTrim !== '未识别到文字内容。')
+    if (dsBroken && appleValid) {
+      return {
+        ...prev,
+        text: appleRes.text,
+        durationMs: appleRes.durationMs,
+        appleText: appleRes.text,
+        appleDurationMs: appleRes.durationMs,
+        activeOcrView: 'apple',
+      }
+    }
     return {
       ...prev,
       appleText: appleRes.text,

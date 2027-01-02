@@ -54,6 +54,21 @@ export interface RunnerBridge {
     savedPath?: string
     error?: string
   }>
+  /** Optional Tier-1 direct LLM streaming for pure text/synthesis `agent` nodes (zero session overhead). */
+  llmStream?: (opts: {
+    system?: string
+    prompt: string
+    signal?: AbortSignal
+    onDelta?: (delta: string) => void
+  }) => Promise<{ text: string }>
+}
+
+/**
+ * Pure text/synthesis `agent` nodes that explicitly require no external tools (`toolsHint: []`)
+ * can execute directly via Tier-1 `DSHApp.llm.stream` with zero Agent session cold-start latency.
+ */
+export function shouldUseDirectLlmForNode(node: FlowNode): boolean {
+  return node.kind === 'agent' && Array.isArray(node.toolsHint) && node.toolsHint.length === 0
 }
 
 export interface FlowPilotRunSettings {
@@ -204,12 +219,27 @@ export function buildNodePrompt(
   const boundedCtx = buildBoundedPromptContext(ctx, MAX_AGENT_UPSTREAM_CHARS)
   const rawPrompt = node.prompt || node.title
   const prompt = interpolateTemplate(rawPrompt, boundedCtx)
-  const hints = node.toolsHint && node.toolsHint.length > 0 ? node.toolsHint.join(' / ') : 'Shell / Python / MCP'
-  const parts = [
-    `你正在执行「智流：${workflow.name}」的智能执行节点「${node.title}」。`,
-    `推荐可用工具：${hints}`,
-    prompt,
-  ]
+  const isDirectLlm = shouldUseDirectLlmForNode(node)
+  const hints =
+    node.toolsHint && node.toolsHint.length > 0 ? node.toolsHint.join(' / ') : 'Shell / Python / MCP'
+  const parts = isDirectLlm
+    ? [`你正在执行「智流：${workflow.name}」的 AI 处理步骤「${node.title}」。`, prompt]
+    : [
+        `你正在执行「智流：${workflow.name}」的智能执行节点「${node.title}」。`,
+        `推荐可用工具：${hints}`,
+        prompt,
+      ]
+  if (
+    ctx.prev &&
+    ctx.prev.trim() &&
+    !rawPrompt.includes('{{prev}}') &&
+    !rawPrompt.includes('{{node.') &&
+    !rawPrompt.includes('{{nodes.') &&
+    !rawPrompt.includes('{{steps.') &&
+    !rawPrompt.includes('{{input}}')
+  ) {
+    parts.push(`上游步骤输出参考：\n${capPromptText(ctx.prev, 8000)}`)
+  }
   if (ctx.imagePath && !prompt.includes(ctx.imagePath)) {
     parts.push(`附带截图/素材路径：${ctx.imagePath}`)
   }
@@ -721,6 +751,31 @@ export function startWorkflowRun(options: RunExecutionOptions): WorkflowRunContr
               emitState(`已放行桌面操作 · ${flowNode.title}`)
             }
 
+            // Fast Tier-1 Pure-LLM streaming for pure text/synthesis `agent` nodes (zero session overhead!)
+            if (shouldUseDirectLlmForNode(flowNode) && bridge.llmStream) {
+              const fullPrompt = buildNodePrompt(flowNode, workflow, ctx)
+              const llmRes = await bridge.llmStream({
+                system: `你是「智流」工作流引擎的 AI 处理助手。请直接、精准、高质量地完成当前步骤任务，输出清晰简洁的中文 Markdown 结果。`,
+                prompt: fullPrompt,
+                signal: abortController.signal,
+                onDelta: (delta) => {
+                  if (!aborted && delta) {
+                    onAgentEvent?.({ type: 'delta', chunk: { type: 'text-delta', text: delta } }, flowNode, rowIdx)
+                  }
+                },
+              })
+              if (aborted) throw new Error('RUN_ABORTED')
+              const reply = (llmRes.text || '').trim() || '节点执行完成'
+              if (rec) {
+                rec.output = reply
+                rec.status = 'done'
+                rec.endedAt = new Date().toISOString()
+                rec.durationMs = Date.now() - stepStartMs
+              }
+              emitState(`完成 · ${flowNode.title}`)
+              return reply
+            }
+
             // CUA or Agent node -> hidden-tag PTC session (+ optional direct CUA action & verification screenshot)
             let directPreNote = ''
             if (flowNode.kind === 'cua' && flowNode.directAction && flowNode.directAction.trim() && bridge.cuaRun) {
@@ -781,6 +836,11 @@ export function startWorkflowRun(options: RunExecutionOptions): WorkflowRunContr
           onNodeStatus(nodeId, status, meta) {
             const rec = stepRecordById.get(nodeId)
             if (!rec) return
+            if (aborted && status === 'error') {
+              rec.status = 'skipped'
+              rec.endedAt = new Date().toISOString()
+              return
+            }
             if (status === 'error') {
               rec.status = 'failed'
               rec.error = meta?.error
@@ -897,6 +957,16 @@ export function startWorkflowRun(options: RunExecutionOptions): WorkflowRunContr
             ? '已终止'
             : '执行失败'
       emitState(label)
+      // Clean up ephemeral hidden PTC sessions from single-run / parallel branches so they never leak in DSH
+      if (activeSessionIds.size > 0 && bridge.deleteSession) {
+        const remainingIds = Array.from(activeSessionIds)
+        activeSessionIds.clear()
+        sharedSessionId = null
+        sharedSessionBusy = false
+        for (const sid of remainingIds) {
+          await bridge.deleteSession(sid).catch(() => {})
+        }
+      }
     }
 
     return cloneRun()

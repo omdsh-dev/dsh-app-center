@@ -15,7 +15,14 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { UiSelect, UiSwitch, type UiSelectOption } from 'dsh-app-center-ui'
+import {
+  UiButton,
+  UiEmptyState,
+  UiSegmented,
+  UiSelect,
+  UiSwitch,
+  type UiSelectOption,
+} from 'dsh-app-center-ui'
 import { formatSecondsMmSs, splitFillerHighlights } from '../analytics.ts'
 import {
   ChartRadarIcon,
@@ -136,7 +143,11 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
 
   const [draftText, setDraftText] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsPos, setSettingsPos] = useState<{ top: number; left: number } | null>(null)
+  const [settingsPos, setSettingsPos] = useState<{
+    top: number
+    left: number
+    maxHeight: number
+  } | null>(null)
   const feedRef = useRef<HTMLDivElement | null>(null)
   const settingsRef = useRef<HTMLDivElement | null>(null)
   const settingsPopoverRef = useRef<HTMLDivElement | null>(null)
@@ -157,15 +168,13 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
     const updatePos = () => {
       const rect = settingsRef.current?.getBoundingClientRect()
       if (!rect) return
-      const popW = Math.min(288, window.innerWidth - 16)
-      const popH = 380
       const margin = 8
+      const topSafe = 52
+      const popW = Math.min(288, window.innerWidth - margin * 2)
       const left = Math.max(margin, Math.min(rect.right - popW, window.innerWidth - popW - margin))
-      const top =
-        rect.bottom + 6 + Math.min(popH, window.innerHeight - margin * 2) <= window.innerHeight - margin
-          ? rect.bottom + 6
-          : Math.max(margin, Math.min(rect.bottom + 6, window.innerHeight - popH - margin))
-      setSettingsPos({ top, left })
+      const top = Math.max(topSafe, Math.round(rect.bottom + 6))
+      const maxHeight = Math.max(160, Math.round(window.innerHeight - top - 10))
+      setSettingsPos({ top, left: Math.round(left), maxHeight })
     }
     updatePos()
     const onDown = (e: MouseEvent) => {
@@ -352,10 +361,14 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
             createPortal(
               <div
                 ref={settingsPopoverRef}
-                className="rc-popover-menu rc-coach-settings-popover"
+                className="rc-popover-menu rc-coach-settings-popover dui-root"
                 role="dialog"
                 aria-label="教练语音与提词设置"
-                style={{ top: `${settingsPos.top}px`, left: `${settingsPos.left}px` }}
+                style={{
+                  top: `${settingsPos.top}px`,
+                  left: `${settingsPos.left}px`,
+                  maxHeight: `${settingsPos.maxHeight}px`,
+                }}
               >
                 <div className="rc-popover-row">
                   <div className="rc-popover-row-copy">
@@ -418,20 +431,20 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
 
                 <div className="rc-popover-block">
                   <div className="rc-popover-row-title">朗读语速</div>
-                  <div className="rc-segmented rc-segmented-sm rc-popover-seg" role="radiogroup" aria-label="朗读语速">
-                    {TTS_RATES.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        role="radio"
-                        aria-checked={ttsRate === r}
-                        className={`rc-seg-btn dsh-num ${ttsRate === r ? 'is-active' : ''}`}
-                        onClick={() => onChangeTtsRate(r)}
-                      >
-                        {r.toFixed(r === 1.15 ? 2 : 1)}x
-                      </button>
-                    ))}
-                  </div>
+                  <UiSegmented
+                    size="sm"
+                    fullWidth
+                    ariaLabel="朗读语速"
+                    value={String(ttsRate)}
+                    onChange={(val) => {
+                      const num = Number(val) as TtsRate
+                      if (TTS_RATES.includes(num)) onChangeTtsRate(num)
+                    }}
+                    items={TTS_RATES.map((r) => ({
+                      id: String(r),
+                      label: `${r.toFixed(r === 1.15 ? 2 : 1)}x`,
+                    }))}
+                  />
                 </div>
 
                 <div className="rc-popover-divider" />
@@ -450,20 +463,17 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
                       自定义
                     </button>
                   </div>
-                  <div className="rc-segmented rc-segmented-sm rc-popover-seg" role="radiogroup" aria-label="追问策略">
-                    {strategies.slice(0, 4).map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={activeStrategy.id === s.id}
-                        className={`rc-seg-btn ${activeStrategy.id === s.id ? 'is-active' : ''}`}
-                        onClick={() => onSelectStrategy(s.id)}
-                      >
-                        {s.name}
-                      </button>
-                    ))}
-                  </div>
+                  <UiSegmented
+                    size="sm"
+                    fullWidth
+                    ariaLabel="追问策略"
+                    value={activeStrategy.id}
+                    onChange={onSelectStrategy}
+                    items={strategies.slice(0, 4).map((s) => ({
+                      id: s.id,
+                      label: s.name,
+                    }))}
+                  />
                 </div>
 
                 <div className="rc-popover-divider" />
@@ -490,8 +500,11 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
       <div ref={feedRef} className="rc-transcript-feed" role="log" aria-live="polite">
         {turns.length === 0 && !streamingCoachText && !isThinking ? (
           <div className="rc-empty-coach">
-            <div className="rc-empty-coach-title">演练已就绪</div>
-            <p className="rc-empty-coach-desc">{idleDescription}</p>
+            <UiEmptyState
+              compact
+              title="演练已就绪"
+              description={idleDescription}
+            />
             <p className="rc-empty-coach-tip">
               {autoVoice ? (
                 <>
@@ -594,15 +607,17 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
 
         {isIdle ? (
           <div className="rc-idle-cta-wrap">
-            <button
-              type="button"
-              className="rc-btn rc-btn-primary rc-voice-main-btn"
+            <UiButton
+              variant="primary"
+              size="md"
+              fullWidth
+              icon={<PlayIcon size={13} />}
+              className="rc-voice-main-btn"
               onClick={onStartRehearsal}
               disabled={isThinking || isScoring}
             >
-              <PlayIcon size={13} />
-              <span>开始演练</span>
-            </button>
+              开始演练
+            </UiButton>
           </div>
         ) : autoVoice ? (
           <>
@@ -701,10 +716,20 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
                   className="rc-btn rc-btn-quiet-end"
                   onClick={onFinishAndScore}
                   disabled={isScoring}
-                  title="结束本次演练并生成五维评分卡与升级表达"
+                  title={
+                    userTurnCount === 0
+                      ? '结束当前演练（完成至少 1 轮作答后可生成五维评分卡）'
+                      : '结束本次演练并生成五维评分卡与升级表达'
+                  }
                 >
                   <ChartRadarIcon size={13} />
-                  <span>{isScoring ? '评分中…' : '结束并生成评分卡'}</span>
+                  <span>
+                    {isScoring
+                      ? '评分中…'
+                      : userTurnCount === 0
+                        ? '结束演练'
+                        : '结束并生成评分卡'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -792,10 +817,20 @@ export function VoiceCoachPanel(props: VoiceCoachPanelProps) {
                   className="rc-btn rc-btn-quiet-end"
                   onClick={onFinishAndScore}
                   disabled={isScoring}
-                  title="结束本次演练并生成五维评分卡与升级表达"
+                  title={
+                    userTurnCount === 0
+                      ? '结束当前演练（完成至少 1 轮作答后可生成五维评分卡）'
+                      : '结束本次演练并生成五维评分卡与升级表达'
+                  }
                 >
                   <ChartRadarIcon size={13} />
-                  <span>{isScoring ? '评分中…' : '结束并生成评分卡'}</span>
+                  <span>
+                    {isScoring
+                      ? '评分中…'
+                      : userTurnCount === 0
+                        ? '结束演练'
+                        : '结束并生成评分卡'}
+                  </span>
                 </button>
               </div>
             </div>

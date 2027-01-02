@@ -1,5 +1,12 @@
 import React, { useMemo } from 'react'
-import { UiSelect, type UiSelectOption } from 'dsh-app-center-ui'
+import {
+  UiBadge,
+  UiButton,
+  UiSelect,
+  UiSwitch,
+  type UiBadgeTone,
+  type UiSelectOption,
+} from 'dsh-app-center-ui'
 import type { DshExposedCapability } from '../env.d.ts'
 import type { CuaSafetyLevel, FlowNode, FlowNodeKind, MergeStrategy } from '../types.ts'
 import {
@@ -92,6 +99,13 @@ function NodeKindIcon({ kind }: { kind: FlowNodeKind }) {
     case 'merge':
       return <PlusIcon size={13} />
   }
+}
+
+function nodeKindBadgeTone(kind: FlowNodeKind): UiBadgeTone {
+  if (kind === 'cua' || kind === 'agent') return 'accent'
+  if (kind === 'confirm') return 'warning'
+  if (kind === 'app-action' || kind === 'trigger' || kind === 'merge') return 'success'
+  return 'neutral'
 }
 
 export interface NodeInspectorProps {
@@ -207,32 +221,27 @@ export function NodeInspector({
     <div className="fp-node-inspector">
       <div className="fp-inspector-header">
         <div className="fp-inspector-title-group">
-          <span className={`fp-step-badge fp-step-badge--${node.kind}`}>
-            <NodeKindIcon kind={node.kind} />
-            <span>{meta.shortLabel}</span>
-          </span>
+          <UiBadge tone={nodeKindBadgeTone(node.kind)} size="sm" icon={<NodeKindIcon kind={node.kind} />}>
+            {meta.shortLabel}
+          </UiBadge>
         </div>
         <div className="fp-inspector-head-btns">
           {node.kind !== 'trigger' && (
-            <label className="fp-switch" title={node.enabled ? '已启用此步骤' : '已暂停此步骤'}>
-              <input
-                type="checkbox"
-                checked={node.enabled}
-                onChange={(e) => onChange({ enabled: e.target.checked })}
-                aria-label="启用步骤"
-              />
-              <span className="fp-switch-track" />
-            </label>
+            <UiSwitch
+              checked={node.enabled}
+              ariaLabel="启用步骤"
+              onChange={(checked) => onChange({ enabled: checked })}
+            />
           )}
-          <button
-            type="button"
-            className="fp-icon-btn"
+          <UiButton
+            variant="ghost"
+            size="xs"
+            iconOnly
+            icon={<CloseIcon size={13} />}
             onClick={onClose}
             aria-label="关闭步骤设置"
             title="收起步骤设置"
-          >
-            <CloseIcon size={13} />
-          </button>
+          />
         </div>
       </div>
 
@@ -372,6 +381,11 @@ export function NodeInspector({
                   )
                 })}
               </div>
+              <span className="fp-field-hint">
+                {(node.toolsHint || []).length === 0
+                  ? '当前未勾选工具：将直连大模型极速流式生成（适合总结/翻译/改写）。'
+                  : '已勾选工具：将启用完整 Agent 执行环境。'}
+              </span>
             </div>
           </>
         )}
@@ -471,48 +485,50 @@ export function NodeInspector({
         <div className="fp-inspector-actions-block">
           <div className="fp-inspector-actions-label">继续添加步骤</div>
           <div className="fp-inspector-actions-grid">
-            <button
-              type="button"
-              className="fp-btn fp-btn-secondary fp-btn-sm"
+            <UiButton
+              variant="secondary"
+              size="sm"
+              icon={<SparkleIcon size={12} />}
               onClick={() => onAddChild('agent')}
             >
-              <SparkleIcon size={12} />
-              <span>+ AI 处理</span>
-            </button>
-            <button
-              type="button"
-              className="fp-btn fp-btn-secondary fp-btn-sm"
+              + AI 处理
+            </UiButton>
+            <UiButton
+              variant="secondary"
+              size="sm"
+              icon={<MonitorIcon size={12} />}
               onClick={() => onAddChild('cua')}
             >
-              <MonitorIcon size={12} />
-              <span>+ 操作应用</span>
-            </button>
-            <button
-              type="button"
-              className="fp-btn fp-btn-secondary fp-btn-sm"
+              + 操作应用
+            </UiButton>
+            <UiButton
+              variant="secondary"
+              size="sm"
+              icon={<PlusIcon size={12} />}
               onClick={() => onAddParallel('agent')}
             >
-              <PlusIcon size={12} />
-              <span>+ 同时执行</span>
-            </button>
-            <button
-              type="button"
-              className="fp-btn fp-btn-secondary fp-btn-sm"
+              + 同时执行
+            </UiButton>
+            <UiButton
+              variant="secondary"
+              size="sm"
+              icon={<ShieldCheckIcon size={12} />}
               onClick={() => onAddChild('confirm')}
             >
-              <ShieldCheckIcon size={12} />
-              <span>+ 人工确认</span>
-            </button>
+              + 人工确认
+            </UiButton>
           </div>
           {node.kind !== 'trigger' && (
-            <button
-              type="button"
-              className="fp-btn fp-btn-danger fp-btn-sm fp-inspector-delete-btn"
+            <UiButton
+              variant="danger"
+              size="sm"
+              fullWidth
+              icon={<TrashIcon size={12} />}
+              className="fp-inspector-delete-btn"
               onClick={onDelete}
             >
-              <TrashIcon size={12} />
-              <span>删除此步骤</span>
-            </button>
+              删除此步骤
+            </UiButton>
           )}
         </div>
       </div>

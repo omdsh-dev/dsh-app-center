@@ -15,6 +15,7 @@ export interface RehearsalProject {
   strategyId?: string
   language: RehearsalLanguage
   materialTitle: string
+  materialFilePath?: string
   materialSource: ProjectMaterialSource
   materialText: string
   slides: SlideCard[]
@@ -126,6 +127,8 @@ export interface RehearsalScorecard {
   totalFillers: number
   turnEvaluations: TurnReplayEvaluation[]
   generatedAt: string
+  /** True when AI scorecard generation failed and local heuristic fallback was used */
+  fallbackUsed?: boolean
 }
 
 export interface RehearsalSessionRecord {
@@ -139,6 +142,7 @@ export interface RehearsalSessionRecord {
   language: RehearsalLanguage
   stakeholder: string
   materialTitle: string
+  materialFilePath?: string
   materialText: string
   projectPath?: string
   projectGrillBrief?: string

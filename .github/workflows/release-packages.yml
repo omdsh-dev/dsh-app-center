@@ -43,6 +43,7 @@ on:
         options:
           - all
           - dsh-app-center-ui
+          - dsh-app-audio-notes
           - dsh-app-knowledge-studio
           - dsh-app-paper-reader
           - dsh-app-live-island

@@ -497,59 +497,28 @@ function buildStarterCss(archetype) {
   --dsh-safe-top-right: 48px;
 }
 
-:root[data-theme="dark"] {
-  --ui-canvas: #111214;
-  --ui-tray: #17181B;
-  --ui-surface: #1E2024;
-  --ui-surface-hover: #25282E;
-  --ui-surface-muted: #22252B;
-  --ui-border: rgba(255, 255, 255, 0.08);
-  --ui-border-strong: rgba(255, 255, 255, 0.14);
-  --ui-ink: #EBEDF0;
-  --ui-ink-2: #A0A6B2;
-  --ui-ink-3: #707784;
-  --ui-accent: #7AAAFF;
-  --ui-accent-hover: #90B8FF;
-  --ui-accent-soft: rgba(122, 170, 255, 0.14);
-  --ui-accent-fg: #0D1117;
-  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--ui-border);
-}
-
-:root[data-theme="light"] {
-  --ui-canvas: #F6F7F9;
-  --ui-tray: #EFF1F5;
-  --ui-surface: #FFFFFF;
-  --ui-surface-hover: #F2F4F8;
-  --ui-surface-muted: #F0F2F6;
-  --ui-border: rgba(17, 18, 20, 0.08);
-  --ui-border-strong: rgba(17, 18, 20, 0.14);
-  --ui-ink: #111214;
-  --ui-ink-2: #525866;
-  --ui-ink-3: #808694;
-  --ui-accent: #4176E6;
-  --ui-accent-hover: #3566D1;
-  --ui-accent-soft: rgba(65, 118, 230, 0.10);
-  --ui-accent-fg: #FFFFFF;
-  --ui-shadow-card: 0 1px 2px rgba(17, 18, 20, 0.05), 0 0 0 1px var(--ui-border);
-}
-
-html, body {
+html, body, #root {
   margin: 0;
   padding: 0;
   height: 100%;
   overflow: hidden;
+  background: var(--dui-bg-canvas, var(--ui-canvas));
+  color: var(--dui-ink-1, var(--ui-ink));
 }
 
 /* Unified single 44px topbar safe-area rules */
-:root[data-shell="hiddenInset"] .dsh-topbar {
+:root[data-shell="hiddenInset"] .dsh-topbar,
+:root[data-shell="hiddenInset"] .dui-app-topbar:not(.dui-app-topbar-plain) {
   padding-left: var(--dsh-safe-top-left, 78px);
 }
 
-:root[data-shell="hiddenInset"][data-quick-edit="1"] .dsh-topbar {
+:root[data-shell="hiddenInset"][data-quick-edit="1"] .dsh-topbar,
+:root[data-shell="hiddenInset"][data-quick-edit="1"] .dui-app-topbar:not(.dui-app-topbar-plain) {
   padding-right: var(--dsh-safe-top-right, 48px);
 }
 
-:root[data-dsh-unified-topbar="1"] .dsh-topbar {
+:root[data-dsh-unified-topbar="1"] .dsh-topbar,
+:root[data-dsh-unified-topbar="1"] .dui-app-topbar:not(.dui-app-topbar-plain) {
   padding-left: 14px;
   padding-right: calc(var(--dsh-host-right-inset, 0px) + 10px);
 }
@@ -557,7 +526,8 @@ html, body {
 /* Never allow accidental text selection on interactive chrome */
 button,
 [role="button"],
-.dsh-topbar {
+.dsh-topbar,
+.dui-app-topbar {
   user-select: none;
   -webkit-user-select: none;
 }
@@ -571,28 +541,46 @@ textarea:focus-visible {
   box-shadow: none;
 }
 
-.app-shell {
+.app-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--dui-bg-canvas, var(--ui-canvas));
+}
+
+.app-main {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: ${archetype === 'desktop-widget' ? '14px' : '16px 20px'};
-  gap: 12px;
+  gap: 14px;
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+  padding: ${archetype === 'desktop-widget' ? '14px' : '20px 24px 28px'};
   overflow-y: auto;
 }
 
 .app-desc {
   margin: 0;
   font-size: 13px;
-  color: var(--ui-ink-2);
+  color: var(--dui-ink-2, var(--ui-ink-2));
+}
+
+.reply-tray {
+  padding: 4px;
+  border-radius: var(--dui-radius-xl, 16px);
+  background: var(--dui-bg-subtle, var(--ui-tray));
+  border: 1px solid var(--dui-line-hairline, var(--ui-border));
 }
 
 .reply-card {
   min-height: 120px;
   padding: 16px;
-  border-radius: var(--ui-radius-card, 12px);
-  background: var(--ui-surface);
-  box-shadow: var(--ui-shadow-card);
+  border-radius: var(--dui-radius-lg, 12px);
+  background: var(--dui-bg-base, var(--ui-surface));
+  box-shadow: var(--dui-shadow-card, var(--ui-shadow-card));
 }
 
 /* Floating / widget surface — zero double border/shadow against native FloatingContainerView */
@@ -602,7 +590,7 @@ textarea:focus-visible {
   border-radius: 10px;
   border: 0;
   box-shadow: none;
-  background: var(--ui-surface);
+  background: var(--dui-bg-base, var(--ui-surface));
   display: flex;
   flex-direction: column;
   padding: 10px 12px;
@@ -625,7 +613,7 @@ textarea:focus-visible {
   outline: none;
   box-shadow: none;
   background: transparent;
-  color: var(--ui-ink);
+  color: var(--dui-ink-1, var(--ui-ink));
   font: inherit;
   font-size: 13.5px;
 }
@@ -638,18 +626,20 @@ textarea:focus-visible {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--ui-ink-2);
+  color: var(--dui-ink-2, var(--ui-ink-2));
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background-color var(--dui-dur-fast, 140ms) var(--dui-ease, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--dui-dur-fast, 140ms) var(--dui-ease, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .floating-close:hover {
-  background: var(--ui-surface-muted);
-  color: var(--ui-ink);
+  background: var(--dui-bg-hover, var(--ui-surface-muted));
+  color: var(--dui-ink-1, var(--ui-ink));
 }
 `
 }

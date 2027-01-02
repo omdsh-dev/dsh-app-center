@@ -6,6 +6,8 @@
  * attach a local code repository for Tier-2 Agent analysis, or customize strategies.
  */
 import React, { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { UiBadge, UiButton, UiSegmented, UiSwitch } from 'dsh-app-center-ui'
 import { parseSlideOutline } from '../analytics.ts'
 import type { SuijiNoteSearchItem } from '../coach-engine.ts'
 import {
@@ -68,6 +70,7 @@ export function EditMaterialModal({
   const [strictness, setStrictness] = useState<StrictnessLevel>('senior')
   const [language, setLanguage] = useState<RehearsalLanguage>('zh')
   const [materialTitle, setMaterialTitle] = useState('')
+  const [materialFilePath, setMaterialFilePath] = useState('')
   const [materialSource, setMaterialSource] = useState<ProjectMaterialSource>('paste')
   const [materialText, setMaterialText] = useState('')
   const [slides, setSlides] = useState<SlideCard[]>([])
@@ -89,6 +92,7 @@ export function EditMaterialModal({
     setStrictness(project.strictness)
     setLanguage(project.language)
     setMaterialTitle(project.materialTitle)
+    setMaterialFilePath(project.materialFilePath || '')
     setMaterialSource(project.materialSource)
     setMaterialText(project.materialText)
     setSlides(project.slides)
@@ -107,7 +111,7 @@ export function EditMaterialModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  if (!open || !project) return null
+  if (!open || !project || typeof document === 'undefined') return null
 
   const meta = MODE_META[project.mode]
 
@@ -115,6 +119,7 @@ export function EditMaterialModal({
     const parsed = await onPickLocalDocument(project.mode)
     if (!parsed) return
     setMaterialTitle(parsed.fileName)
+    setMaterialFilePath(parsed.filePath || '')
     setMaterialText(parsed.text)
     setMaterialSource('file')
     setSlides(parsed.slides || (project.mode === 'presentation' ? parseSlideOutline(parsed.text) : []))
@@ -174,6 +179,7 @@ export function EditMaterialModal({
       strictness: matchedStrategy?.baseLevel || strictness,
       language,
       materialTitle: materialTitle.trim() || meta.defaultMaterialTitle,
+      materialFilePath: materialFilePath.trim() || undefined,
       materialSource,
       materialText: cleanText,
       slides: nextSlides,
@@ -185,8 +191,8 @@ export function EditMaterialModal({
     onClose()
   }
 
-  return (
-    <div className="rc-modal-backdrop" onClick={onClose}>
+  return createPortal(
+    <div className="rc-modal-backdrop dui-root" onClick={onClose}>
       <div
         className="rc-modal-dialog"
         role="dialog"
@@ -197,7 +203,9 @@ export function EditMaterialModal({
         <div className="rc-modal-head">
           <div className="rc-modal-head-left">
             <h2 className="rc-modal-title">编辑材料与设置</h2>
-            <span className="rc-scenario-badge">{meta.label}</span>
+            <UiBadge tone="neutral" size="md">
+              {meta.label}
+            </UiBadge>
           </div>
           <button type="button" className="rc-icon-btn" aria-label="关闭弹窗" onClick={onClose}>
             <CloseXIcon size={15} />
@@ -243,26 +251,17 @@ export function EditMaterialModal({
             ) : (
               <div className="rc-form-field">
                 <span className="rc-form-label">演练语言</span>
-                <div className="rc-segmented" role="radiogroup" aria-label="演练语言">
-                  {(
-                    [
-                      ['zh', '中文'],
-                      ['en', 'EN'],
-                      ['bilingual', '双语'],
-                    ] as const
-                  ).map(([val, lbl]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      role="radio"
-                      aria-checked={language === val}
-                      className={`rc-seg-btn ${language === val ? 'is-active' : ''}`}
-                      onClick={() => setLanguage(val)}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
+                <UiSegmented
+                  size="sm"
+                  ariaLabel="演练语言"
+                  value={language}
+                  onChange={(val) => setLanguage(val as RehearsalLanguage)}
+                  items={[
+                    { id: 'zh', label: '中文' },
+                    { id: 'en', label: 'EN' },
+                    { id: 'bilingual', label: '双语' },
+                  ]}
+                />
               </div>
             )}
           </div>
@@ -275,67 +274,54 @@ export function EditMaterialModal({
                   自定义策略
                 </button>
               </div>
-              <div className="rc-segmented" role="radiogroup" aria-label="教练策略">
-                {strategies.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={strategyId === s.id}
-                    className={`rc-seg-btn ${strategyId === s.id ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setStrategyId(s.id)
-                      setStrictness(s.baseLevel)
-                    }}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-              </div>
+              <UiSegmented
+                size="sm"
+                ariaLabel="教练策略"
+                value={strategyId}
+                onChange={(val) => {
+                  const found = strategies.find((s) => s.id === val)
+                  setStrategyId(val)
+                  if (found) setStrictness(found.baseLevel)
+                }}
+                items={strategies.map((s) => ({ id: s.id, label: s.name }))}
+              />
             </div>
 
             {project.mode !== 'presentation' && (
               <div className="rc-form-field">
                 <span className="rc-form-label">演练语言</span>
-                <div className="rc-segmented" role="radiogroup" aria-label="演练语言">
-                  {(
-                    [
-                      ['zh', '中文'],
-                      ['en', 'EN'],
-                      ['bilingual', '双语'],
-                    ] as const
-                  ).map(([val, lbl]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      role="radio"
-                      aria-checked={language === val}
-                      className={`rc-seg-btn ${language === val ? 'is-active' : ''}`}
-                      onClick={() => setLanguage(val)}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
+                <UiSegmented
+                  size="sm"
+                  ariaLabel="演练语言"
+                  value={language}
+                  onChange={(val) => setLanguage(val as RehearsalLanguage)}
+                  items={[
+                    { id: 'zh', label: '中文' },
+                    { id: 'en', label: 'EN' },
+                    { id: 'bilingual', label: '双语' },
+                  ]}
+                />
               </div>
             )}
           </div>
 
           {project.mode === 'presentation' && (
-            <label className={`rc-live-follow-card ${slideSyncDefault ? 'is-enabled' : ''}`}>
-              <input
-                type="checkbox"
-                className="rc-toggle-checkbox"
+            <div className={`rc-live-follow-card ${slideSyncDefault ? 'is-enabled' : ''}`}>
+              <UiSwitch
                 checked={slideSyncDefault}
-                onChange={(e) => setSlideSyncDefault(e.target.checked)}
+                ariaLabel="进入演练室默认开启桌面 Keynote / PowerPoint 实时跟页"
+                onChange={setSlideSyncDefault}
               />
-              <div className="rc-live-follow-copy">
+              <div
+                className="rc-live-follow-copy"
+                onClick={() => setSlideSyncDefault((v) => !v)}
+              >
                 <div className="rc-live-follow-title">
                   <ScreenSyncIcon size={14} />
                   <span>进入演练室默认开启桌面 Keynote / PowerPoint 实时跟页</span>
                 </div>
               </div>
-            </label>
+            </div>
           )}
 
           {/* Local Repo Attachment for Interview */}
@@ -370,14 +356,12 @@ export function EditMaterialModal({
 
           {repoAnalyzeStatus && (
             <div className="rc-inline-notice" role="status">
-              <SparkleIcon size={13} />
               <span>{repoAnalyzeStatus}</span>
             </div>
           )}
 
           {importingFile && importStatus && (
             <div className="rc-inline-notice" role="status" aria-live="polite">
-              <SparkleIcon size={13} />
               <span>{importStatus}</span>
             </div>
           )}
@@ -475,15 +459,16 @@ export function EditMaterialModal({
           </div>
 
           <div className="rc-modal-footer">
-            <button type="button" className="rc-btn" onClick={onClose}>
+            <UiButton variant="secondary" size="md" onClick={onClose}>
               取消
-            </button>
-            <button type="submit" className="rc-btn rc-btn-primary">
+            </UiButton>
+            <UiButton type="submit" variant="primary" size="md">
               保存更改
-            </button>
+            </UiButton>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

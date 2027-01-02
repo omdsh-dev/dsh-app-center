@@ -295,6 +295,8 @@ export class KnowledgeVault {
   }
   private rawContentCache = new Map<string, string>()
   private bodyCache = new Map<string, string>()
+  /** Vault-wide shortest-path index for non-MD media/attachment files: lowercase basename -> vault relPath. */
+  private mediaFileByBasename = new Map<string, string>()
   private extraFolders = new Set<string>()
   private fsAvailable = true
 
@@ -499,6 +501,7 @@ export class KnowledgeVault {
 
     this.rawContentCache.clear()
     this.bodyCache.clear()
+    this.mediaFileByBasename.clear()
 
     const items: KnowledgeItem[] = []
     const folderSet = new Set<string>(this.extraFolders)
@@ -545,6 +548,12 @@ export class KnowledgeVault {
             const parent = getParentFolder(rel)
             if (parent) {
               for (const anc of expandFolderAncestors(parent)) folderSet.add(anc)
+            }
+          } else if (entry.name) {
+            const key = entry.name.toLowerCase()
+            // Prefer `attachments/` over arbitrary subfolders on basename collision
+            if (!this.mediaFileByBasename.has(key) || rel.startsWith('attachments/')) {
+              this.mediaFileByBasename.set(key, rel)
             }
           }
         }
@@ -690,6 +699,27 @@ export class KnowledgeVault {
 
   getExportById(id: string): ExportRecord | undefined {
     return this.index.exports.find((ex) => ex.id === id)
+  }
+
+  getCachedNoteBody(id: string): string | undefined {
+    return this.bodyCache.get(id)
+  }
+
+  getNoteFrontmatter(id: string): ReturnType<typeof parseFrontmatter>['obsidian'] | null {
+    const raw = this.rawContentCache.get(id)
+    if (!raw) return null
+    return parseFrontmatter(raw).obsidian
+  }
+
+  /**
+   * Vault-wide Obsidian shortest-path lookup for attachments/media:
+   * e.g. `3.jpeg` -> `attachments/3.jpeg` (or `folder/3.jpeg`).
+   */
+  resolveVaultMediaRelPath(rawSrc: string): string | null {
+    const clean = String(rawSrc || '').trim().split(/[?#]/)[0].replace(/\\/g, '/').replace(/^\.\//, '')
+    if (!clean) return null
+    const base = (clean.split('/').pop() || clean).toLowerCase()
+    return this.mediaFileByBasename.get(base) ?? null
   }
 
   async getNoteContent(item: KnowledgeItem): Promise<string> {
@@ -1026,7 +1056,12 @@ export class KnowledgeVault {
       await window.DSHApp.system.mkdir({ path: this.resolvePath('attachments') }).catch(() => {})
     }
     const saved = await this.writeBinaryFile(relPath, bytes)
-    return saved ? relPath : null
+    if (saved) {
+      const base = (relPath.split('/').pop() || '').toLowerCase()
+      if (base) this.mediaFileByBasename.set(base, relPath)
+      return relPath
+    }
+    return null
   }
 
   /**
@@ -1045,6 +1080,8 @@ export class KnowledgeVault {
       content: base64,
       encoding: 'base64',
     })
+    const base = (relPath.split('/').pop() || '').toLowerCase()
+    if (base) this.mediaFileByBasename.set(base, relPath)
     return relPath
   }
 
@@ -1316,44 +1353,85 @@ export class KnowledgeVault {
 
   async retrieveRelevantNotes(
     query: string,
-    opts?: { topic?: string; focusItemId?: string; maxItems?: number; maxChars?: number },
+    opts?: { topic?: string; focusItemId?: string; maxItems?: number; maxChars?: number; minScore?: number },
   ): Promise<Array<{ item: KnowledgeItem; content: string; score: number }>> {
     const maxItems = opts?.maxItems ?? 6
     const maxChars = opts?.maxChars ?? 24000
+    const minScore = opts?.minScore ?? 1
     const candidates = this.index.items.filter((item) => {
       if (item.status !== 'ready') return false
       if (opts?.focusItemId) return item.id === opts.focusItemId
       if (opts?.topic && opts.topic !== '全部') return item.topic === opts.topic
       return true
     })
+    if (candidates.length === 0) return []
 
-    const tokens = query
+    // Extract ASCII words + CJK segments & 2-char bigrams so Chinese queries without spaces match reliably
+    const tokenSet = new Set<string>()
+    const rawParts = query
       .toLowerCase()
-      .split(/[\s,，。！？、;；:：()（）]+/)
+      .split(/[\s,，。！？?!、;；:：()（）《》【】""''「」]+/)
       .map((t) => t.trim())
       .filter((t) => t.length >= 2)
+    for (const part of rawParts) {
+      tokenSet.add(part)
+      const cjkRuns = part.match(/[\u4e00-\u9fff]{2,}/g) || []
+      for (const run of cjkRuns) {
+        if (run.length <= 4) {
+          tokenSet.add(run)
+        } else {
+          for (let i = 0; i <= run.length - 2 && tokenSet.size < 28; i += 2) {
+            tokenSet.add(run.slice(i, i + 2))
+          }
+          if (run.length >= 3 && tokenSet.size < 28) {
+            tokenSet.add(run.slice(run.length - 2))
+          }
+        }
+      }
+      const asciiRuns = part.match(/[a-z0-9_-]{2,}/g) || []
+      for (const w of asciiRuns) tokenSet.add(w)
+    }
+    const tokens = Array.from(tokenSet).slice(0, 28)
 
-    const scored: Array<{ item: KnowledgeItem; content: string; score: number }> = []
-    for (const item of candidates) {
-      const content = await this.getNoteContent(item)
-      let score = 1
+    // Stage 1: Fast in-memory metadata pre-scoring (0 disk I/O)
+    const preScored = candidates.map((item) => {
+      let metaScore = 1
       const titleL = item.title.toLowerCase()
       const tagsL = item.tags.join(' ').toLowerCase()
-      const bodyL = content.toLowerCase()
+      const topicL = item.topic.toLowerCase()
+      const summaryL = (item.summary || '').toLowerCase()
+      const excerptL = (item.excerpt || '').toLowerCase()
       for (const tok of tokens) {
-        if (titleL.includes(tok)) score += 6
-        if (tagsL.includes(tok)) score += 4
-        if (item.topic.toLowerCase().includes(tok)) score += 3
-        if (bodyL.includes(tok)) score += 2
+        if (titleL.includes(tok)) metaScore += 6
+        if (tagsL.includes(tok)) metaScore += 4
+        if (topicL.includes(tok)) metaScore += 3
+        if (summaryL.includes(tok) || excerptL.includes(tok)) metaScore += 2
       }
-      scored.push({ item, content, score })
-    }
+      return { item, metaScore }
+    })
+    preScored.sort((a, b) => b.metaScore - a.metaScore || b.item.updatedAt.localeCompare(a.item.updatedAt))
+
+    // Stage 2: Read full disk content in parallel ONLY for the top candidates (avoid O(N) sequential disk reads)
+    const topCandidates = preScored.slice(0, Math.max(maxItems * 2, 10))
+    const scored = await Promise.all(
+      topCandidates.map(async ({ item, metaScore }) => {
+        const content = await this.getNoteContent(item)
+        let score = metaScore
+        const bodyL = content.toLowerCase()
+        for (const tok of tokens) {
+          if (bodyL.includes(tok)) score += 2
+        }
+        return { item, content, score }
+      }),
+    )
 
     scored.sort((a, b) => b.score - a.score || b.item.updatedAt.localeCompare(a.item.updatedAt))
 
     const picked: Array<{ item: KnowledgeItem; content: string; score: number }> = []
     let usedChars = 0
-    for (const entry of scored.slice(0, maxItems)) {
+    for (const entry of scored) {
+      if (picked.length >= maxItems) break
+      if (entry.score < minScore) continue
       const remaining = maxChars - usedChars
       if (remaining < 400) break
       const trimmed =

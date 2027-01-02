@@ -20,6 +20,7 @@ export interface UnifiedTopbarState {
   embedded: boolean
   unifiedTopbar: boolean
   topbarHeight: number
+  hostLeftInset: number
   hostRightInset: number
   isNativeShell: boolean
 }
@@ -48,6 +49,7 @@ export function readUnifiedTopbarState(defaultHeight = 44): UnifiedTopbarState {
       embedded: false,
       unifiedTopbar: false,
       topbarHeight: defaultHeight,
+      hostLeftInset: 0,
       hostRightInset: 0,
       isNativeShell: false,
     }
@@ -99,14 +101,18 @@ export function readUnifiedTopbarState(defaultHeight = 44): UnifiedTopbarState {
       : defaultHeight
 
   const topbarHeight = Math.max(36, rawHeight || defaultHeight)
+  const hostLeftInset = unifiedTopbar
+    ? parseNonNegNumber(params?.get('hostLeftInset'), 0)
+    : 0
   const hostRightInset = unifiedTopbar
-    ? parseNonNegNumber(params?.get('hostRightInset'), 156)
+    ? parseNonNegNumber(params?.get('hostRightInset'), 76)
     : 0
 
   return {
     embedded,
     unifiedTopbar,
     topbarHeight,
+    hostLeftInset,
     hostRightInset,
     isNativeShell,
   }
@@ -139,7 +145,11 @@ export function applyUnifiedTopbarState(state: UnifiedTopbarState): void {
 
   root.style.setProperty('--dsh-topbar-height', `${state.topbarHeight}px`)
   root.style.setProperty('--dsh-titlebar-height', `${state.topbarHeight}px`)
+  root.style.setProperty('--dsh-host-left-inset', `${state.unifiedTopbar ? state.hostLeftInset : 0}px`)
   root.style.setProperty('--dsh-host-right-inset', `${state.unifiedTopbar ? state.hostRightInset : 0}px`)
+  if (state.unifiedTopbar) {
+    root.style.setProperty('--dsh-safe-top-left', `${state.hostLeftInset}px`)
+  }
 }
 
 export function initUnifiedTopbar(options: InitUnifiedTopbarOptions = {}): UnifiedTopbarState {
@@ -170,6 +180,7 @@ export function initUnifiedTopbar(options: InitUnifiedTopbarOptions = {}): Unifi
         embedded?: boolean
         unifiedTopbar?: boolean
         topbarHeight?: number
+        hostLeftInset?: number
         hostRightInset?: number
       } | null
       if (!data || typeof data !== 'object') return
@@ -189,10 +200,13 @@ export function initUnifiedTopbar(options: InitUnifiedTopbarOptions = {}): Unifi
           36,
           parseNonNegNumber(data.topbarHeight, current.topbarHeight || defaultHeight),
         )
-        const nextInset = nextUnified
+        const nextLeftInset = nextUnified
+          ? parseNonNegNumber(data.hostLeftInset, current.hostLeftInset)
+          : 0
+        const nextRightInset = nextUnified
           ? parseNonNegNumber(
               data.hostRightInset,
-              current.hostRightInset > 0 ? current.hostRightInset : 156,
+              current.hostRightInset > 0 ? current.hostRightInset : 76,
             )
           : 0
 
@@ -201,7 +215,8 @@ export function initUnifiedTopbar(options: InitUnifiedTopbarOptions = {}): Unifi
           embedded: nextEmbedded,
           unifiedTopbar: nextUnified,
           topbarHeight: nextHeight,
-          hostRightInset: nextInset,
+          hostLeftInset: nextLeftInset,
+          hostRightInset: nextRightInset,
           isNativeShell: nextEmbedded ? false : current.isNativeShell,
         }
         applyUnifiedTopbarState(current)

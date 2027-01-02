@@ -3,6 +3,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
+  AppSidebar,
+  AppTopbar,
+  ResizablePanel,
+  SidebarListItem,
+  UiBadge,
+  UiButton,
+  UiEmptyState,
   WorkflowDagCanvas,
   createBridgeStreamTracker,
   initUnifiedTopbar,
@@ -20,10 +27,10 @@ import {
   ClockIcon,
   CopyIcon,
   MonitorIcon,
+  MoreHorizontalIcon,
   PlaySolidIcon,
   PlugIcon,
   PlusIcon,
-  SearchIcon,
   ShieldCheckIcon,
   SparkleIcon,
   StopSolidIcon,
@@ -183,6 +190,50 @@ function buildDshRunnerBridge(): RunnerBridge {
         error: res?.error,
       }
     },
+    async llmStream(opts) {
+      const llm = window.DSHApp?.llm
+      if (!llm) throw new Error('DSH 直连大模型服务未就绪')
+      if (typeof llm.stream === 'function') {
+        let acc = ''
+        const res = await llm.stream(
+          {
+            role: 'primary',
+            reasoningEffort: 'low',
+            system: opts.system,
+            prompt: opts.prompt,
+            maxTokens: 4096,
+            signal: opts.signal,
+          },
+          (chunk) => {
+            if (opts.signal?.aborted) return
+            if (chunk.type === 'text-delta') {
+              const delta = chunk.delta || chunk.text || ''
+              if (delta) {
+                acc += delta
+                opts.onDelta?.(delta)
+              }
+            } else if (chunk.type === 'done' && chunk.text && !acc) {
+              acc = chunk.text
+              opts.onDelta?.(chunk.text)
+            }
+          },
+        )
+        return { text: (res.text || acc).trim() }
+      }
+      if (typeof llm.complete === 'function') {
+        const res = await llm.complete({
+          role: 'primary',
+          system: opts.system,
+          prompt: opts.prompt,
+          maxTokens: 4096,
+          signal: opts.signal,
+        })
+        const text = (res.text || '').trim()
+        if (text) opts.onDelta?.(text)
+        return { text }
+      }
+      throw new Error('DSH 直连大模型服务未就绪')
+    },
   }
 }
 
@@ -213,15 +264,20 @@ function FlowPilotApp() {
   const [monitorOpen, setMonitorOpen] = useState(false)
   const [monitorTab, setMonitorTab] = useState<'live' | 'history'>('live')
   const [addStepMenuOpen, setAddStepMenuOpen] = useState(false)
-  const [stepMenuPos, setStepMenuPos] = useState<{ top: number; left: number } | null>(null)
-  const [cuaPopoverPos, setCuaPopoverPos] = useState<{ top: number; left: number } | null>(null)
+  const [stepMenuPos, setStepMenuPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null)
+  const [wfMenuOpen, setWfMenuOpen] = useState(false)
+  const [wfMenuPos, setWfMenuPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null)
+  const [cuaPopoverPos, setCuaPopoverPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null)
   const addStepBtnRef = useRef<HTMLButtonElement | null>(null)
+  const wfMenuBtnRef = useRef<HTMLButtonElement | null>(null)
+  const wfMenuRef = useRef<HTMLDivElement | null>(null)
   const cuaBtnRef = useRef<HTMLButtonElement | null>(null)
   const cuaPopoverRef = useRef<HTMLDivElement | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [activeDrawer, setActiveDrawer] = useState<'none' | 'vars' | 'schedule' | 'batch'>('none')
+  const [editingDesc, setEditingDesc] = useState(false)
 
   // Prompt-First Hero AI generation state
   const [generating, setGenerating] = useState(false)
@@ -239,7 +295,10 @@ function FlowPilotApp() {
   const toastTimerRef = useRef<number | null>(null)
 
   const notify = useCallback((message: string, tone: 'info' | 'success' | 'error' = 'info') => {
-    toast(message, tone)
+    if (typeof window.DSHUI?.toast === 'function') {
+      toast(message, tone)
+      return
+    }
     const id = Date.now()
     setAppToast({ id, tone, message })
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
@@ -351,11 +410,13 @@ function FlowPilotApp() {
     setViewMode('canvas')
     setSelectedNodeId(null)
     setActiveDrawer('none')
+    setEditingDesc(false)
     setAddStepMenuOpen(false)
+    setWfMenuOpen(false)
     setShowCuaTip(false)
   }, [])
 
-  // Viewport-clamped fixed positioning for portaled Step Menu & CUA Popover
+  // Viewport-clamped fixed positioning for portaled Step Menu, Workflow Menu & CUA Popover
   useEffect(() => {
     if (!addStepMenuOpen) {
       setStepMenuPos(null)
@@ -364,15 +425,20 @@ function FlowPilotApp() {
     const updatePos = () => {
       const rect = addStepBtnRef.current?.getBoundingClientRect()
       if (!rect) return
-      const menuW = 236
-      const menuH = 224
       const margin = 8
+      const topSafe = 52
+      const menuW = Math.min(236, window.innerWidth - margin * 2)
+      const menuH = 224
       const left = Math.max(margin, Math.min(rect.right - menuW, window.innerWidth - menuW - margin))
-      const top =
-        rect.bottom + 6 + menuH <= window.innerHeight - margin
-          ? rect.bottom + 6
-          : Math.max(margin, rect.top - menuH - 6)
-      setStepMenuPos({ top, left })
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 6
+      const spaceAbove = rect.top - topSafe - 6
+      let top = rect.bottom + 6
+      let maxHeight = Math.max(120, spaceBelow)
+      if (spaceBelow < menuH && spaceAbove > spaceBelow) {
+        top = Math.max(topSafe, rect.top - Math.min(menuH, spaceAbove) - 6)
+        maxHeight = Math.max(120, spaceAbove)
+      }
+      setStepMenuPos({ top: Math.round(top), left: Math.round(left), maxHeight: Math.round(maxHeight) })
     }
     updatePos()
     const onKey = (e: KeyboardEvent) => {
@@ -389,6 +455,55 @@ function FlowPilotApp() {
   }, [addStepMenuOpen])
 
   useEffect(() => {
+    if (!wfMenuOpen) {
+      setWfMenuPos(null)
+      return undefined
+    }
+    const updatePos = () => {
+      const rect = wfMenuBtnRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const margin = 8
+      const topSafe = 52
+      const menuW = Math.min(152, window.innerWidth - margin * 2)
+      const menuH = 84
+      const left = Math.max(margin, Math.min(rect.right - menuW, window.innerWidth - menuW - margin))
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 6
+      const spaceAbove = rect.top - topSafe - 6
+      let top = rect.bottom + 6
+      let maxHeight = Math.max(80, spaceBelow)
+      if (spaceBelow < menuH && spaceAbove > spaceBelow) {
+        top = Math.max(topSafe, rect.top - Math.min(menuH, spaceAbove) - 6)
+        maxHeight = Math.max(80, spaceAbove)
+      }
+      setWfMenuPos({ top: Math.round(top), left: Math.round(left), maxHeight: Math.round(maxHeight) })
+    }
+    updatePos()
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node | null
+      if (
+        target &&
+        !wfMenuBtnRef.current?.contains(target) &&
+        !wfMenuRef.current?.contains(target)
+      ) {
+        setWfMenuOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWfMenuOpen(false)
+    }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [wfMenuOpen])
+
+  useEffect(() => {
     if (!showCuaTip) {
       setCuaPopoverPos(null)
       return undefined
@@ -396,15 +511,20 @@ function FlowPilotApp() {
     const updatePos = () => {
       const rect = cuaBtnRef.current?.getBoundingClientRect()
       if (!rect) return
-      const popW = 264
-      const popH = 110
       const margin = 8
+      const topSafe = 52
+      const popW = Math.min(264, window.innerWidth - margin * 2)
+      const popH = 120
       const left = Math.max(margin, Math.min(rect.right - popW, window.innerWidth - popW - margin))
-      const top =
-        rect.bottom + 6 + popH <= window.innerHeight - margin
-          ? rect.bottom + 6
-          : Math.max(margin, rect.top - popH - 6)
-      setCuaPopoverPos({ top, left })
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 6
+      const spaceAbove = rect.top - topSafe - 6
+      let top = rect.bottom + 6
+      let maxHeight = Math.max(100, spaceBelow)
+      if (spaceBelow < popH && spaceAbove > spaceBelow) {
+        top = Math.max(topSafe, rect.top - Math.min(popH, spaceAbove) - 6)
+        maxHeight = Math.max(100, spaceAbove)
+      }
+      setCuaPopoverPos({ top: Math.round(top), left: Math.round(left), maxHeight: Math.round(maxHeight) })
     }
     updatePos()
     const onDown = (e: MouseEvent) => {
@@ -432,21 +552,7 @@ function FlowPilotApp() {
     }
   }, [showCuaTip])
 
-  // Auto-fit wide parallel DAG graphs into the viewport when switching workflows
-  useEffect(() => {
-    if (viewMode !== 'canvas' || !selectedId) return undefined
-    const raf = window.requestAnimationFrame(() => {
-      const wrap = dagWrapRef.current
-      if (!wrap) return
-      const viewport = wrap.querySelector<HTMLElement>('.dui-dag-viewport')
-      const stage = wrap.querySelector<HTMLElement>('.dui-dag-stage')
-      const fitBtn = wrap.querySelector<HTMLButtonElement>('.dui-dag-zoom-fit')
-      if (viewport && stage && fitBtn && stage.offsetWidth > viewport.clientWidth - 16) {
-        fitBtn.click()
-      }
-    })
-    return () => window.cancelAnimationFrame(raf)
-  }, [viewMode, selectedId])
+  // WorkflowDagCanvas handles centered auto-fit natively via `fitKey={selectedWorkflow.id}`
 
   // Initial load + DSHApp.settings wiring
   useEffect(() => {
@@ -642,7 +748,16 @@ function FlowPilotApp() {
                 })
                 setLiveMessages((prev) => {
                   const idx = prev.findIndex((m) => m.id === settled.message.id)
-                  if (idx < 0) return prev
+                  if (idx < 0) {
+                    return [
+                      ...prev,
+                      {
+                        ...settled.message,
+                        createdAt: Date.now(),
+                        durationMs: st.durationMs ?? settled.message.durationMs,
+                      },
+                    ]
+                  }
                   const next = [...prev]
                   next[idx] = {
                     ...settled.message,
@@ -651,6 +766,26 @@ function FlowPilotApp() {
                   }
                   return next
                 })
+              } else if (st.output || st.error) {
+                // Ensure step output is NEVER lost if WS events hadn't connected before completion
+                const msgId = `agent-settled-${key}`
+                if (!nodeMsgIdByKey.has(key)) {
+                  nodeMsgIdByKey.set(key, msgId)
+                  const text = st.error
+                    ? `**${st.stepTitle}** 执行失败：${st.error}`
+                    : `**${st.stepTitle}**\n\n${st.output}`
+                  setLiveMessages((prev) => [
+                    ...prev,
+                    {
+                      id: msgId,
+                      role: 'assistant',
+                      text,
+                      createdAt: Date.now(),
+                      durationMs: st.durationMs,
+                      error: st.error,
+                    },
+                  ])
+                }
               }
             }
             if (
@@ -1253,117 +1388,25 @@ function FlowPilotApp() {
 
   const showNodeInspector = viewMode === 'canvas' && Boolean(selectedWorkflow) && Boolean(selectedNode)
   const showRightPanel = showNodeInspector || monitorOpen
+  const isSelectedWorkflowRunning = Boolean(
+    selectedWorkflow && isRunning && activeRun?.workflowId === selectedWorkflow.id,
+  )
 
   return (
-    <div className={`fp-shell${showRightPanel ? ' has-right-panel' : ''}`}>
-      {/* Left Minimal Rail (216px): Clean `44px` header (`智流` + `+ 新建`) & Quiet Workflow List */}
-      <aside className="fp-sidebar" aria-label="智流自动化列表">
-        <div className="fp-sidebar-header">
-          <div className="fp-brand">
-            {showBrand && <BoltIcon size={14} className="fp-brand-svg" />}
-            <span className="fp-brand-title">{showBrand ? '智流' : '自动化'}</span>
-          </div>
-          <button
-            type="button"
-            className={`fp-sidebar-new-pill ${viewMode === 'hero' ? 'is-active' : ''}`}
-            onClick={() => {
-              setViewMode('hero')
-              setSelectedNodeId(null)
-              setAddStepMenuOpen(false)
-              setGenFeedback(null)
-            }}
-            title="新建自动化流程"
-          >
-            <PlusIcon size={12} />
-            <span>新建</span>
-          </button>
-        </div>
-
-        {workflows.length > 4 && (
-          <div className="fp-sidebar-filter">
-            <div className="fp-search-row">
-              <SearchIcon size={12} />
-              <input
-                type="text"
-                className="fp-search-input"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜索流程…"
-                aria-label="搜索流程"
-              />
-            </div>
-          </div>
-        )}
-
-        <div className="fp-wf-list" role="listbox" aria-label="已保存的自动化流程">
-          {filteredWorkflows.length === 0 ? (
-            <div className="fp-wf-empty">
-              {searchQuery ? '没有匹配的流程' : '点击上方「+ 新建」开始'}
-            </div>
-          ) : (
-            filteredWorkflows.map((wf) => {
-              const selected = viewMode === 'canvas' && selectedWorkflow?.id === wf.id
-              const wfRunning = isRunning && activeRun?.workflowId === wf.id
-              return (
-                <button
-                  key={wf.id}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  className={`fp-wf-item ${selected ? 'is-selected' : ''}`}
-                  title={wf.name}
-                  onClick={() => openWorkflowOnCanvas(wf.id)}
-                >
-                  <span
-                    className={`fp-wf-dot ${wfRunning ? 'is-running' : selected ? 'is-selected' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span className="fp-wf-item-name">{wf.name}</span>
-                  {wf.schedule.enabled && (
-                    <span className="fp-wf-sched-icon" title={`已定时：${describeCron(wf.schedule.cron)}`}>
-                      <ClockIcon size={12} />
-                    </span>
-                  )}
-                </button>
-              )
-            })
-          )}
-        </div>
-      </aside>
-
-      {/* Center Pane: Calm Centered Creator OR Clean Automation Canvas */}
-      <main className="fp-canvas" aria-label="智流工作区">
-        {viewMode === 'hero' || !selectedWorkflow ? (
-          <>
-            <header className="fp-canvas-topbar fp-canvas-topbar--hero">
-              <div className="fp-hero-topbar-title">新建自动化</div>
-              <div className="fp-topbar-actions">
-                <button
-                  type="button"
-                  className={`fp-btn fp-btn-ghost fp-btn-sm${monitorOpen && !showNodeInspector ? ' is-active' : ''}`}
-                  onClick={toggleMonitorDrawer}
-                >
-                  <ClockIcon size={12} />
-                  <span className="dsh-num">
-                    运行记录{runHistory.length > 0 ? ` (${runHistory.length})` : ''}
-                  </span>
-                </button>
-              </div>
-            </header>
-            <PromptHero
-              starters={starterTemplates}
-              generating={generating}
-              feedback={genFeedback}
-              onDismissFeedback={() => setGenFeedback(null)}
-              onGenerate={handleGenerateFromHero}
-              onCreateBlank={handleCreateBlank}
-              onSelectTemplate={handleSelectHeroTemplate}
-            />
-          </>
-        ) : (
-          <>
-            <header className="fp-canvas-topbar">
-              <div className="fp-canvas-title-wrap">
+    <div className={`fp-shell dui-root${showRightPanel ? ' has-right-panel' : ''}`}>
+      {/* Unified 44px Full-Width Topbar (safe-inset aware across embedded & standalone .app) */}
+      <AppTopbar
+        left={
+          <div className="fp-topbar-left-group">
+            {showBrand && (
+              <span className="fp-brand">
+                <BoltIcon size={14} className="fp-brand-svg" />
+                <span className="fp-brand-title">智流</span>
+              </span>
+            )}
+            {viewMode === 'canvas' && selectedWorkflow ? (
+              <>
+                {showBrand && <span className="fp-topbar-sep" aria-hidden="true">/</span>}
                 <input
                   type="text"
                   className="fp-wf-title-input"
@@ -1373,68 +1416,202 @@ function FlowPilotApp() {
                   }
                   aria-label="流程名称"
                 />
-              </div>
+              </>
+            ) : (
+              <>
+                {showBrand && <span className="fp-topbar-sep" aria-hidden="true">/</span>}
+                <span className="dui-app-topbar-subtitle">新建自动化</span>
+              </>
+            )}
+          </div>
+        }
+        right={
+          <div className="fp-topbar-actions">
+            <UiButton
+              variant="ghost"
+              size="sm"
+              active={monitorOpen && !showNodeInspector}
+              icon={<ClockIcon size={13} />}
+              onClick={toggleMonitorDrawer}
+            >
+              <span className="dsh-num">
+                运行记录{runHistory.length > 0 ? ` (${runHistory.length})` : ''}
+              </span>
+            </UiButton>
 
-              <div className="fp-topbar-actions">
-                <button
-                  type="button"
-                  className={`fp-btn fp-btn-ghost fp-btn-sm${monitorOpen && !showNodeInspector ? ' is-active' : ''}`}
-                  onClick={toggleMonitorDrawer}
+            {viewMode === 'canvas' && selectedWorkflow && (
+              isSelectedWorkflowRunning ? (
+                <UiButton
+                  variant="danger"
+                  size="sm"
+                  icon={<StopSolidIcon size={11} />}
+                  onClick={() => controllerRef.current?.abort()}
                 >
-                  <ClockIcon size={12} />
-                  <span className="dsh-num">
-                    运行记录{runHistory.length > 0 ? ` (${runHistory.length})` : ''}
-                  </span>
-                </button>
+                  终止
+                </UiButton>
+              ) : (
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  icon={<PlaySolidIcon size={11} />}
+                  onClick={() => launchWorkflow(selectedWorkflow, { trigger: 'manual' })}
+                >
+                  运行
+                </UiButton>
+              )
+            )}
+          </div>
+        }
+      />
 
-                {isRunning && activeRun?.workflowId === selectedWorkflow.id ? (
-                  <button
-                    type="button"
-                    className="fp-btn fp-btn-danger fp-btn-sm"
-                    onClick={() => controllerRef.current?.abort()}
-                  >
-                    <StopSolidIcon size={11} />
-                    <span>终止</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="fp-btn fp-btn-primary fp-btn-sm"
-                    onClick={() => launchWorkflow(selectedWorkflow, { trigger: 'manual' })}
-                  >
-                    <PlaySolidIcon size={11} />
-                    <span>运行</span>
-                  </button>
-                )}
-              </div>
-            </header>
+      <div className="fp-body">
+        {/* Left Resizable Sidebar using Unified AppSidebar + SidebarListItem */}
+        <ResizablePanel
+          side="left"
+          storageKey="flow-pilot.sidebar-width.v1"
+          defaultWidth={236}
+          minWidth={192}
+          maxWidth={320}
+          minSiblingWidth={380}
+          className="fp-sidebar-panel"
+          handleLabel="调整流程列表宽度（双击重置）"
+        >
+          <AppSidebar
+            title="自动化"
+            count={workflows.length}
+            headerActions={
+              <UiButton
+                variant="secondary"
+                size="xs"
+                active={viewMode === 'hero'}
+                icon={<PlusIcon size={12} />}
+                onClick={() => {
+                  setViewMode('hero')
+                  setSelectedNodeId(null)
+                  setEditingDesc(false)
+                  setAddStepMenuOpen(false)
+                  setGenFeedback(null)
+                }}
+                title="新建自动化流程"
+              >
+                新建
+              </UiButton>
+            }
+            searchValue={workflows.length > 3 ? searchQuery : undefined}
+            onSearchChange={workflows.length > 3 ? setSearchQuery : undefined}
+            searchPlaceholder="搜索流程…"
+            searchAriaLabel="搜索流程"
+            empty={
+              filteredWorkflows.length === 0 ? (
+                <UiEmptyState
+                  compact
+                  title={searchQuery ? '没有匹配的流程' : '暂无自动化流程'}
+                  description={searchQuery ? '换个关键词试试' : '点击上方「新建」用一句话生成流程'}
+                />
+              ) : undefined
+            }
+          >
+            {filteredWorkflows.map((wf) => {
+              const selected = viewMode === 'canvas' && selectedWorkflow?.id === wf.id
+              const wfRunning = isRunning && activeRun?.workflowId === wf.id
+              const stepCount = wf.nodes.filter((n) => n.enabled !== false && n.kind !== 'trigger').length
+              const metaParts = [`${stepCount} 个步骤`]
+              if (wf.schedule.enabled) metaParts.push(describeCron(wf.schedule.cron))
+              else if (wf.batch.enabled) metaParts.push('批量')
+              return (
+                <SidebarListItem
+                  key={wf.id}
+                  active={selected}
+                  title={wf.name}
+                  meta={metaParts.join(' · ')}
+                  icon={
+                    <span
+                      className={`fp-wf-dot ${wfRunning ? 'is-running' : selected ? 'is-selected' : ''}`}
+                      aria-hidden="true"
+                    />
+                  }
+                  badge={
+                    wfRunning ? (
+                      <UiBadge tone="accent" size="sm" dot>
+                        运行中
+                      </UiBadge>
+                    ) : wf.schedule.enabled ? (
+                      <span
+                        className="fp-wf-sched-icon"
+                        title={`已定时：${describeCron(wf.schedule.cron)}`}
+                      >
+                        <ClockIcon size={12} />
+                      </span>
+                    ) : undefined
+                  }
+                  onClick={() => openWorkflowOnCanvas(wf.id)}
+                />
+              )
+            })}
+          </AppSidebar>
+        </ResizablePanel>
 
-            {/* Calm Secondary Toolbar: Inline Description + Add Step / Schedule / Batch / More */}
-            <div className="fp-canvas-meta-bar">
-              <input
-                type="text"
-                className="fp-desc-oneline"
-                value={selectedWorkflow.description}
-                onChange={(e) =>
-                  updateWorkflow(selectedWorkflow.id, (wf) => ({
-                    ...wf,
-                    description: e.target.value,
-                  }))
-                }
-                placeholder="补充一句流程说明…"
-                aria-label="流程简介"
-              />
-              <div className="fp-mode-tabs">
-                <div className="fp-add-step-wrap">
-                  <button
-                    ref={addStepBtnRef}
-                    type="button"
-                    className={`fp-mode-tab ${addStepMenuOpen ? 'is-open' : ''}`}
-                    onClick={() => setAddStepMenuOpen((v) => !v)}
-                  >
-                    <PlusIcon size={12} />
-                    <span>添加步骤</span>
-                  </button>
+        {/* Center Pane: Calm Centered Creator OR Clean Automation Canvas */}
+        <main className="fp-canvas" aria-label="智流工作区">
+          {viewMode === 'hero' || !selectedWorkflow ? (
+            <PromptHero
+              starters={starterTemplates}
+              generating={generating}
+              feedback={genFeedback}
+              onDismissFeedback={() => setGenFeedback(null)}
+              onGenerate={handleGenerateFromHero}
+              onCreateBlank={handleCreateBlank}
+              onSelectTemplate={handleSelectHeroTemplate}
+            />
+          ) : (
+            <>
+              {/* Calm Secondary Toolbar: Ellipsized Click-to-Edit Description + Add Step / Schedule / Batch / Vars / More */}
+              <div className="fp-canvas-meta-bar">
+                <div className="fp-desc-slot">
+                  {editingDesc ? (
+                    <input
+                      type="text"
+                      className="fp-desc-oneline"
+                      value={selectedWorkflow.description}
+                      autoFocus
+                      onChange={(e) =>
+                        updateWorkflow(selectedWorkflow.id, (wf) => ({
+                          ...wf,
+                          description: e.target.value,
+                        }))
+                      }
+                      onBlur={() => setEditingDesc(false)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'Escape') {
+                          setEditingDesc(false)
+                        }
+                      }}
+                      placeholder="补充一句流程说明…"
+                      aria-label="流程简介"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={`fp-desc-display${selectedWorkflow.description ? '' : ' is-placeholder'}`}
+                      title={selectedWorkflow.description || '点击补充流程说明'}
+                      onClick={() => setEditingDesc(true)}
+                      aria-label="编辑流程简介"
+                    >
+                      {selectedWorkflow.description || '补充一句流程说明…'}
+                    </button>
+                  )}
+                </div>
+                <div className="fp-mode-tabs">
+                  <div className="fp-add-step-wrap">
+                    <button
+                      ref={addStepBtnRef}
+                      type="button"
+                      className={`fp-mode-tab ${addStepMenuOpen ? 'is-open' : ''}`}
+                      onClick={() => setAddStepMenuOpen((v) => !v)}
+                    >
+                      <PlusIcon size={12} />
+                      <span>添加步骤</span>
+                    </button>
                   {addStepMenuOpen &&
                     stepMenuPos &&
                     typeof document !== 'undefined' &&
@@ -1442,10 +1619,14 @@ function FlowPilotApp() {
                       <>
                         <div className="fp-menu-backdrop" onClick={() => setAddStepMenuOpen(false)} />
                         <div
-                          className="fp-step-menu"
+                          className="fp-step-menu dui-root"
                           role="menu"
                           aria-label="选择要添加的步骤类型"
-                          style={{ top: `${stepMenuPos.top}px`, left: `${stepMenuPos.left}px` }}
+                          style={{
+                            top: `${stepMenuPos.top}px`,
+                            left: `${stepMenuPos.left}px`,
+                            maxHeight: `${stepMenuPos.maxHeight}px`,
+                          }}
                         >
                           <button
                             type="button"
@@ -1505,10 +1686,11 @@ function FlowPilotApp() {
                   type="button"
                   className={`fp-mode-tab ${activeDrawer === 'schedule' ? 'is-open' : ''} ${selectedWorkflow.schedule.enabled ? 'is-on' : ''}`}
                   onClick={() => toggleDrawer('schedule')}
+                  title="定时运行设置"
                 >
                   <ClockIcon size={12} />
                   <span>
-                    定时运行
+                    定时
                     {selectedWorkflow.schedule.enabled
                       ? ` · ${describeCron(selectedWorkflow.schedule.cron)}`
                       : ''}
@@ -1518,10 +1700,11 @@ function FlowPilotApp() {
                   type="button"
                   className={`fp-mode-tab ${activeDrawer === 'batch' ? 'is-open' : ''} ${selectedWorkflow.batch.enabled ? 'is-on' : ''}`}
                   onClick={() => toggleDrawer('batch')}
+                  title="批量表格运行设置"
                 >
                   <TableIcon size={12} />
                   <span className="dsh-num">
-                    批量运行{selectedWorkflow.batch.enabled ? ` · ${batchRowCount} 行` : ''}
+                    批量{selectedWorkflow.batch.enabled ? ` · ${batchRowCount} 行` : ''}
                   </span>
                 </button>
                 <button
@@ -1550,9 +1733,13 @@ function FlowPilotApp() {
                       createPortal(
                         <div
                           ref={cuaPopoverRef}
-                          className="fp-cua-popover"
+                          className="fp-cua-popover dui-root"
                           role="status"
-                          style={{ top: `${cuaPopoverPos.top}px`, left: `${cuaPopoverPos.left}px` }}
+                          style={{
+                            top: `${cuaPopoverPos.top}px`,
+                            left: `${cuaPopoverPos.left}px`,
+                            maxHeight: `${cuaPopoverPos.maxHeight}px`,
+                          }}
                         >
                           <div className="fp-cua-popover-title">桌面操作暂未就绪</div>
                           <p className="fp-cua-popover-body">{cuaStatus.detail}</p>
@@ -1565,23 +1752,59 @@ function FlowPilotApp() {
                 <span className="fp-toolbar-sep" aria-hidden="true" />
 
                 <button
+                  ref={wfMenuBtnRef}
                   type="button"
-                  className="fp-icon-btn"
-                  title="复制流程"
-                  aria-label="复制流程"
-                  onClick={() => handleDuplicateWorkflow(selectedWorkflow)}
+                  className={`fp-icon-btn ${wfMenuOpen ? 'is-active' : ''}`}
+                  title="更多流程操作"
+                  aria-label="更多流程操作"
+                  aria-haspopup="menu"
+                  aria-expanded={wfMenuOpen}
+                  onClick={() => setWfMenuOpen((v) => !v)}
                 >
-                  <CopyIcon size={13} />
+                  <MoreHorizontalIcon size={14} />
                 </button>
-                <button
-                  type="button"
-                  className="fp-icon-btn fp-icon-btn--danger"
-                  title="删除流程"
-                  aria-label="删除流程"
-                  onClick={() => handleDeleteWorkflow(selectedWorkflow.id)}
-                >
-                  <TrashIcon size={13} />
-                </button>
+                {wfMenuOpen &&
+                  wfMenuPos &&
+                  typeof document !== 'undefined' &&
+                  createPortal(
+                    <div
+                      ref={wfMenuRef}
+                      className="fp-more-menu dui-root"
+                      role="menu"
+                      aria-label="流程操作菜单"
+                      style={{
+                        top: `${wfMenuPos.top}px`,
+                        left: `${wfMenuPos.left}px`,
+                        maxHeight: `${wfMenuPos.maxHeight}px`,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="fp-more-menu-item"
+                        onClick={() => {
+                          setWfMenuOpen(false)
+                          handleDuplicateWorkflow(selectedWorkflow)
+                        }}
+                      >
+                        <CopyIcon size={13} />
+                        <span>复制流程</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="fp-more-menu-item is-danger"
+                        onClick={() => {
+                          setWfMenuOpen(false)
+                          handleDeleteWorkflow(selectedWorkflow.id)
+                        }}
+                      >
+                        <TrashIcon size={13} />
+                        <span>删除流程</span>
+                      </button>
+                    </div>,
+                    document.body,
+                  )}
               </div>
             </div>
 
@@ -1737,6 +1960,7 @@ function FlowPilotApp() {
             <div ref={dagWrapRef} className="fp-dag-stage-wrap">
               <WorkflowDagCanvas
                 mode="canvas"
+                fitKey={selectedWorkflow.id}
                 graph={dagGraphForCanvas}
                 selectedNodeId={selectedNodeId}
                 onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
@@ -1750,10 +1974,19 @@ function FlowPilotApp() {
         )}
       </main>
 
-      {/* Right Slide-Over Drawer: Collapsed by default! Opens ONLY when clicking a step OR Run / Run History */}
+      {/* Right Resizable Slide-Over Panel: Collapsed by default! Opens ONLY when clicking a step OR Run / Run History */}
       {showRightPanel && (
         showNodeInspector && selectedWorkflow && selectedNode ? (
-          <aside className="fp-right-inspector" aria-label="步骤设置">
+          <ResizablePanel
+            side="right"
+            storageKey="flow-pilot.inspector-width.v1"
+            defaultWidth={336}
+            minWidth={280}
+            maxWidth={480}
+            minSiblingWidth={380}
+            className="fp-right-inspector"
+            handleLabel="调整步骤设置面板宽度（双击重置）"
+          >
             <NodeInspector
               node={selectedNode}
               upstreamNodes={upstreamOfSelected}
@@ -1769,7 +2002,7 @@ function FlowPilotApp() {
               onDelete={() => handleDeleteNode(selectedNode.id)}
               onClose={() => setSelectedNodeId(null)}
             />
-          </aside>
+          </ResizablePanel>
         ) : (
           <RunMonitorPanel
             activeRun={activeRun}
@@ -1822,6 +2055,7 @@ function FlowPilotApp() {
           />
         )
       )}
+      </div>
 
       {appToast && (
         <div

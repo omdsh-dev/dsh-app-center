@@ -212,6 +212,7 @@ export interface CreateProjectDraft {
   strategyId?: string
   language?: RehearsalLanguage
   materialTitle?: string
+  materialFilePath?: string
   materialSource?: ProjectMaterialSource
   materialText: string
   slides?: SlideCard[]
@@ -246,6 +247,7 @@ export function createProjectFromDraft(draft: CreateProjectDraft): RehearsalProj
     strategyId: draft.strategyId || strictness,
     language: draft.language === 'en' || draft.language === 'bilingual' ? draft.language : 'zh',
     materialTitle: (draft.materialTitle || '').trim() || meta.defaultMaterialTitle,
+    materialFilePath: draft.materialFilePath?.trim() || undefined,
     materialSource: draft.materialSource || 'paste',
     materialText,
     slides,
@@ -293,6 +295,7 @@ export function createSessionForProject(
     language: project.language,
     stakeholder: project.stakeholder,
     materialTitle: project.materialTitle,
+    materialFilePath: project.materialFilePath,
     materialText: project.materialText,
     projectPath: project.projectPath,
     projectGrillBrief: project.projectGrillBrief,
@@ -424,6 +427,10 @@ export function normalizeProject(raw: unknown): RehearsalProject | null {
       typeof obj.materialTitle === 'string' && obj.materialTitle.trim()
         ? obj.materialTitle.trim()
         : meta.defaultMaterialTitle,
+    materialFilePath:
+      typeof obj.materialFilePath === 'string' && obj.materialFilePath.trim()
+        ? obj.materialFilePath.trim()
+        : undefined,
     materialSource: source,
     materialText,
     slides,

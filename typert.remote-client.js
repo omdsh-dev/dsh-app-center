@@ -740,6 +740,41 @@ var DismissPendingUpgradeResultSchema = z.object({
   ok: z.literal(true),
   appId: z.string()
 });
+var SmartRecommendationCategorySchema = z.enum(["compose", "modify", "build"]);
+var SmartRecommendationIconKindSchema = z.enum([
+  "layers",
+  "zap",
+  "pencil",
+  "inbox",
+  "mic",
+  "compass",
+  "book",
+  "timer",
+  "folder",
+  "sparkles"
+]);
+var SmartRecommendationDtoSchema = z.object({
+  id: z.string(),
+  category: SmartRecommendationCategorySchema,
+  iconKind: SmartRecommendationIconKindSchema,
+  title: z.string(),
+  description: z.string(),
+  badge: z.string(),
+  actionLabel: z.string().optional(),
+  prompt: z.string(),
+  appIds: z.array(z.string())
+});
+var GenerateSmartRecommendationsRequestSchema = z.object({
+  locale: z.enum(["zh", "en"]).optional(),
+  refresh: z.boolean().optional(),
+  recentHint: z.string().optional(),
+  excludeTitles: z.array(z.string()).optional()
+});
+var GenerateSmartRecommendationsResultSchema = z.object({
+  items: z.array(SmartRecommendationDtoSchema),
+  usedAi: z.boolean(),
+  generatedAt: z.string()
+});
 var ListCapabilityCatalogRequestSchema = z.object({
   includeDisabled: z.boolean().optional().describe("Owner-only: include capabilities where allowPlugins is false.")
 });
@@ -1216,6 +1251,14 @@ var APP_CENTER_REMOTE_SPEC = {
       "Dismiss/snooze the pending upstream upgrade banner for an app.",
       DismissPendingUpgradeRequestSchema,
       DismissPendingUpgradeResultSchema
+    ),
+    "appCenterApps/generateSmartRecommendations": unaryWithRequest(
+      "appCenterApps",
+      "generateSmartRecommendations",
+      "Generate personalized AI-powered smart recommendation cards tailored to installed apps and recent hub context.",
+      GenerateSmartRecommendationsRequestSchema,
+      GenerateSmartRecommendationsResultSchema,
+      { acceptsUndefined: true }
     ),
     // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
     "appCenterCapabilities/listCatalog": unaryWithRequest(

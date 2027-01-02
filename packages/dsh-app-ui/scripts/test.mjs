@@ -379,6 +379,78 @@ describe('MarkdownRich parser: markdown, math, citations, visual fences', () => 
     assert.equal(seenClosed, true)
     assert.match(doneHtml, /genui-mounted/)
   })
+
+  it('parses and renders embedded images (markdown, titled, linked, angle-bracket, HTML <img>, unsafe rejection, resolveImageUrl & Bridge default)', () => {
+    const md = [
+      'Here is a chart:',
+      '![Sales Chart](https://cdn.example.com/chart_(2026).png "Q4 Sales")',
+      'Inline badge [![Build](https://img.shields.io/badge/ok.svg)](https://example.com/ci) and HTML <img src="data:image/png;base64,iVBORw0KGgo=" alt="Pixel" width="120" onerror="alert(1)" />.',
+      'Local relative ![Vault Pic](<attachments/my photo.jpeg>)',
+      'Blocked ![Bad](javascript:alert(1)) and ![BadData](data:text/html;base64,PHNjcmlwdD4=)',
+    ].join('\n')
+
+    const blocks = ui.parseRichMarkdown(md)
+    assert.equal(blocks[0].type, 'paragraph')
+    assert.equal(blocks[1].type, 'image')
+    assert.equal(blocks[1].alt, 'Sales Chart')
+    assert.equal(blocks[1].src, 'https://cdn.example.com/chart_(2026).png')
+    assert.equal(blocks[1].title, 'Q4 Sales')
+
+    const extracted = ui.extractImages(md)
+    assert.equal(extracted.length, 4)
+    assert.equal(extracted[1].href, 'https://example.com/ci')
+    assert.equal(extracted[2].alt, 'Pixel')
+    assert.equal(extracted[2].width, 120)
+    assert.equal(extracted[3].src, 'attachments/my photo.jpeg')
+
+    // Verify unsafe schemes are rejected
+    assert.equal(ui.defaultResolveImageUrl('javascript:alert(1)'), null)
+    assert.equal(ui.defaultResolveImageUrl('data:text/html;base64,PHNjcmlwdD4='), null)
+    assert.equal(ui.defaultResolveImageUrl('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA')
+
+    // Verify Bridge embed default resolution for local & /v1/... paths
+    const prevEmbed = globalThis.__DSH_APP_EMBED__
+    try {
+      globalThis.__DSH_APP_EMBED__ = {
+        httpUrl: 'http://127.0.0.1:43210',
+        appId: 'knowledge-studio',
+        token: 'tok-secret',
+      }
+      const resolvedLocal = ui.defaultResolveImageUrl('attachments/my photo.jpeg')
+      assert.ok(resolvedLocal && resolvedLocal.startsWith('http://127.0.0.1:43210/v1/system/file?'))
+      assert.match(resolvedLocal, /appId=knowledge-studio/)
+      assert.match(resolvedLocal, /token=tok-secret/)
+      assert.match(resolvedLocal, /path=attachments%2Fmy\+photo\.jpeg|path=attachments%2Fmy%20photo\.jpeg/)
+
+      const resolvedV1 = ui.defaultResolveImageUrl('/v1/system/file?path=captures%2F1.png')
+      assert.ok(resolvedV1 && resolvedV1.startsWith('http://127.0.0.1:43210/v1/system/file?'))
+      assert.match(resolvedV1, /token=tok-secret/)
+
+      // SSR render via AgentOutputView with custom resolveImageUrl returning an external absolute path
+      const html = renderToStaticMarkup(
+        React.createElement(ui.AgentOutputView, {
+          mode: 'chat',
+          messages: [
+            { id: 'u1', role: 'user', text: 'Show me the chart' },
+            { id: 'a1', role: 'assistant', text: md },
+          ],
+          resolveImageUrl: (src) =>
+            src === 'attachments/my photo.jpeg' ? '/Users/demo/Vault/attachments/my photo.jpeg' : undefined,
+        }),
+      )
+      assert.match(html, /class="dui-md-figure"/)
+      assert.match(html, /src="https:\/\/cdn\.example\.com\/chart_\(2026\)\.png"/)
+      assert.match(html, /<figcaption class="dui-md-figcaption">Q4 Sales<\/figcaption>/)
+      assert.match(html, /href="https:\/\/example\.com\/ci"/)
+      assert.match(html, /src="data:image\/png;base64,iVBORw0KGgo="/)
+      assert.match(html, /%2FUsers%2Fdemo%2FVault%2Fattachments%2Fmy/)
+      assert.doesNotMatch(html, /javascript:/i)
+      assert.doesNotMatch(html, /onerror/i)
+    } finally {
+      if (prevEmbed === undefined) delete globalThis.__DSH_APP_EMBED__
+      else globalThis.__DSH_APP_EMBED__ = prevEmbed
+    }
+  })
 })
 
 describe('Message normalization, turn grouping, and DSH concise folding', () => {
@@ -1627,7 +1699,18 @@ describe('/uiux-design CSS static guardrails', () => {
     // 4. ZERO cheap backdrop blur
     assert.doesNotMatch(css, /backdrop-filter\s*:/i, 'backdrop-filter is forbidden by /uiux-design')
 
-    // 5. Tabular numbers, container queries, reduced motion, concentric double-tray
+    // 5. Borderless frameless scrollbars & restrained motion tokens
+    assert.match(css, /\*::-webkit-scrollbar\s*\{/)
+    assert.match(css, /\*::-webkit-scrollbar-track[\s\S]*?background:\s*transparent/)
+    assert.match(css, /\*::-webkit-scrollbar-thumb\s*\{/)
+    assert.match(css, /scrollbar-width:\s*thin/)
+    assert.match(css, /--dui-dur-fast:\s*140ms/)
+    assert.match(css, /--dui-dur-base:\s*180ms/)
+    assert.match(css, /--dui-ease:\s*cubic-bezier\(0\.2,\s*0,\s*0,\s*1\)/)
+    assert.match(css, /@keyframes\s+dui-fade-up/)
+    assert.match(css, /@keyframes\s+dui-pop-in/)
+
+    // 6. Tabular numbers, container queries, reduced motion, concentric double-tray
     assert.match(css, /font-variant-numeric:\s*tabular-nums/)
     assert.match(css, /container-type:\s*inline-size/)
     assert.match(css, /@container\s*\(/)
@@ -2652,6 +2735,30 @@ describe('Portaled Popover Viewport-Clamped Placement & SSR Fallbacks (ModelSele
     assert.equal(flippedAbove.bottom, 600 - 520 + 6)
     assert.equal(flippedAbove.top, undefined)
     assert.ok(flippedAbove.bottom + flippedAbove.maxHeight <= 600 - 8)
+
+    // Hero Omnibox scenario: trigger at top=200 with 44px topbar (topSafeInset=52) -> spaceAbove=142 < 260, flips below!
+    const heroWithTopbar = ui.computeModelPopoverPosition({
+      triggerRect: { top: 200, bottom: 228, left: 520, right: 680, width: 160 },
+      viewportWidth: 960,
+      viewportHeight: 720,
+      preferredPlacement: 'above',
+      topSafeInset: 52,
+    })
+    assert.equal(heroWithTopbar.placement, 'below')
+    assert.equal(heroWithTopbar.top, 234)
+    assert.ok(heroWithTopbar.top + heroWithTopbar.maxHeight <= 720 - 8)
+
+    // Opening above in short window with 44px topbar (topSafeInset=52) -> maxHeight clamped so top NEVER enters topbar!
+    const clampedTopbar = ui.computeModelPopoverPosition({
+      triggerRect: { top: 240, bottom: 268, left: 200, right: 360, width: 160 },
+      viewportWidth: 600,
+      viewportHeight: 320,
+      preferredPlacement: 'above',
+      topSafeInset: 52,
+    })
+    assert.equal(clampedTopbar.placement, 'above')
+    const menuTopEdge = 320 - clampedTopbar.bottom - clampedTopbar.maxHeight
+    assert.ok(menuTopEdge >= 52, `expected menu top edge (${menuTopEdge}) >= topSafeInset (52)`)
   })
 
   it('computeTriggerPopoverPosition matches anchor width, clamps inside narrow viewports, and flips above/below cleanly', () => {
@@ -2893,5 +3000,342 @@ describe('Conflict-Free Versioned App Storage (createVersionedAppStore + scopedS
     await fallbackStore.save({ pinned: true })
     assert.deepEqual(await fallbackStore.load(), { pinned: true })
     assert.ok(lsMap.has('snap-pilot.data.prefs'))
+  })
+
+  it('createBridgeStreamTracker handles blocked turn/end, snapshot.assistantStream, block-start, and AgentOutputView hides stale thinking shimmer while streaming text', () => {
+    const tracker = ui.createBridgeStreamTracker({ messageId: 'a-live' })
+    tracker.handleEvent({
+      type: 'snapshot',
+      assistantStream: {
+        content: [
+          { type: 'reasoning', text: '初步推理' },
+          { type: 'text', text: '增量正文' },
+        ],
+      },
+    })
+    let snap = tracker.getSnapshot()
+    assert.equal(snap.message.reasoning, '初步推理')
+    assert.equal(snap.message.text, '增量正文')
+
+    // Blocked turn/end without reply surfaces explicit error instead of vanishing
+    const blockedTracker = ui.createBridgeStreamTracker({ messageId: 'a-blocked' })
+    blockedTracker.handleEvent({
+      type: 'event',
+      event: { type: 'turn/start', data: { turn: 2 } },
+    })
+    snap = blockedTracker.handleEvent({
+      type: 'event',
+      event: { type: 'turn/end', data: { turn: 2, reason: { kind: 'blocked' } } },
+    })
+    assert.equal(snap.done, true)
+    assert.equal(snap.message.streaming, false)
+    assert.match(snap.message.error || '', /blocked/)
+
+    // block-start initializes reasoning/tool live state
+    const blockTracker = ui.createBridgeStreamTracker({ messageId: 'a-block' })
+    snap = blockTracker.handleEvent({
+      type: 'delta',
+      chunk: { type: 'block-start', blockType: 'tool-call', toolName: 'read', toolCallId: 'tc-9' },
+    })
+    assert.equal(snap.message.tools?.length, 1)
+    assert.equal(snap.message.tools?.[0].name, 'read')
+    assert.equal(snap.liveActivity?.phase, 'tool')
+
+    // AgentOutputView hides stale "思考中" shimmer once final text is actively streaming with no active tool
+    const streamingTextHtml = renderToStaticMarkup(
+      React.createElement(ui.AgentOutputView, {
+        mode: 'chat',
+        isRunning: true,
+        liveActivity: { phase: 'thinking' },
+        messages: [
+          { id: 'u1', role: 'user', text: '什么是自注意力？' },
+          { id: 'a1', role: 'assistant', text: '自注意力机制通过计算 Q、K 的点积来分配权重。', streaming: true },
+        ],
+      }),
+    )
+    assert.match(streamingTextHtml, /自注意力机制通过计算/)
+    assert.doesNotMatch(streamingTextHtml, /dui-l2-shimmer/)
+  })
+})
+
+describe('WorkflowDagCanvas interactive pan, cursor-anchored zoom & centered auto-fit', () => {
+  it('computeDagFitTransform fits and centers small and large graphs inside the viewport', () => {
+    // Small graph fits at 100% zoom and is centered both horizontally and vertically
+    const small = ui.computeDagFitTransform({
+      viewportWidth: 900,
+      viewportHeight: 500,
+      contentWidth: 400,
+      contentHeight: 160,
+    })
+    assert.equal(small.zoom, 1)
+    assert.equal(small.x, 250)
+    assert.equal(small.y, 170)
+
+    // Wide graph scales down cleanly below 1.0 and centers vertically
+    const wide = ui.computeDagFitTransform({
+      viewportWidth: 600,
+      viewportHeight: 400,
+      contentWidth: 1200,
+      contentHeight: 200,
+      padding: 32,
+    })
+    assert.ok(wide.zoom >= ui.DAG_FIT_MIN_ZOOM && wide.zoom < 1)
+    assert.ok(Math.abs(wide.x - Math.round((600 - 1200 * wide.zoom) / 2)) <= 1)
+    assert.ok(Math.abs(wide.y - Math.round((400 - 200 * wide.zoom) / 2)) <= 1)
+  })
+
+  it('zoomDagTransformAtPoint keeps the world point under cursor stationary while zooming & clamps bounds', () => {
+    const start = { x: 100, y: 80, zoom: 1 }
+    const anchorX = 320
+    const anchorY = 200
+    const worldBeforeX = (anchorX - start.x) / start.zoom
+    const worldBeforeY = (anchorY - start.y) / start.zoom
+
+    const zoomedIn = ui.zoomDagTransformAtPoint({
+      current: start,
+      nextZoom: 1.5,
+      anchorX,
+      anchorY,
+    })
+    assert.equal(zoomedIn.zoom, 1.5)
+    const worldAfterX = (anchorX - zoomedIn.x) / zoomedIn.zoom
+    const worldAfterY = (anchorY - zoomedIn.y) / zoomedIn.zoom
+    assert.ok(Math.abs(worldAfterX - worldBeforeX) < 0.001)
+    assert.ok(Math.abs(worldAfterY - worldBeforeY) < 0.001)
+
+    // Clamps to DAG_MIN_ZOOM / DAG_MAX_ZOOM
+    const tooSmall = ui.zoomDagTransformAtPoint({
+      current: start,
+      nextZoom: 0.05,
+      anchorX,
+      anchorY,
+    })
+    assert.equal(tooSmall.zoom, ui.DAG_MIN_ZOOM)
+
+    const tooLarge = ui.zoomDagTransformAtPoint({
+      current: start,
+      nextZoom: 8,
+      anchorX,
+      anchorY,
+    })
+    assert.equal(tooLarge.zoom, ui.DAG_MAX_ZOOM)
+  })
+
+  it('panDagTransform translates cleanly and shouldStartDagPan filters node/control clicks while allowing canvas, middle-click & space+drag', () => {
+    const panned = ui.panDagTransform({ x: 50, y: 60, zoom: 1.2 }, -35, 25)
+    assert.deepEqual(panned, { x: 15, y: 85, zoom: 1.2 })
+
+    const makeEl = (matchedSelectors) => ({
+      closest: (sel) =>
+        matchedSelectors.some((item) => sel.includes(item)) ? { matched: true } : null,
+    })
+
+    // Empty canvas primary drag -> allow
+    assert.equal(ui.shouldStartDagPan(makeEl([]), 0, false), true)
+    // Right-click -> disallow
+    assert.equal(ui.shouldStartDagPan(makeEl([]), 2, false), false)
+    // Node primary click without Space -> disallow so node click works
+    assert.equal(ui.shouldStartDagPan(makeEl(['.dui-dag-node']), 0, false), false)
+    // Node primary drag WITH Space -> allow
+    assert.equal(ui.shouldStartDagPan(makeEl(['.dui-dag-node']), 0, true), true)
+    // Middle-click anywhere -> allow
+    assert.equal(ui.shouldStartDagPan(makeEl(['.dui-dag-node']), 1, false), true)
+    // Toolbar button -> disallow
+    assert.equal(ui.shouldStartDagPan(makeEl(['.dui-dag-zoom-bar']), 0, true), false)
+    assert.equal(ui.shouldStartDagPan(makeEl(['button']), 0, false), false)
+  })
+
+  it('SSR renders transform-based WorkflowDagCanvas stage and zoom/reset/fit toolbar cleanly', () => {
+    const graph = ui.linearStepsToDagGraph([
+      { id: 'trigger', kind: 'trigger', title: '定时触发', subtitle: '每天 09:00' },
+      { id: 'step-1', kind: 'agent', title: '整理下载目录', subtitle: 'AI 分析归档', status: 'running' },
+      { id: 'step-2', kind: 'confirm', title: '人工确认', subtitle: '确认后移动文件' },
+    ])
+    const html = renderToStaticMarkup(
+      React.createElement(ui.WorkflowDagCanvas, {
+        graph,
+        fitKey: 'wf-downloads',
+        selectedNodeId: 'step-1',
+      }),
+    )
+    assert.match(html, /dui-dag-shell/)
+    assert.match(html, /dui-dag-viewport/)
+    assert.match(html, /translate3d\(/)
+    assert.match(html, /dui-dag-zoom-bar/)
+    assert.match(html, /100%/)
+    assert.match(html, /适应/)
+    assert.match(html, /整理下载目录/)
+  })
+})
+
+describe('Unified Built-in App Design System Primitives (AppPrimitives)', () => {
+  it('exports and SSR-renders AppTopbar, AppSidebar, SidebarListItem, UiButton, UiBadge, UiSegmented, UiTabs, UiEmptyState, UiSectionHeader, UiRecommendationGrid/Card', () => {
+    const topbarHtml = renderToStaticMarkup(
+      React.createElement(ui.AppTopbar, {
+        title: '智流',
+        badge: React.createElement(ui.UiBadge, { tone: 'accent' }, '3 条规则'),
+        right: React.createElement(ui.UiButton, { variant: 'primary', size: 'sm' }, '新建工作流'),
+      }),
+    )
+    assert.match(topbarHtml, /dui-app-topbar/)
+    assert.match(topbarHtml, /智流/)
+    assert.match(topbarHtml, /dui-badge/)
+    assert.match(topbarHtml, /dui-btn-primary/)
+
+    const sidebarHtml = renderToStaticMarkup(
+      React.createElement(
+        ui.AppSidebar,
+        {
+          title: '工作流',
+          count: 2,
+          searchValue: '',
+          onSearchChange: () => {},
+          filters: [
+            { id: 'all', label: '全部', count: 2 },
+            { id: 'scheduled', label: '定时', count: 1 },
+          ],
+          activeFilter: 'all',
+          onFilterChange: () => {},
+        },
+        React.createElement(ui.SidebarListItem, {
+          title: '下载目录智能整理',
+          meta: '每天 09:00',
+          active: true,
+          onClick: () => {},
+        }),
+      ),
+    )
+    assert.match(sidebarHtml, /dui-app-sidebar/)
+    assert.match(sidebarHtml, /dui-sidebar-search/)
+    assert.match(sidebarHtml, /dui-sidebar-filter-pill/)
+    assert.match(sidebarHtml, /dui-sidebar-item/)
+    assert.match(sidebarHtml, /data-active="true"/)
+
+    const controlsHtml = renderToStaticMarkup(
+      React.createElement(
+        'div',
+        null,
+        React.createElement(ui.UiSegmented, {
+          items: [
+            { id: 'a', label: '设计' },
+            { id: 'b', label: '运行记录', badge: 4 },
+          ],
+          value: 'a',
+          onChange: () => {},
+        }),
+        React.createElement(ui.UiTabs, {
+          items: [
+            { id: 't1', label: '全部' },
+            { id: 't2', label: '收藏' },
+          ],
+          value: 't1',
+          onChange: () => {},
+        }),
+        React.createElement(ui.UiSectionHeader, {
+          title: 'AI 智能推荐',
+          subtitle: '基于当前上下文生成',
+        }),
+        React.createElement(ui.UiEmptyState, {
+          title: '暂无记录',
+          description: '点击上方按钮创建第一条记录',
+        }),
+      ),
+    )
+    assert.match(controlsHtml, /dui-segmented/)
+    assert.match(controlsHtml, /dui-tabs/)
+    assert.match(controlsHtml, /dui-section-header/)
+    assert.match(controlsHtml, /dui-empty-state/)
+
+    const recHtml = renderToStaticMarkup(
+      React.createElement(
+        ui.UiRecommendationGrid,
+        {
+          title: 'AI 智能推荐',
+          onRefresh: () => {},
+          refreshLabel: 'AI 换一批',
+          columns: 2,
+        },
+        React.createElement(ui.UiRecommendationCard, {
+          category: '核心原理',
+          tone: 'accent',
+          title: '拆解 Scaled Dot-Product Attention',
+          description: '从缩放因子 1/sqrt(d_k) 推导出梯度稳定性原因',
+          meta: '论文第 3-4 页',
+          actionLabel: '立即追问',
+          onClick: () => {},
+        }),
+      ),
+    )
+    assert.match(recHtml, /dui-rec-section/)
+    assert.match(recHtml, /dui-rec-card/)
+    assert.match(recHtml, /AI 换一批/)
+    assert.match(recHtml, /核心原理/)
+
+    const loadingRecHtml = renderToStaticMarkup(
+      React.createElement(ui.UiRecommendationGrid, {
+        title: 'AI 智能推荐',
+        loading: true,
+        skeletonCount: 4,
+      }),
+    )
+    assert.match(loadingRecHtml, /dui-rec-skeleton/)
+    assert.match(loadingRecHtml, /aria-busy="true"/)
+
+    // Elevated variant="list" for narrow AI sidebars: zero bottom CTA footer, zero header arrow, hover-revealed list chevron
+    const listRecHtml = renderToStaticMarkup(
+      React.createElement(
+        ui.UiRecommendationGrid,
+        {
+          title: 'AI 推荐问题',
+          variant: 'list',
+          refreshLabel: '换一批',
+          onRefresh: () => {},
+        },
+        React.createElement(ui.UiRecommendationCard, {
+          category: '核心原理',
+          tone: 'accent',
+          title: '推导缩放点积注意力的梯度稳定性',
+          description: '解释 1/sqrt(d_k) 如何避免 Softmax 饱和',
+          actionLabel: '立即精读',
+          onClick: () => {},
+        }),
+      ),
+    )
+    assert.match(listRecHtml, /data-variant="list"/)
+    assert.match(listRecHtml, /dui-rec-item-list/)
+    assert.match(listRecHtml, /dui-rec-list-arrow/)
+    assert.match(listRecHtml, /换一批/)
+    assert.doesNotMatch(listRecHtml, /dui-rec-card-foot/)
+    assert.doesNotMatch(listRecHtml, /dui-rec-card-cta/)
+
+    // variant="list" loading skeleton renders compact list skeletons
+    const listLoadingHtml = renderToStaticMarkup(
+      React.createElement(ui.UiRecommendationGrid, {
+        title: 'AI 推荐问题',
+        variant: 'list',
+        loading: true,
+        skeletonCount: 3,
+      }),
+    )
+    assert.match(listLoadingHtml, /dui-rec-skeleton-list/)
+
+    // variant="card" with actionLabel omits redundant top-right arrow (no double-CTA clutter)
+    assert.doesNotMatch(recHtml, /dui-rec-card-arrow/)
+    assert.match(recHtml, /dui-rec-card-cta/)
+
+    // variant="card" without actionLabel shows single quiet hover arrow
+    const cardNoCtaHtml = renderToStaticMarkup(
+      React.createElement(
+        ui.UiRecommendationGrid,
+        { title: '推荐', variant: 'card' },
+        React.createElement(ui.UiRecommendationCard, {
+          title: '快速入门',
+          description: '一键体验',
+          onClick: () => {},
+        }),
+      ),
+    )
+    assert.match(cardNoCtaHtml, /dui-rec-card-arrow/)
+    assert.doesNotMatch(cardNoCtaHtml, /dui-rec-card-foot/)
   })
 })

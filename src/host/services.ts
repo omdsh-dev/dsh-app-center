@@ -64,6 +64,8 @@ import {
   type EnsureHelperInstalledRequest,
   type ExposedCapabilityInfo,
   type ExtractedSessionMessage,
+  type GenerateSmartRecommendationsRequest,
+  type GenerateSmartRecommendationsResult,
   type GetAppRequest,
   type GetAppSettingsRequest,
   type GetAppSettingsResult,
@@ -138,6 +140,9 @@ import {
   type SetModeResult,
   type SetPluginScopesRequest,
   type SetPluginScopesResult,
+  type SmartRecommendationCategory,
+  type SmartRecommendationDto,
+  type SmartRecommendationIconKind,
   type StartCreateRequest,
   type StartCreateResult,
   type StartHubChatRequest,
@@ -1305,6 +1310,245 @@ export class AppCenterAppsService extends TypertRemoteService {
     this.deps.registry.dismissPendingUpgrade(appId)
     this.emitAppsChanged(appId, 'dismiss-upgrade')
     return { ok: true, appId }
+  }
+
+  @Remote
+  async generateSmartRecommendations(
+    request?: GenerateSmartRecommendationsRequest,
+    signal?: AbortSignal,
+  ): Promise<GenerateSmartRecommendationsResult> {
+    const locale: 'zh' | 'en' = request?.locale === 'en' ? 'en' : 'zh'
+    const refresh = request?.refresh === true
+    const generatedAt = new Date().toISOString()
+
+    const installedApps = this.deps.registry
+      .listAppIds()
+      .map((id) => this.deps.registry.readManifest(id))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        description: (m.description || '').slice(0, 120),
+        displayMode: m.displayMode ?? (m.runtime?.floating?.enabled ? 'floating' : 'sidebar'),
+        actions: (m.provides?.actions ?? []).slice(0, 4).map((a) => ({
+          name: a.name,
+          title: a.title || a.name,
+          description: (a.description || '').slice(0, 80),
+        })),
+      }))
+    const installedIdSet = new Set(installedApps.map((a) => a.id))
+    const installedNameMap = new Map(installedApps.map((a) => [a.id, a.name]))
+
+    const hubSessionsList = await this.deps.registry
+      .listHubSessions(undefined, [])
+      .catch(() => [])
+    const recentSessions = hubSessionsList
+      .slice(0, 4)
+      .map((s) => (s.title || '').trim())
+      .filter(Boolean)
+
+    const excludeTitles = Array.isArray(request?.excludeTitles)
+      ? request.excludeTitles
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .slice(0, 12)
+      : []
+
+    const VALID_CATEGORIES = new Set<SmartRecommendationCategory>(['compose', 'modify', 'build'])
+    const VALID_ICONS = new Set<SmartRecommendationIconKind>([
+      'layers',
+      'zap',
+      'pencil',
+      'inbox',
+      'mic',
+      'compass',
+      'book',
+      'timer',
+      'folder',
+      'sparkles',
+    ])
+
+    const hasInstalled = installedApps.length > 0
+    const compactAppsList = installedApps
+      .slice(0, 12)
+      .map((a) => {
+        const actNames = a.actions.slice(0, 3).map((act) => act.title || act.name).join('/')
+        return `- ${a.id}: ${a.name} [${a.displayMode}]${actNames ? ` (${actNames})` : ''}`
+      })
+      .join('\n')
+
+    const systemPrompt =
+      locale === 'en'
+        ? [
+            'Curate 6 crisp, actionable recommendation cards for macOS DSH App Center.',
+            'Output ONLY valid JSON: {"items":[{"id":string,"category":"compose"|"modify"|"build","iconKind":"layers"|"zap"|"pencil"|"inbox"|"mic"|"compass"|"book"|"timer"|"folder"|"sparkles","title":string,"description":string,"badge":string,"actionLabel":string,"prompt":string,"appIds":string[]}]}',
+            hasInstalled
+              ? 'Mix: 2 "compose" (using real appIds), 2 "modify" (prompt starts with "/modify ", using real appIds), 2 "build" (new AI macOS app ideas, appIds: []).'
+              : 'All 6 items: "build" (new AI macOS app ideas, appIds: []).',
+            'Keep title <=24 chars, description <=64 chars, prompt <=140 chars. Only use listed appIds and mention them as @AppName. Never repeat excludeTitles.',
+          ].join('\n')
+        : [
+            '为 macOS DSH APP 中心生成 6 张简洁、高价值、可直接点击执行的智能推荐卡片。',
+            '仅输出合法 JSON：{"items":[{"id":string,"category":"compose"|"modify"|"build","iconKind":"layers"|"zap"|"pencil"|"inbox"|"mic"|"compass"|"book"|"timer"|"folder"|"sparkles","title":string,"description":string,"badge":string,"actionLabel":string,"prompt":string,"appIds":string[]}]}',
+            hasInstalled
+              ? '配比：2 张 "compose"（联动已装 APP，填对应 appIds）、2 张 "modify"（给已装 APP 加实用新功能，prompt 以 "/修改 " 开头，填对应 appIds）、2 张 "build"（实用 AI 小工具新点子，appIds: []）。'
+              : '全部 6 张为 "build"（实用 AI macOS 小工具新点子，appIds: []）。',
+            '要求：title <=14字、description <=32字、badge <=12字、actionLabel 2-4字、prompt <=80字；compose/modify 只用已装 appId 并用 @应用名 点名；不可重复 excludeTitles。',
+          ].join('\n')
+
+    const userPromptParts = [
+      hasInstalled ? `Installed Apps:\n${compactAppsList}` : 'Installed Apps: (none)',
+      ...(recentSessions.length > 0 ? [`Recent Hub: ${recentSessions.join(' / ')}`] : []),
+      ...(request?.recentHint ? [`Hint: ${request.recentHint.slice(0, 120)}`] : []),
+      ...(excludeTitles.length > 0 ? [`Exclude Titles: ${excludeTitles.join(' / ')}`] : []),
+      ...(refresh ? ['Refresh requested: provide brand-new distinct ideas.'] : []),
+    ]
+
+    const extractJsonFromText = (rawText: string): unknown => {
+      const text = String(rawText ?? '').trim()
+      if (!text) return null
+      try {
+        return JSON.parse(text)
+      } catch {
+        // Strip markdown code fences if present
+      }
+      const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)
+      if (fenceMatch?.[1]) {
+        try {
+          return JSON.parse(fenceMatch[1].trim())
+        } catch {
+          // continue
+        }
+      }
+      const firstBrace = text.indexOf('{')
+      const lastBrace = text.lastIndexOf('}')
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        try {
+          return JSON.parse(text.slice(firstBrace, lastBrace + 1))
+        } catch {
+          // continue
+        }
+      }
+      const firstBracket = text.indexOf('[')
+      const lastBracket = text.lastIndexOf(']')
+      if (firstBracket >= 0 && lastBracket > firstBracket) {
+        try {
+          return JSON.parse(text.slice(firstBracket, lastBracket + 1))
+        } catch {
+          // continue
+        }
+      }
+      return null
+    }
+
+    try {
+      const llmRes = await this.deps.bridge.completeLlmDirect({
+        role: 'auxiliary',
+        reasoningEffort: 'low',
+        json: true,
+        maxTokens: 3600,
+        temperature: refresh ? 0.85 : 0.65,
+        system: systemPrompt,
+        prompt: userPromptParts.join('\n'),
+        signal,
+      })
+
+      const parsedPayload =
+        llmRes?.parsedJson !== undefined
+          ? llmRes.parsedJson
+          : extractJsonFromText(llmRes?.text ?? '')
+      const rawObj =
+        parsedPayload && typeof parsedPayload === 'object' && !Array.isArray(parsedPayload)
+          ? (parsedPayload as Record<string, unknown>)
+          : null
+      const rawList = Array.isArray(rawObj?.items)
+        ? rawObj.items
+        : Array.isArray(parsedPayload)
+          ? parsedPayload
+          : []
+
+      const sanitized: SmartRecommendationDto[] = []
+      const seenTitles = new Set<string>()
+      for (let i = 0; i < rawList.length && sanitized.length < 6; i += 1) {
+        const entry = rawList[i]
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+        const rec = entry as Record<string, unknown>
+        const rawCat = typeof rec.category === 'string' ? rec.category.trim() : ''
+        const category: SmartRecommendationCategory = VALID_CATEGORIES.has(
+          rawCat as SmartRecommendationCategory,
+        )
+          ? (rawCat as SmartRecommendationCategory)
+          : hasInstalled
+            ? 'compose'
+            : 'build'
+
+        const rawIcon = typeof rec.iconKind === 'string' ? rec.iconKind.trim() : ''
+        const iconKind: SmartRecommendationIconKind = VALID_ICONS.has(
+          rawIcon as SmartRecommendationIconKind,
+        )
+          ? (rawIcon as SmartRecommendationIconKind)
+          : category === 'compose'
+            ? 'layers'
+            : category === 'modify'
+              ? 'pencil'
+              : 'sparkles'
+
+        const title = typeof rec.title === 'string' ? rec.title.trim().slice(0, 60) : ''
+        const description =
+          typeof rec.description === 'string' ? rec.description.trim().slice(0, 140) : ''
+        const prompt = typeof rec.prompt === 'string' ? rec.prompt.trim().slice(0, 420) : ''
+        if (!title || !prompt || seenTitles.has(title.toLowerCase())) continue
+
+        const appIds = Array.isArray(rec.appIds)
+          ? [...new Set(rec.appIds.filter((id): id is string => typeof id === 'string' && installedIdSet.has(id)))]
+          : []
+
+        if ((category === 'compose' || category === 'modify') && !hasInstalled) continue
+        const badgeFallback =
+          appIds.length > 0
+            ? appIds
+                .slice(0, 2)
+                .map((id) => installedNameMap.get(id) || id)
+                .join(' + ')
+            : locale === 'en'
+              ? 'AI Idea'
+              : 'AI 灵感'
+        const badge =
+          typeof rec.badge === 'string' && rec.badge.trim()
+            ? rec.badge.trim().slice(0, 32)
+            : badgeFallback
+        const actionLabel =
+          typeof rec.actionLabel === 'string' && rec.actionLabel.trim()
+            ? rec.actionLabel.trim().slice(0, 20)
+            : undefined
+
+        seenTitles.add(title.toLowerCase())
+        sanitized.push({
+          id:
+            typeof rec.id === 'string' && rec.id.trim()
+              ? `ai-${rec.id.trim().slice(0, 32)}-${i}`
+              : `ai-rec-${Date.now()}-${i}`,
+          category,
+          iconKind,
+          title,
+          description: description || title,
+          badge,
+          ...(actionLabel ? { actionLabel } : {}),
+          prompt,
+          appIds,
+        })
+      }
+
+      if (sanitized.length > 0) {
+        return { items: sanitized, usedAi: true, generatedAt }
+      }
+    } catch (err) {
+      console.warn(
+        '[dsh-app-center] generateSmartRecommendations failed:',
+        err instanceof Error ? err.message : String(err),
+      )
+    }
+
+    return { items: [], usedAi: false, generatedAt }
   }
 }
 

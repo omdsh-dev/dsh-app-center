@@ -21,15 +21,16 @@
 
 ## 单 Loop、保原文入库与 Token 护栏
 
-- **无状态工具任务**（翻译、摘要、标签、分类、提取、单次结构化输出）：严格使用 `DSHApp.llm.complete` / `DSHApp.llm.stream`（**零会话创建**）；轻量打标/分类/元信息**首尾采样 ≤ 3,000 字**并显式设 **`maxTokens: 300–450`**（禁用/已有则 0 费用跳过）；文档/图片识别优先用 `DSHApp.ocr.recognize`；联网检索用 `DSHApp.search.web`。
-- **入库保原文**：导入文档/网页时 100% 完整保留转换后的 Markdown 原文（AI 摘要仅放 metadata/frontmatter），非 MD 原件存 `attachments/` 并关联；后台 `headless` 入库脚本仅返回短回执与首尾摘录（禁灌全文进 Agent 上下文）。
-- **多轮对话与工具型 Agent**：使用隐藏标签会话 `DSHApp.agent.createSession({ hidden: true, scopeKey, preset })`（常规问答用 `preset: 'standard'`，仅在确需文件/代码/多步工具时才用 `'ptc'`）；**严禁在能力处理器或工具内嵌套第二套 Agent Loop**；重度研究/代码复现使用 `DSHApp.dsh.delegateSession` 拉起可见 DSH 主会话。
+- **无状态工具任务**（翻译、摘要、标签、分类、提取、LLM 智能推荐、单次结构化输出）：严格使用 `DSHApp.llm.complete` / `DSHApp.llm.stream`（传 `role: 'auxiliary', reasoningEffort: 'low'`，**零会话创建**）；轻量打标/分类/元信息**首尾采样 ≤ 3,000 字**并显式设 **`maxTokens: 300–450`**（禁用/已有则 0 费用跳过）；文档/图片识别优先用 `DSHApp.ocr.recognize`；联网检索用 `DSHApp.search.web`。
+- **入库保原文 & 多媒体流式加载**：导入文档/网页时 100% 完整保留转换后的 Markdown 原文（AI 摘要仅放 metadata/frontmatter），非 MD 原件存 `attachments/` 并关联；后台 `headless` 入库脚本仅返回短回执与首尾摘录（禁灌全文进 Agent 上下文）；本地图片/音视频/PDF 通过 `DSHApp.system.getFileUrlSync`/`getFileUrl` 走 Bridge `/v1/system/file`（支持 HTTP `Range` 流式与 `MarkdownRich`/`AgentOutputView` `resolveImageUrl`）。
+- **极速多轮 Q&A 与 Agentic 委派**：隐藏标签会话 `DSHApp.agent.createSession({ hidden: true, scopeKey, preset, reasoningEffort })` 常规问答首选 **`preset: 'minimal'` + `reasoningEffort: 'low'`**（仅在确需文件/代码/多步工具时才用 `'ptc'`）；**严禁在能力处理器或工具内嵌套第二套 Agent Loop**；重度研究/代码复现通过自然对话确认范围与目录后由 Agent 直接调用 `delegate_to_dsh`（**严禁在输入区塞手工表单弹窗/按钮**）。
 - **能力暴露（`provides.actions`）**：通过动态 Skill `dsh-app-<appId>` + 通用工具 `app_center_call` 渐进暴露（避免全局工具膨胀）；磁盘/数据写入优先使用 `mode: "headless"` 独立脚本。
 
-## UI/UX 基线（遵循内置 `uiux-design` Skill）
+## UI/UX 基线（遵循内置 `uiux-design` Skill 与 `dsh-app-center-ui`）
 
-- 中性浅冷瓷灰 / 深纯石墨灰表面，同时响应 `prefers-color-scheme` 与 `:root[data-theme="dark"]`；默认主色浅 `#4176E6` / 深 `#7AAAFF`。
-- 新手友好冷静首屏：右侧 AI/检查器抽屉默认收起、每视图仅 1 个实心主 CTA、无 native `<select>`（用 `UiSelect`）、无输入框内层焦点环（仅外层 `:focus-within`）、交互控件加 `user-select: none`、图标优先 `lucide-react`。
+- 统一优先复用 `dsh-app-center-ui` 原语（`AppTopbar`、`AppSidebar`、`SidebarListItem`、`UiButton`、`UiBadge`、`UiSegmented`、`UiTabs`、`UiEmptyState`、`UiSectionHeader`、`UiRecommendationGrid` `list`/`card`、`UiSelect`/`UiSwitch`/`UiInput`、`ResizablePanel`、`ChatComposer`、`AgentOutputView`、`WorkflowDagCanvas`）并消费 `--dui-*` 令牌，同时响应 `prefers-color-scheme` 与 `:root[data-theme="dark"]`。
+- 自动继承全局 `6px` 透明无边框细滚动条（悬停显现滑块，横向条用 `.dui-scroll-hidden`，严禁自写灰底带框滚动条）与 `140–180ms cubic-bezier(0.2, 0, 0, 1)` 零过冲动效；侧栏选中行用无边框柔和填充（`--dui-bg-active`，禁刺眼蓝框）、窄侧栏底操作用克制 `secondary` 按钮、分段控件用 `UiSegmented`（禁黑框）。
+- 新手友好冷静首屏与反廉价纪律：右侧 AI/检查器抽屉默认收起（展开时主栏禁留重复/被遮挡切换按钮、抽屉禁叠双头）、每视图仅 1 个实心主 CTA、窄侧栏推荐列表用 `UiRecommendationGrid variant="list"`（禁厚灰引导盒与三重装饰，单行 `换一批`）、已完成导入浮条禁盖正文、零原生 `<select>`、零输入框内层焦点环、交互控件加 `user-select: none`、图标用 `lucide-react`。
 - 体验底线：异步任务展示逐项分步进度；自动保存编辑器走防抖静默落盘（仅失败弹 toast）；拖拽遮罩禁子元素 `stopPropagation()` 且在 `drop`/`dragend`/`blur` 必复位；窄栏下拉/弹层用 `createPortal(..., document.body)` + `fixed` 视口夹紧。
 
 ## 代码规范与验证

@@ -15,11 +15,20 @@
  *   - Floating teleprompter HUD bidirectional sync (`ui/floating.html`)
  *   - Exposed capabilities `listReports` (headless) & `startRehearsal` (ui-rpc)
  */
+import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ResizablePanel, initUnifiedTopbar, readUnifiedTopbarState } from 'dsh-app-center-ui'
+import {
+  AppTopbar,
+  ResizablePanel,
+  UiBadge,
+  UiButton,
+  initUnifiedTopbar,
+  readUnifiedTopbarState,
+} from 'dsh-app-center-ui'
 import {
   analyzeSpeechTurn,
+  comparePerceptualGrids,
   computeLiveMicroHint,
   detectSlideChange,
   extractTalkingPoints,
@@ -105,6 +114,54 @@ import type {
 } from './types.ts'
 
 const WAVE_BAR_COUNT = 18
+const AUTO_SLIDE_POLL_MS = 5_000
+const AUTO_SLIDE_VISION_COOLDOWN_MS = 10_000
+
+/**
+ * Downsamples a screen capture into a 16×9 grayscale luminance grid (0..255),
+ * cropping out the top 6% macOS menu bar (clock!) and bottom 4% dock edge so
+ * ticking clocks, timers, and PNG compression avalanches NEVER trigger spurious Vision LLM calls.
+ */
+function computePerceptualGridFromDataUrl(dataUrl: string): Promise<number[] | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    return Promise.resolve(null)
+  }
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const w = 16
+        const h = 9
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        if (!ctx) {
+          resolve(null)
+          return
+        }
+        const natW = img.naturalWidth || img.width || 1
+        const natH = img.naturalHeight || img.height || 1
+        const cropTop = Math.floor(natH * 0.06)
+        const cropBottom = Math.floor(natH * 0.04)
+        const srcH = Math.max(1, natH - cropTop - cropBottom)
+        ctx.drawImage(img, 0, cropTop, natW, srcH, 0, 0, w, h)
+        const { data } = ctx.getImageData(0, 0, w, h)
+        const grid: number[] = new Array<number>(w * h)
+        for (let i = 0; i < w * h; i += 1) {
+          const idx = i * 4
+          // Standard Rec.709 perceptual luma
+          grid[i] = Math.round(data[idx]! * 0.2126 + data[idx + 1]! * 0.7152 + data[idx + 2]! * 0.0722)
+        }
+        resolve(grid)
+      } catch {
+        resolve(null)
+      }
+    }
+    img.onerror = () => resolve(null)
+    img.src = dataUrl
+  })
+}
 
 function createId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
@@ -251,7 +308,11 @@ function RehearsalCoachApp() {
   const recordStartedAtRef = useRef<number>(0)
   const speechStartedAtRef = useRef<number>(0)
   const interruptedNextTurnRef = useRef(false)
-  const lastSlideFpRef = useRef<number[] | null>(null)
+  const lastSlideFpRef = useRef<{ kind: 'perceptual' | 'bytes'; data: number[] } | null>(null)
+  const lastAutoVisionAtRef = useRef<number>(0)
+  const lastSubmittedUtteranceRef = useRef<{ text: string; at: number }>({ text: '', at: 0 })
+  const isScoringRef = useRef(isScoring)
+  isScoringRef.current = isScoring
   const slideSyncBusyRef = useRef(false)
   const isRecordingRef = useRef(isRecording)
   isRecordingRef.current = isRecording
@@ -286,12 +347,18 @@ function RehearsalCoachApp() {
     }
     setActiveSession(stamped)
     sessionRef.current = stamped
-    setSessions((prev) => {
-      const next = upsertSessionList(prev, stamped)
-      sessionsRef.current = next
-      void savePersistedSessions(next)
-      return next
-    })
+    // Only persist sessions once the user has actually answered at least 1 turn or generated a scorecard
+    // so browsing / listening to an opening greeting never clutters 复盘历史 with empty `0 轮` records.
+    const hasMeaningfulProgress =
+      Boolean(stamped.scorecard) || stamped.turns.some((t) => t.role === 'user')
+    if (hasMeaningfulProgress) {
+      setSessions((prev) => {
+        const next = upsertSessionList(prev, stamped)
+        sessionsRef.current = next
+        void savePersistedSessions(next)
+        return next
+      })
+    }
     return stamped
   }, [])
 
@@ -696,6 +763,10 @@ function RehearsalCoachApp() {
           onDelta: (acc) => setStreamingCoachText(acc),
         })
 
+        if (controller.signal.aborted || sessionRef.current.id !== baseSession.id) {
+          return ''
+        }
+
         const coachTurn: RehearsalTurn = {
           id: createId('turn'),
           role: 'coach',
@@ -714,9 +785,15 @@ function RehearsalCoachApp() {
         void speakCoachText(coachTurn.text)
         return coachTurn.text
       } catch (err) {
-        setStreamingCoachText('')
-        setIsThinking(false)
-        if ((err as { name?: string })?.name !== 'AbortError') {
+        if (llmAbortRef.current === controller) {
+          setStreamingCoachText('')
+          setIsThinking(false)
+        }
+        if (
+          !controller.signal.aborted &&
+          (err as { name?: string })?.name !== 'AbortError' &&
+          sessionRef.current.id === baseSession.id
+        ) {
           setVoiceError(err instanceof Error ? err.message : 'AI 教练响应失败')
           void resumeAutoListenAfterAi()
         }
@@ -739,6 +816,8 @@ function RehearsalCoachApp() {
       setActiveSlideIndex(0)
       setLastCaptureDataUrl('')
       lastSlideFpRef.current = null
+      lastAutoVisionAtRef.current = 0
+      lastSubmittedUtteranceRef.current = { text: '', at: 0 }
       setDelegatedSession(null)
       setSaveSuijiFeedback(null)
       setRepoAnalyzeStatus('')
@@ -776,8 +855,9 @@ function RehearsalCoachApp() {
     }
 
     const willSpeakOpening = cur.turns.length === 0 || (autoSpeakRef.current && cur.turns.some((t) => t.role === 'coach'))
+    // Launch Helper auto-listen in parallel so opening LLM question NEVER stalls on mic setup
     if (autoVoiceRef.current) {
-      await startAutoListenSession({ pauseInitially: willSpeakOpening })
+      void startAutoListenSession({ pauseInitially: willSpeakOpening })
     }
 
     if (cur.turns.length === 0) {
@@ -795,7 +875,13 @@ function RehearsalCoachApp() {
   const submitUserAnswer = useCallback(
     async (rawText: string, durationSec?: number) => {
       const text = rawText.trim()
-      if (!text) return
+      if (!text || isScoringRef.current) return
+      const now = Date.now()
+      const prevSub = lastSubmittedUtteranceRef.current
+      if (prevSub.text === text && now - prevSub.at < 800) {
+        return
+      }
+      lastSubmittedUtteranceRef.current = { text, at: now }
       setVoiceError('')
       setIsRehearsing(true)
       isRehearsingRef.current = true
@@ -1022,12 +1108,34 @@ function RehearsalCoachApp() {
         }
 
         const hadPrevFrame = lastSlideFpRef.current !== null
-        const diff = detectSlideChange(lastSlideFpRef.current, cap.dataUrl, 0.2)
+        const perceptualGrid = await computePerceptualGridFromDataUrl(cap.dataUrl)
+        const diff = perceptualGrid
+          ? comparePerceptualGrids(
+              lastSlideFpRef.current?.kind === 'perceptual' ? lastSlideFpRef.current.data : null,
+              perceptualGrid,
+              0.14,
+              14,
+            )
+          : detectSlideChange(
+              lastSlideFpRef.current?.kind === 'bytes' ? lastSlideFpRef.current.data : null,
+              cap.dataUrl,
+              0.22,
+            )
         setLastCaptureDataUrl(cap.dataUrl)
         if (!manual && !diff.changed) {
           return null
         }
-        lastSlideFpRef.current = diff.fingerprint
+        const nowMs = Date.now()
+        if (!manual && !initial && nowMs - lastAutoVisionAtRef.current < AUTO_SLIDE_VISION_COOLDOWN_MS) {
+          return null
+        }
+        lastSlideFpRef.current = {
+          kind: perceptualGrid ? 'perceptual' : 'bytes',
+          data: diff.fingerprint,
+        }
+        if (!manual) {
+          lastAutoVisionAtRef.current = nowMs
+        }
 
         const cur = sessionRef.current
         const isActualTransition = hadPrevFrame && diff.changed
@@ -1106,13 +1214,13 @@ function RehearsalCoachApp() {
     [],
   )
 
-  // Periodic CUA slide-sync watcher when enabled
+  // Periodic CUA slide-sync watcher when enabled (guarded by perceptual pixel diff + 10s Vision cooldown)
   useEffect(() => {
     if (view !== 'room' || !slideSyncEnabled || activeSession.mode !== 'presentation') return
     void captureAndSyncSlide({ initial: true, manual: false })
     const interval = window.setInterval(() => {
       void captureAndSyncSlide({ manual: false })
-    }, 4500)
+    }, AUTO_SLIDE_POLL_MS)
     return () => window.clearInterval(interval)
   }, [view, slideSyncEnabled, activeSession.mode, captureAndSyncSlide])
 
@@ -1131,6 +1239,47 @@ function RehearsalCoachApp() {
   }, [handleStartRehearsal, submitUserAnswer])
 
   // Finish rehearsal & generate structured GenUI 5-dim Scorecard
+  const runScorecardEvaluation = useCallback(
+    async (targetSession: RehearsalSessionRecord) => {
+      const targetSessionId = targetSession.id
+      setIsScoring(true)
+      try {
+        const scorecard = await evaluateRehearsalScorecard(targetSession)
+        if (sessionRef.current.id !== targetSessionId) return
+        const evalById = new Map(scorecard.turnEvaluations.map((e) => [e.turnId, e]))
+        const enrichedTurns = targetSession.turns.map((t) => {
+          const ev = evalById.get(t.id)
+          if (!ev) return t
+          return {
+            ...t,
+            coaching: {
+              strengths: ev.strengths,
+              gaps: ev.gaps,
+              upgradedAnswer: ev.upgradedAnswer,
+              score: ev.score,
+            },
+          }
+        })
+        commitSession({
+          ...targetSession,
+          turns: enrichedTurns,
+          scorecard,
+        })
+        setView('scorecard')
+        if (scorecard.fallbackUsed) {
+          toast('AI 深度评分暂不可用，已展示基础估算，可点击重新生成', 'info')
+        } else {
+          toast(`复盘生成完成 · 综合评分 ${scorecard.overallScore} (${scorecard.grade})`, 'success')
+        }
+      } catch (err) {
+        toast(err instanceof Error ? err.message : '生成复盘失败', 'error')
+      } finally {
+        setIsScoring(false)
+      }
+    },
+    [commitSession],
+  )
+
   const handleFinishAndScore = useCallback(async () => {
     abortActiveTts()
     llmAbortRef.current?.abort()
@@ -1141,37 +1290,14 @@ function RehearsalCoachApp() {
     setIsRehearsing(false)
     isRehearsingRef.current = false
     setSlideSyncEnabled(false)
-    setIsScoring(true)
-    try {
-      const cur = sessionRef.current
-      const scorecard = await evaluateRehearsalScorecard(cur)
-      const evalById = new Map(scorecard.turnEvaluations.map((e) => [e.turnId, e]))
-      const enrichedTurns = cur.turns.map((t) => {
-        const ev = evalById.get(t.id)
-        if (!ev) return t
-        return {
-          ...t,
-          coaching: {
-            strengths: ev.strengths,
-            gaps: ev.gaps,
-            upgradedAnswer: ev.upgradedAnswer,
-            score: ev.score,
-          },
-        }
-      })
-      commitSession({
-        ...cur,
-        turns: enrichedTurns,
-        scorecard,
-      })
-      setView('scorecard')
-      toast(`复盘生成完成 · 综合评分 ${scorecard.overallScore} (${scorecard.grade})`, 'success')
-    } catch (err) {
-      toast(err instanceof Error ? err.message : '生成复盘失败', 'error')
-    } finally {
-      setIsScoring(false)
+    const cur = sessionRef.current
+    const hasUserTurns = cur.turns.some((t) => t.role === 'user')
+    if (!hasUserTurns) {
+      toast('尚未完成任何回答，已结束本场演练（至少作答 1 轮可生成五维评分卡）', 'info')
+      return
     }
-  }, [abortActiveTts, commitSession, handleCancelRecording, stopAutoListenSession])
+    await runScorecardEvaluation(cur)
+  }, [abortActiveTts, handleCancelRecording, runScorecardEvaluation, stopAutoListenSession])
 
   // Standardized OCR-first document/slide parser (used by Wizard, EditMaterialModal, and Stage Drag-Drop)
   const parseRawDocument = useCallback(
@@ -1237,7 +1363,7 @@ function RehearsalCoachApp() {
           toast(`已加载材料：${fileName}`, 'success')
         }
 
-        return { fileName, text: parsed.text, slides }
+        return { fileName, filePath: input.filePath, text: parsed.text, slides }
       } catch (err) {
         toast(err instanceof Error ? err.message : `解析 ${fileName} 失败`, 'error')
         return null
@@ -1290,7 +1416,7 @@ function RehearsalCoachApp() {
           toast('无法读取所选文件', 'error')
           return null
         }
-        return await parseRawDocument(res.name || fileName, mode, { data: res.content })
+        return await parseRawDocument(res.name || fileName, mode, { filePath, data: res.content })
       } catch (err) {
         toast(err instanceof Error ? err.message : '读取文件失败', 'error')
         return null
@@ -1376,6 +1502,7 @@ function RehearsalCoachApp() {
           strategyId: normalized.strategyId,
           language: normalized.language,
           materialTitle: normalized.materialTitle,
+          materialFilePath: normalized.materialFilePath,
           materialText: normalized.materialText,
           projectPath: normalized.projectPath,
           projectGrillBrief: normalized.projectGrillBrief,
@@ -1647,7 +1774,7 @@ function RehearsalCoachApp() {
         setIsRehearsing(true)
         isRehearsingRef.current = true
         if (autoVoiceRef.current) {
-          await startAutoListenSession({ pauseInitially: true })
+          void startAutoListenSession({ pauseInitially: true })
         }
         openingQuestion = await requestCoachTurn(saved, true)
       }
@@ -1827,6 +1954,7 @@ function RehearsalCoachApp() {
         strategyId: activeSession.strategyId,
         language: activeSession.language,
         materialTitle: activeSession.materialTitle,
+        materialFilePath: activeSession.materialFilePath,
         materialText: activeSession.materialText,
         slides: activeSession.slides,
         slideSyncDefault: slideSyncEnabled,
@@ -1836,13 +1964,18 @@ function RehearsalCoachApp() {
     setEditingProject(proj)
   }, [activeProject, activeSession, slideSyncEnabled])
 
+  const meaningfulSessions = useMemo(
+    () => sessions.filter((s) => Boolean(s.scorecard) || s.turns.some((t) => t.role === 'user')),
+    [sessions],
+  )
+
   return (
-    <div className="rc-app">
+    <div className="rc-app dui-root">
       {view === 'hub' ? (
         <ProjectHubView
           showBrand={showBrand}
           projects={projects}
-          sessions={sessions}
+          sessions={meaningfulSessions}
           onEnterProject={enterProjectRoom}
           onOpenNewProjectWizard={() => setWizardOpen(true)}
           onEditProject={(proj) => setEditingProject(proj)}
@@ -1863,60 +1996,64 @@ function RehearsalCoachApp() {
           onDelegateToDsh={handleDelegateToDsh}
           delegatingToDsh={delegatingToDsh}
           delegatedSession={delegatedSession}
+          onRegenerateScorecard={() => runScorecardEvaluation(sessionRef.current)}
+          isScoring={isScoring}
         />
       ) : (
         <>
-          {/* View 2: Clean Single 44px Unified Topbar for Focused Rehearsal Room */}
-          <header className="rc-topbar">
-            <div className="rc-topbar-left">
-              <button
-                type="button"
-                className="rc-btn rc-btn-sm rc-btn-ghost"
-                onClick={handleBackToHub}
-              >
-                <ArrowLeftIcon size={14} />
-                <span>返回项目</span>
-              </button>
-              <span className="rc-topbar-sep" aria-hidden="true">/</span>
-              <span className="rc-room-title" title={activeSession.title}>
-                {activeSession.title}
-              </span>
-              <span className="rc-scenario-badge rc-scenario-badge-sm">
-                <RoomScenarioIcon mode={activeSession.mode} />
-                <span>{MODE_META[activeSession.mode].label}</span>
-              </span>
-            </div>
-
-            <div className="rc-topbar-right">
-              {activeSession.scorecard && (
-                <button
-                  type="button"
-                  className="rc-btn rc-btn-sm rc-btn-accent-soft"
-                  onClick={() => setView('scorecard')}
+          {/* View 2: Unified 44px Topbar for Focused Rehearsal Room */}
+          <AppTopbar
+            left={
+              <>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  icon={<ArrowLeftIcon size={14} />}
+                  onClick={handleBackToHub}
                 >
-                  评分卡 ({activeSession.scorecard.overallScore})
-                </button>
-              )}
-              <button
-                type="button"
-                className="rc-btn rc-btn-sm rc-btn-ghost"
-                onClick={handleOpenEditForCurrentRoom}
-              >
-                <EditPenIcon size={13} />
-                <span>编辑材料</span>
-              </button>
-              <button
-                type="button"
-                className="rc-btn rc-btn-sm rc-btn-ghost"
-                onClick={() => setHistoryOpen(true)}
-              >
-                <HistoryClockIcon size={14} />
-                <span className="dsh-num">
-                  复盘历史{sessions.length > 0 ? ` (${sessions.length})` : ''}
-                </span>
-              </button>
-            </div>
-          </header>
+                  返回项目
+                </UiButton>
+                <span className="rc-topbar-sep" aria-hidden="true">/</span>
+              </>
+            }
+            title={activeSession.title}
+            badge={
+              <UiBadge tone="neutral" size="sm" icon={<RoomScenarioIcon mode={activeSession.mode} />}>
+                {MODE_META[activeSession.mode].label}
+              </UiBadge>
+            }
+            right={
+              <>
+                {activeSession.scorecard && (
+                  <UiButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setView('scorecard')}
+                  >
+                    <span className="dsh-num">评分卡 ({activeSession.scorecard.overallScore})</span>
+                  </UiButton>
+                )}
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  icon={<EditPenIcon size={13} />}
+                  onClick={handleOpenEditForCurrentRoom}
+                >
+                  编辑材料
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  icon={<HistoryClockIcon size={14} />}
+                  onClick={() => setHistoryOpen(true)}
+                >
+                  <span className="dsh-num">
+                    复盘历史{meaningfulSessions.length > 0 ? ` (${meaningfulSessions.length})` : ''}
+                  </span>
+                </UiButton>
+              </>
+            }
+          />
 
           {/* Calm 2-Pane Split Layout */}
           <main className="rc-workspace">
@@ -1928,6 +2065,7 @@ function RehearsalCoachApp() {
                 language={activeSession.language}
                 activeStrategy={activeStrategy}
                 materialTitle={activeSession.materialTitle}
+                materialFilePath={activeSession.materialFilePath}
                 materialText={activeSession.materialText}
                 projectPath={activeSession.projectPath || ''}
                 projectGrillBrief={activeSession.projectGrillBrief || ''}
@@ -1974,11 +2112,12 @@ function RehearsalCoachApp() {
             <ResizablePanel
               side="right"
               storageKey="rehearsal-coach.coach-panel-width.v2"
-              defaultWidth={436}
-              minWidth={340}
+              defaultWidth={416}
+              minWidth={296}
               maxWidth={680}
+              minSiblingWidth={320}
               className="rc-right-resizable"
-              handleLabel="调整 AI 演练教练面板宽度"
+              handleLabel="调整 AI 演练教练面板宽度（双击重置）"
             >
               <VoiceCoachPanel
                 mode={activeSession.mode}
@@ -2063,7 +2202,7 @@ function RehearsalCoachApp() {
 
       <HistoryDrawer
         open={historyOpen}
-        sessions={sessions}
+        sessions={meaningfulSessions}
         activeSessionId={activeSession.id}
         onClose={() => setHistoryOpen(false)}
         onSelectSession={handleSelectHistorySession}

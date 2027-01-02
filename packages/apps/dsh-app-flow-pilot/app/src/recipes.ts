@@ -305,7 +305,7 @@ export function createStarterWorkflows(): WorkflowDefinition[] {
           kind: 'agent',
           title: '提炼每日行动简报',
           enabled: true,
-          toolsHint: ['Python'],
+          toolsHint: [],
           prompt:
             '基于以下并行汇聚的多源巡检结果，撰写一份高信息密度的「每日巡检简报」：\n\n{{prev}}\n\n' +
             '要求：\n1. 顶部 3 条以内要点总结「今日最需关注的变化」；\n2. 区分「高优先级待办」「前沿论文速览」「工作区进展」三个区块；\n3. 附一个简洁的 ```dsh-ui GenUI 指标摘要卡片。',
@@ -992,6 +992,7 @@ export async function generateWorkflowFromPrompt(
     // 可选节点 kind：
     // - "cua": { "id": "n1", "kind": "cua", "title": "...", "targetApp": "软件名", "goal": "自然语言 GUI 目标（可用 {{prev}} / {{node.id}} / {{var}} / {{row.列}}）", "verifyScreenshot": true, "safetyLevel": "readonly | standard | careful" }
     // - "agent": { "id": "n2", "kind": "agent", "title": "...", "prompt": "执行指令", "toolsHint": ["Shell", "Python", "MCP", "Web"] }
+    //   （注意：如果该步骤仅做文本整理、总结、翻译、分类、改写等纯大模型处理，不需要读写文件/命令行/联网/MCP，请将 toolsHint 设为 [] 以启用极速流式生成！）
     // - "app-action": { "id": "n3", "kind": "app-action", "title": "...", "appId": "...", "action": "...", "params": { ... } }
     // - "confirm": { "id": "n4", "kind": "confirm", "title": "...", "confirmPrompt": "给用户的确认说明", "showScreenshot": true }
     // - "merge": { "id": "m1", "kind": "merge", "title": "汇聚并行结果" }
@@ -1022,9 +1023,14 @@ ${capList || '- knowledge-studio.saveNote (静默入库): 保存 Markdown 笔记
 
   let parsed = res.parsedJson
   if (!parsed && res.text) {
-    const jsonMatch = /\{[\s\S]*\}/.exec(res.text)
-    if (jsonMatch) {
-      parsed = JSON.parse(jsonMatch[0])
+    const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(res.text)
+    const candidate = fenced?.[1]?.trim() || /\{[\s\S]*\}/.exec(res.text)?.[0]
+    if (candidate) {
+      try {
+        parsed = JSON.parse(candidate)
+      } catch {
+        parsed = undefined
+      }
     }
   }
   if (!parsed || typeof parsed !== 'object') {

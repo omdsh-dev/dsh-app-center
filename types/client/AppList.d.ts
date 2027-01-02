@@ -41,6 +41,7 @@ export interface AppListProps {
         openHistory?: boolean;
         sessionId?: string;
     }) => void;
+    onGenerateSmartRecommendations?: (input: import('./types').GenerateSmartRecommendationsRequest) => Promise<import('./types').GenerateSmartRecommendationsResult>;
     onStartHubChat: (payload: {
         prompt: string;
         mentionedAppIds: string[];
@@ -58,4 +59,4 @@ export interface AppListProps {
     onIterateApp: (app: AppSummary) => void;
     onResolveApproval: (approvalId: string, decision: CapabilityApprovalDecision) => Promise<void>;
 }
-export declare function AppList({ modelBridge, speechBridge, renderSlot, t, headingId, headingRef, apps, builtinApps, activeBuilds, hubSessions, homeTab, onHomeTabChange, loading, speechAvailable, pendingApprovals, onOpenSettings, onOpenInstallModal, onOpenHubWorkspace, onStartHubChat, onInstallBuiltin, onResumeBuild, onOpenDetail, onOpenSidebarApp, onOpenFloatingApp, onLaunchApp, onIterateApp, onResolveApproval, }: AppListProps): React.JSX.Element;
+export declare function AppList({ modelBridge, speechBridge, renderSlot, t, headingId, headingRef, apps, builtinApps, activeBuilds, hubSessions, homeTab, onHomeTabChange, loading, speechAvailable, pendingApprovals, onOpenSettings, onOpenInstallModal, onOpenHubWorkspace, onGenerateSmartRecommendations, onStartHubChat, onInstallBuiltin, onResumeBuild, onOpenDetail, onOpenSidebarApp, onOpenFloatingApp, onLaunchApp, onIterateApp, onResolveApproval, }: AppListProps): React.JSX.Element;

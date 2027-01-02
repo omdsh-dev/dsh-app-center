@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Upload,
 } from 'lucide-react'
-import { UiSelect } from 'dsh-app-center-ui'
+import { UiButton, UiSelect } from 'dsh-app-center-ui'
 import type { AudioCaptureSource, AudioSourcesResult } from '../env'
 
 export interface CaptureEmptyStageProps {
@@ -149,16 +149,16 @@ export function CaptureEmptyStage({
                     }}
                   />
                 </div>
-                <button
-                  type="button"
-                  className="an-btn an-btn-secondary an-btn-icon"
+                <UiButton
+                  variant="secondary"
+                  size="sm"
+                  iconOnly
+                  icon={<RefreshCw size={14} className={loadingSources ? 'an-spin' : ''} />}
                   onClick={onRefreshSources}
                   disabled={loadingSources}
                   title="刷新运行中的应用列表"
                   aria-label="刷新运行中的应用列表"
-                >
-                  <RefreshCw size={14} className={loadingSources ? 'an-spin' : ''} />
-                </button>
+                />
               </div>
             </div>
           )}
@@ -183,15 +183,17 @@ export function CaptureEmptyStage({
           )}
 
           <div className="an-capture-cta-row">
-            <button
-              type="button"
-              className="an-btn an-btn-primary an-btn-lg"
+            <UiButton
+              variant="primary"
+              size="md"
+              className="an-capture-start-btn"
+              icon={<span className="an-rec-dot-btn" />}
+              loading={starting}
               onClick={onStartCapture}
               disabled={starting}
             >
-              <span className="an-rec-dot-btn" />
-              <span>{starting ? '正在启动采集…' : '开始实时录制'}</span>
-            </button>
+              {starting ? '正在启动采集…' : '开始实时录制'}
+            </UiButton>
             <span className="an-cta-tip">
               按 <kbd className="an-kbd">⌥</kbd><kbd className="an-kbd">⇧</kbd><kbd className="an-kbd">T</kbd> 随时呼出悬浮胶囊
             </span>
@@ -219,18 +221,10 @@ export function CaptureEmptyStage({
               支持 MP3、M4A、WAV、FLAC、AAC、OGG，以及 MP4 / MOV / MKV / WebM 视频自动抽音轨转写
             </div>
           </div>
-          <span className="an-btn an-btn-secondary an-btn-sm">
+          <span className="dui-btn dui-btn-secondary dui-btn-sm">
             <Upload size={13} />
             <span>选择文件</span>
           </span>
-        </div>
-
-        <div className="an-feature-strip" aria-label="核心能力">
-          <span>边录边出字幕 · 自动区分我 / 对方</span>
-          <span className="an-dot-sep">·</span>
-          <span>点击文字精准跳播原音</span>
-          <span className="an-dot-sep">·</span>
-          <span>5 场景要点纪要与跨录音问答</span>
         </div>
       </div>
     </div>

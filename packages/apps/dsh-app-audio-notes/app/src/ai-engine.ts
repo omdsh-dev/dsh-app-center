@@ -269,10 +269,13 @@ export async function refineTranscriptSegments(
   record: AudioNoteRecord,
   glossary?: string,
   onProgress?: (done: number, total: number) => void,
+  opts?: { force?: boolean; signal?: AbortSignal },
 ): Promise<Map<string, string>> {
   const bridge = window.DSHApp
   if (!bridge) throw new Error('DSHApp Bridge 不可用')
-  const validSegs = record.segments.filter((s) => s.rawText.trim().length > 0)
+  const validSegs = record.segments.filter(
+    (s) => s.rawText.trim().length > 0 && (opts?.force || !s.refinedText?.trim()),
+  )
   const refinedMap = new Map<string, string>()
   if (validSegs.length === 0) return refinedMap
 
@@ -286,6 +289,7 @@ export async function refineTranscriptSegments(
   let doneCount = 0
 
   for (const batch of batches) {
+    if (opts?.signal?.aborted) break
     const payload = batch.map((s) => ({
       id: s.id,
       speaker: resolveSpeakerName(record, s),
@@ -301,7 +305,9 @@ export async function refineTranscriptSegments(
         '\n严格输出 JSON：{"items":[{"id":"...","text":"精修后文本"}]}',
       prompt: JSON.stringify(payload),
       responseFormat: { type: 'json_object' },
+      ...(opts?.signal ? { signal: opts.signal } : {}),
     })
+    if (opts?.signal?.aborted) break
     const parsed = (res.parsedJson as Record<string, unknown> | undefined) ?? extractJsonObject(res.text)
     const items = Array.isArray(parsed?.items) ? parsed.items : []
     for (const item of items) {
@@ -329,6 +335,45 @@ export function normalizeTimestampCitations(text: string): string {
   )
 }
 
+const GLOBAL_QUERY_STOP_RE =
+  /请|帮我|帮忙|一下|一下子|什么|哪些|关于|里面|提到|刚才|录音|听记|音频|总结|概括|如何|为什么|怎么|有没有|是否|以及|还有|可以|需要|告诉我|列出|整理|所有|全部|历史|相关|内容|问题|的|了|吗|呢|啊|吧|和|与|在|是|有|中/g
+
+/**
+ * Extracts crisp search terms from natural-language Chinese or English questions
+ * so SQLite LIKE/FTS5 search hits relevant transcript segments even without spaces.
+ */
+export function extractGlobalSearchKeywords(question: string): string[] {
+  const cleaned = String(question || '')
+    .replace(/[？?！!。，,、""''()（）《》【】\[\]\s]+/g, ' ')
+    .trim()
+  if (!cleaned) return []
+  const stripped = cleaned.replace(GLOBAL_QUERY_STOP_RE, ' ').replace(/\s+/g, ' ').trim()
+  const rawParts = (stripped || cleaned).split(' ').filter((w) => w.length >= 2)
+  const out: string[] = []
+  const push = (tok: string) => {
+    const t = tok.trim()
+    if (t.length >= 2 && !out.includes(t) && out.length < 4) out.push(t)
+  }
+  for (const part of rawParts) {
+    if (part.length <= 6) {
+      push(part)
+    } else {
+      const ascii = part.match(/[a-zA-Z0-9_-]{2,}/g) || []
+      for (const a of ascii) push(a)
+      const cjk = part.match(/[\u4e00-\u9fff]{2,}/g) || []
+      for (const run of cjk) {
+        if (run.length <= 4) push(run)
+        else {
+          push(run.slice(0, 3))
+          push(run.slice(-3))
+        }
+      }
+    }
+    if (out.length >= 4) break
+  }
+  return out
+}
+
 export async function askTranscriptQuestionStream(opts: {
   record: AudioNoteRecord | null
   question: string
@@ -338,24 +383,19 @@ export async function askTranscriptQuestionStream(opts: {
   model?: { provider: string; model: string; reasoningEffort?: string } | null
   signal?: AbortSignal
   onDelta: (fullText: string) => void
+  onReasoningDelta?: (fullReasoning: string) => void
 }): Promise<string> {
   const bridge = window.DSHApp
   if (!bridge) throw new Error('DSHApp Bridge 不可用')
 
   let contextBlock = ''
-  if (opts.scope === 'global' || !opts.record) {
-    const keywords = opts.question
-      .replace(/[？?！!。，,、""''()（）\s]+/g, ' ')
-      .trim()
-      .split(' ')
-      .filter((w) => w.length >= 2)
-      .slice(0, 4)
+  const isGlobal = opts.scope === 'global' || !opts.record
+  if (isGlobal) {
+    const keywords = extractGlobalSearchKeywords(opts.question)
 
     const seen = new Map<string, { title: string; date: string; summary: string; snippets: string[] }>()
-    const queries = keywords.length > 0 ? [opts.question.trim(), ...keywords] : ['']
-    for (const q of queries) {
-      const found = await searchAllTranscripts(q, { limit: 12 })
-      for (const hit of found.records) {
+    const absorb = (hits: Awaited<ReturnType<typeof searchAllTranscripts>>['records']) => {
+      for (const hit of hits) {
         const cur = seen.get(hit.id) ?? {
           title: hit.title,
           date: hit.createdAt.slice(0, 10),
@@ -370,20 +410,29 @@ export async function askTranscriptQuestionStream(opts: {
         }
         seen.set(hit.id, cur)
       }
-      if (seen.size >= 8) break
     }
-    if (seen.size === 0) {
-      const recent = await searchAllTranscripts('', { limit: 8 })
-      for (const hit of recent.records) {
-        seen.set(hit.id, {
-          title: hit.title,
-          date: hit.createdAt.slice(0, 10),
-          summary: hit.summary,
-          snippets: [],
-        })
+
+    const primaryQuery = keywords[0] || opts.question.trim()
+    const primary = await searchAllTranscripts(primaryQuery, { limit: 12 })
+    absorb(primary.records)
+
+    // Run up to 2 fallback keyword searches in parallel if primary search had sparse hits
+    if (seen.size < 3 && keywords.length > 1) {
+      const extraQueries = keywords.slice(1, 3)
+      if (extraQueries.length > 0) {
+        const extras = await Promise.all(
+          extraQueries.map((kw) => searchAllTranscripts(kw, { limit: 8 })),
+        )
+        for (const res of extras) absorb(res.records)
       }
     }
+
+    if (seen.size === 0) {
+      const recent = await searchAllTranscripts('', { limit: 8 })
+      absorb(recent.records)
+    }
     contextBlock = Array.from(seen.values())
+      .slice(0, 8)
       .map((item) => {
         const lines = [`### 听记：《${item.title}》（${item.date}）`]
         if (item.summary) lines.push(`概要：${item.summary}`)
@@ -391,19 +440,20 @@ export async function askTranscriptQuestionStream(opts: {
         return lines.join('\n')
       })
       .join('\n\n')
+      .slice(0, 18_000)
   } else {
-    const summary = opts.record.summaries[opts.record.activeTemplate]
-    const summarySection = summary?.overview ? `【当前纪要概览】\n${summary.overview}\n\n` : ''
     contextBlock =
-      `【听记标题】${opts.record.title}\n【总时长】${formatTimeMs(opts.record.durationMs)}\n\n` +
-      summarySection +
-      `【带时间戳逐字稿】\n${buildTranscriptTextForLlm(opts.record, { preferRefined: true, maxChars: 28_000 })}`
+      `【听记标题】${opts.record!.title}\n【总时长】${formatTimeMs(opts.record!.durationMs)}\n\n` +
+      `【带时间戳逐字稿】\n${buildTranscriptTextForLlm(opts.record!, { preferRefined: true, maxChars: 28_000 })}`
   }
 
-  const systemPrompt =
-    opts.scope === 'global'
-      ? '你是「听记」跨录音知识助手。请严格基于下方检索到的多条历史录音片段与摘要回答用户问题。引用依据时请用 `[[录音标题]]` 和 `[[MM:SS]]` 标注来源，前端会自动渲染为可点击跳转标签；如果历史录音中没有提及，请如实说明。回答清晰、结构化、简洁。'
-      : '你是「听记」AI 助手。请严格基于下方带时间戳的听记逐字稿回答用户问题。每当引用具体发言或事实时，务必使用 `[[MM:SS]]` 格式标注时间戳（例如 `[[04:18]]`），前端会自动渲染为可点击跳播标签。如果录音中未提及，请直接说明。'
+  // Prefix-cache-friendly system prompts:
+  // - Current recording: stable transcript stays in `system` across follow-up turns (high Prefix Cache hit).
+  // - Global multi-recording: keep `system` completely static and inject per-turn retrieved excerpts into
+  //   the current user turn so multi-turn follow-ups NEVER bust the Prefix Cache!
+  const systemPrompt = isGlobal
+    ? '你是「听记」跨录音知识助手。请严格基于每次提问附带的检索历史录音片段与摘要回答用户问题。引用依据时请用 `[[录音标题]]` 和 `[[MM:SS]]` 标注来源，前端会自动渲染为可点击跳转标签；如果历史录音中没有提及，请如实说明。回答清晰、结构化、简洁。'
+    : `你是「听记」AI 助手。请严格基于下方带时间戳的听记逐字稿回答用户问题。每当引用具体发言或事实时，务必使用 \`[[MM:SS]]\` 格式标注时间戳（例如 \`[[04:18]]\`），前端会自动渲染为可点击跳播标签。如果录音中未提及，请直接说明。\n\n${contextBlock}`
 
   const recentTurns = opts.history.slice(-10).map((t) => ({
     role: t.role as 'user' | 'assistant',
@@ -417,17 +467,24 @@ export async function askTranscriptQuestionStream(opts: {
           .join('\n\n') + '\n\n'
       : ''
 
+  const currentUserContent = isGlobal && contextBlock
+    ? `【本次检索到的历史录音片段】\n${contextBlock}\n\n${quotePrefix}【用户问题】\n${opts.question}`
+    : `${quotePrefix}${opts.question}`
+
   let acc = ''
+  let reasoningAcc = ''
+  const defaultEffort = opts.model?.reasoningEffort || 'low'
   const res = await bridge.llm.stream(
     {
       role: 'primary',
       ...(opts.model ? { model: opts.model } : {}),
+      ...(defaultEffort ? { reasoningEffort: defaultEffort } : {}),
       maxTokens: 2000,
       temperature: 0.3,
-      system: `${systemPrompt}\n\n${contextBlock}`,
+      system: systemPrompt,
       messages: [
         ...recentTurns,
-        { role: 'user', content: `${quotePrefix}${opts.question}` },
+        { role: 'user', content: currentUserContent },
       ],
       ...(opts.signal ? { signal: opts.signal } : {}),
     },
@@ -436,6 +493,9 @@ export async function askTranscriptQuestionStream(opts: {
       if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
         acc += chunk.text
         opts.onDelta(normalizeTimestampCitations(acc))
+      } else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') {
+        reasoningAcc += chunk.text
+        opts.onReasoningDelta?.(reasoningAcc)
       }
     },
   )

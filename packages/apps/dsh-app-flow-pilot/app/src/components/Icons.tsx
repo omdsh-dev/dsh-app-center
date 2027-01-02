@@ -248,3 +248,13 @@ export function SearchIcon({ size = 13, className }: IconProps) {
     </svg>
   )
 }
+
+export function MoreHorizontalIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)}>
+      <circle cx={3.5} cy={8} r={1} fill="currentColor" stroke="none" />
+      <circle cx={8} cy={8} r={1} fill="currentColor" stroke="none" />
+      <circle cx={12.5} cy={8} r={1} fill="currentColor" stroke="none" />
+    </svg>
+  )
+}

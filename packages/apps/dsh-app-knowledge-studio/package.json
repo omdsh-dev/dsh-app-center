@@ -1,6 +1,6 @@
 {
   "name": "dsh-app-knowledge-studio",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "type": "module",
   "description": "100% 兼容 Obsidian 原生 Markdown 工作区的双向链接知识库与全能悬浮胶囊，支持 GenUI 可视化、语音速记与 Word/PPT 导出。",
   "license": "MIT",

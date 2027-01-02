@@ -1,4 +1,5 @@
 export declare const MAX_SYSTEM_FILE_BYTES: number;
+export declare const MAX_SYSTEM_MEDIA_FILE_BYTES: number;
 export declare const MAX_NET_FETCH_BYTES: number;
 export declare function getMimeType(filePath: string): string;
 export declare function resolveJailedFile(rootDir: string, relUrlPath: string): string | null;
@@ -11,6 +12,50 @@ export declare function injectEmbedBootstrapScript(html: string, embedConfig: {
     appDir: string;
     embedded: true;
 }): string;
+export declare const SAFE_SERVABLE_IMAGE_EXTS: Set<string>;
+export declare const SAFE_SERVABLE_AUDIO_EXTS: Set<string>;
+export declare const SAFE_SERVABLE_VIDEO_EXTS: Set<string>;
+export declare const SAFE_SERVABLE_DOCUMENT_EXTS: Set<string>;
+export declare const SAFE_SERVABLE_MEDIA_EXTS: Set<string>;
+export type ByteRangeParseResult = {
+    kind: 'none';
+} | {
+    kind: 'partial';
+    start: number;
+    end: number;
+} | {
+    kind: 'unsatisfied';
+};
+/**
+ * Parses a single HTTP `Range: bytes=<start>-<end>` header per RFC 7233.
+ */
+export declare function parseByteRange(rangeHeader: string | undefined, totalSize: number): ByteRangeParseResult;
+export declare class SystemFileResolveError extends Error {
+    readonly status: number;
+    readonly code: string;
+    constructor(status: number, code: string, message: string);
+}
+/**
+ * Safely resolves a multimedia file path (images, audio, video, PDF) for `GET/HEAD /v1/system/file`.
+ * Supports app-relative paths (checking `<appDir>/<rel>`, `<appDir>/data/<rel>`,
+ * and `<appDir>/ui/<rel>`), `~/...`, absolute paths, and `file:///...` URIs.
+ * Enforces `isBlockedSensitivePath`, regular file check, multimedia extension whitelist,
+ * and `MAX_SYSTEM_MEDIA_FILE_BYTES`.
+ */
+export declare function resolveAppMediaFile(appDir: string, inputPath: string, allowedExts?: ReadonlySet<string>): {
+    path: string;
+    mimeType: string;
+    size: number;
+    ext: string;
+};
+/**
+ * Backwards-compatible helper resolving an image file path for `GET /v1/system/file`.
+ */
+export declare function resolveAppImageFile(appDir: string, inputPath: string): {
+    path: string;
+    mimeType: string;
+    size: number;
+};
 export declare function resolveAppSystemPath(appDir: string, inputPath: string | undefined, opts?: {
     allowDefaultToAppDir?: boolean;
 }): string;

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
   BookMarked,
@@ -15,13 +16,18 @@ import {
   Upload,
 } from 'lucide-react'
 import {
+  AppTopbar,
   ResizablePanel,
+  UiBadge,
+  UiButton,
   initUnifiedTopbar,
+  readUnifiedTopbarState,
   type ChatMessage,
   type CitationTarget,
   type ContextChipItem,
   type DuiModelSelection,
   type HistorySessionItem,
+  type LiveActivityState,
 } from 'dsh-app-center-ui'
 import {
   askTranscriptQuestionStream,
@@ -65,6 +71,45 @@ import {
 } from './types'
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2]
+const MODEL_STORAGE_KEY = 'dsh-audio-notes.model.v1'
+
+function loadSavedAudioModel(): DuiModelSelection | null {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(MODEL_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<DuiModelSelection>
+    if (parsed && typeof parsed.provider === 'string' && typeof parsed.model === 'string') {
+      const provider = parsed.provider.trim()
+      const model = parsed.model.trim()
+      if (provider && model) {
+        return {
+          provider,
+          model,
+          ...(typeof parsed.reasoningEffort === 'string' && parsed.reasoningEffort.trim()
+            ? { reasoningEffort: parsed.reasoningEffort.trim() }
+            : {}),
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null
+}
+
+function saveAudioModel(model: DuiModelSelection | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (!model) {
+      localStorage.removeItem(MODEL_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(model))
+  } catch {
+    // ignore storage errors
+  }
+}
 const SUPPORTED_EXT_LIST = [
   'mp3', 'm4a', 'wav', 'flac', 'aac', 'ogg', 'opus', 'caf', 'aiff', 'aif', 'mp4', 'mov', 'm4v', 'mkv', 'webm',
 ]
@@ -145,21 +190,31 @@ function AudioNotesApp() {
   const [qaSessions, setQaSessions] = useState<AudioQaSession[]>([])
   const [activeQaSessionId, setActiveQaSessionId] = useState<string | null>(null)
   const [historyScopeFilter, setHistoryScopeFilter] = useState<string>('all')
-  const [selectedModel, setSelectedModel] = useState<DuiModelSelection | null>(null)
+  const [selectedModel, setSelectedModel] = useState<DuiModelSelection | null>(() => loadSavedAudioModel())
   const [contextChips, setContextChips] = useState<ContextChipItem[]>([])
   const [askingQa, setAskingQa] = useState(false)
   const [qaElapsedSec, setQaElapsedSec] = useState(0)
   const [qaError, setQaError] = useState<string | null>(null)
   const [streamingReply, setStreamingReply] = useState('')
+  const [streamingReasoning, setStreamingReasoning] = useState('')
+  const [qaLiveActivity, setQaLiveActivity] = useState<LiveActivityState | null>(null)
   const qaAbortRef = useRef<AbortController | null>(null)
   const qaSessionsRef = useRef<AudioQaSession[]>([])
   qaSessionsRef.current = qaSessions
   const [delegating, setDelegating] = useState(false)
 
   // Title editing & export menu & toast
+  const [embedded, setEmbedded] = useState(() => readUnifiedTopbarState(44).embedded)
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
+  const [exportMenuPos, setExportMenuPos] = useState<{
+    top: number
+    left: number
+    maxHeight: number
+  } | null>(null)
+  const exportMenuRef = useRef<HTMLDivElement | null>(null)
+  const exportPortalRef = useRef<HTMLDivElement | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
   const currentRecordRef = useRef<AudioNoteRecord | null>(null)
@@ -170,6 +225,9 @@ function AudioNotesApp() {
   settingsRef.current = settings
   const liveCaptureRef = useRef<LiveCaptureState>(liveCapture)
   liveCaptureRef.current = liveCapture
+  const postFinishInFlightRef = useRef<Set<string>>(new Set())
+  const generatingSummaryRef = useRef<boolean>(false)
+  const refineAbortRef = useRef<AbortController | null>(null)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -179,8 +237,11 @@ function AudioNotesApp() {
   }, [])
 
   const persistRecord = useCallback(async (next: AudioNoteRecord) => {
+    // Update ref synchronously so concurrent live mic + system segment events never overwrite each other
+    currentRecordRef.current = next
     setCurrentRecord(next)
     const nextIdx = await saveRecord(next, recordsRef.current)
+    recordsRef.current = nextIdx
     setRecords(nextIdx)
   }, [])
 
@@ -219,9 +280,14 @@ function AudioNotesApp() {
   }, [])
 
   const selectRecordById = useCallback(async (id: string, seekMs?: number) => {
+    if (refineAbortRef.current && currentRecordRef.current?.id !== id) {
+      refineAbortRef.current.abort()
+      refineAbortRef.current = null
+    }
     const rec = await loadRecord(id)
     if (!rec) return
     setSelectedId(rec.id)
+    currentRecordRef.current = rec
     setCurrentRecord(rec)
     setShowNewStage(false)
     setShowRightPane(true)
@@ -240,9 +306,60 @@ function AudioNotesApp() {
     setActiveQaSessionId(matching ? matching.id : null)
   }, [])
 
+  // Viewport-clamped fixed positioning + outside-click / Escape for portaled export popover
+  useEffect(() => {
+    if (!exportMenuOpen) {
+      setExportMenuPos(null)
+      return
+    }
+    const updatePos = () => {
+      const rect = exportMenuRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const margin = 8
+      const topSafe = 52
+      const menuW = Math.min(232, window.innerWidth - margin * 2)
+      const estH = 180
+      const left = Math.max(margin, Math.min(rect.right - menuW, window.innerWidth - menuW - margin))
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 6
+      const spaceAbove = rect.top - topSafe - 6
+      let top = rect.bottom + 6
+      let maxHeight = Math.max(120, spaceBelow)
+      if (spaceBelow < estH && spaceAbove > spaceBelow) {
+        top = Math.max(topSafe, rect.top - Math.min(estH, spaceAbove) - 6)
+        maxHeight = Math.max(120, spaceAbove)
+      }
+      setExportMenuPos({ top: Math.round(top), left: Math.round(left), maxHeight: Math.round(maxHeight) })
+    }
+    updatePos()
+    const onPointerDown = (ev: MouseEvent) => {
+      const target = ev.target as Node | null
+      if (!target) return
+      if (exportMenuRef.current?.contains(target)) return
+      if (exportPortalRef.current?.contains(target)) return
+      setExportMenuOpen(false)
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setExportMenuOpen(false)
+    }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [exportMenuOpen])
+
   // Init unified 44px topbar + load settings + load index + restore live capture status
   useEffect(() => {
-    initUnifiedTopbar({ height: 44 })
+    const topState = initUnifiedTopbar({
+      height: 44,
+      onChange: (next) => setEmbedded(next.embedded),
+    })
+    setEmbedded(topState.embedded)
     let cancelled = false
 
     const bootstrap = async () => {
@@ -424,11 +541,13 @@ function AudioNotesApp() {
     }
   }, [searchQuery])
 
-  // Auto-summarize helper when capture or import completes
+  // Auto-summarize helper when capture or import completes (deduped per recordId)
   const runPostFinishAi = useCallback(
     async (rec: AudioNoteRecord, shouldAutoName: boolean) => {
       if (!settingsRef.current.autoSummarizeOnStop) return
       if (rec.segments.filter((s) => s.rawText.trim()).length === 0) return
+      if (postFinishInFlightRef.current.has(rec.id)) return
+      postFinishInFlightRef.current.add(rec.id)
       let working = rec
       try {
         if (shouldAutoName) {
@@ -444,19 +563,27 @@ function AudioNotesApp() {
             await persistRecord(working)
           }
         }
-        setGeneratingSummary(true)
         const tpl = settingsRef.current.defaultSummaryTemplate || 'general'
-        const doc = await generateStructuredSummary(working, tpl, settingsRef.current.customGlossary)
-        working = {
-          ...working,
-          activeTemplate: tpl,
-          summaries: { ...working.summaries, [tpl]: doc },
+        if (!working.summaries[tpl] && !generatingSummaryRef.current) {
+          generatingSummaryRef.current = true
+          setGeneratingSummary(true)
+          try {
+            const doc = await generateStructuredSummary(working, tpl, settingsRef.current.customGlossary)
+            working = {
+              ...working,
+              activeTemplate: tpl,
+              summaries: { ...working.summaries, [tpl]: doc },
+            }
+            await persistRecord(working)
+          } finally {
+            generatingSummaryRef.current = false
+            setGeneratingSummary(false)
+          }
         }
-        await persistRecord(working)
       } catch {
         // non-fatal background AI enrichment
       } finally {
-        setGeneratingSummary(false)
+        postFinishInFlightRef.current.delete(rec.id)
       }
     },
     [persistRecord],
@@ -1042,20 +1169,23 @@ function AudioNotesApp() {
   const handleGenerateSummary = useCallback(
     async (tpl: SummaryTemplateId) => {
       const rec = currentRecordRef.current
-      if (!rec) return
+      if (!rec || generatingSummaryRef.current) return
+      generatingSummaryRef.current = true
       setGeneratingSummary(true)
       try {
         const doc = await generateStructuredSummary(rec, tpl, settingsRef.current.customGlossary)
+        const latest = currentRecordRef.current?.id === rec.id ? currentRecordRef.current : rec
         const next: AudioNoteRecord = {
-          ...rec,
+          ...latest,
           activeTemplate: tpl,
-          summaries: { ...rec.summaries, [tpl]: doc },
+          summaries: { ...latest.summaries, [tpl]: doc },
         }
         await persistRecord(next)
         showToast('已更新要点纪要')
       } catch (err) {
         showToast(`生成要点失败：${err instanceof Error ? err.message : String(err)}`)
       } finally {
+        generatingSummaryRef.current = false
         setGeneratingSummary(false)
       }
     },
@@ -1065,16 +1195,31 @@ function AudioNotesApp() {
   const handleRefineTranscript = useCallback(async () => {
     const rec = currentRecordRef.current
     if (!rec || refining) return
+    const allAlreadyRefined =
+      rec.segments.filter((s) => s.rawText.trim()).length > 0 &&
+      rec.segments.filter((s) => s.rawText.trim()).every((s) => Boolean(s.refinedText?.trim()))
+    const abortCtrl = new AbortController()
+    refineAbortRef.current?.abort()
+    refineAbortRef.current = abortCtrl
     setRefining(true)
     setRefineProgress('准备精修…')
     try {
-      const map = await refineTranscriptSegments(rec, settingsRef.current.customGlossary, (done, total) => {
-        setRefineProgress(`精修中 ${done}/${total}`)
-      })
+      const map = await refineTranscriptSegments(
+        rec,
+        settingsRef.current.customGlossary,
+        (done, total) => {
+          if (!abortCtrl.signal.aborted) {
+            setRefineProgress(`精修中 ${done}/${total}`)
+          }
+        },
+        { force: allAlreadyRefined, signal: abortCtrl.signal },
+      )
+      if (abortCtrl.signal.aborted) return
+      const latest = currentRecordRef.current?.id === rec.id ? currentRecordRef.current : rec
       const next: AudioNoteRecord = {
-        ...rec,
+        ...latest,
         refinedAt: new Date().toISOString(),
-        segments: rec.segments.map((seg) => ({
+        segments: latest.segments.map((seg) => ({
           ...seg,
           ...(map.has(seg.id) ? { refinedText: map.get(seg.id) } : {}),
         })),
@@ -1083,8 +1228,13 @@ function AudioNotesApp() {
       setTranscriptMode('refined')
       showToast('精修可读版已生成（原始逐字稿已完整保留）')
     } catch (err) {
-      showToast(`精修失败：${err instanceof Error ? err.message : String(err)}`)
+      if (!abortCtrl.signal.aborted) {
+        showToast(`精修失败：${err instanceof Error ? err.message : String(err)}`)
+      }
     } finally {
+      if (refineAbortRef.current === abortCtrl) {
+        refineAbortRef.current = null
+      }
       setRefining(false)
       setRefineProgress('')
     }
@@ -1096,6 +1246,14 @@ function AudioNotesApp() {
       qaAbortRef.current = null
     }
     setAskingQa(false)
+    setStreamingReply('')
+    setStreamingReasoning('')
+    setQaLiveActivity(null)
+  }, [])
+
+  const handleModelChange = useCallback((next: DuiModelSelection) => {
+    setSelectedModel(next)
+    saveAudioModel(next)
   }, [])
 
   const handleAsk = useCallback(
@@ -1111,6 +1269,11 @@ function AudioNotesApp() {
       setQaError(null)
       setAskingQa(true)
       setStreamingReply('')
+      setStreamingReasoning('')
+      setQaLiveActivity({
+        phase: 'thinking',
+        detail: scope === 'global' ? '正在检索全部历史录音…' : '正在分析逐字稿…',
+      })
 
       // Resolve or create active QA session matching the target scope
       let targetSession = qaSessionsRef.current.find((s) => s.id === activeQaSessionId) || null
@@ -1168,7 +1331,13 @@ function AudioNotesApp() {
           history: historyBefore,
           model: selectedModel,
           signal: abortController.signal,
-          onDelta: (full) => setStreamingReply(full),
+          onDelta: (full) => {
+            setStreamingReply(full)
+            setQaLiveActivity(null)
+          },
+          onReasoningDelta: (fullReasoning) => {
+            setStreamingReasoning(fullReasoning)
+          },
         })
         const assistantTurn: QaTurn = {
           id: makeId('a'),
@@ -1201,6 +1370,8 @@ function AudioNotesApp() {
         }
         setAskingQa(false)
         setStreamingReply('')
+        setStreamingReasoning('')
+        setQaLiveActivity(null)
       }
     },
     [askingQa, qaScope, contextChips, activeQaSessionId, selectedModel, persistQaSessions, showToast],
@@ -1296,16 +1467,17 @@ function AudioNotesApp() {
           }
         : {}),
     }))
-    if (askingQa && streamingReply) {
+    if (askingQa) {
       list.push({
         id: 'streaming-reply',
         role: 'assistant',
         text: streamingReply,
+        ...(streamingReasoning ? { reasoning: streamingReasoning } : {}),
         streaming: true,
       })
     }
     return list
-  }, [activeQaSession, askingQa, streamingReply])
+  }, [activeQaSession, askingQa, streamingReply, streamingReasoning])
 
   const handleDelegateToDsh = useCallback(async () => {
     const rec = currentRecordRef.current
@@ -1424,136 +1596,161 @@ function AudioNotesApp() {
       />
 
       {/* Unified 44px Topbar */}
-      <header className="an-topbar dsh-unified-topbar">
-        <div className="an-topbar-left">
-          <button
-            type="button"
-            className="an-icon-btn"
-            onClick={() => setShowLeftPane((v) => !v)}
-            title={showLeftPane ? '收起记录栏' : '展开记录栏'}
-            aria-label={showLeftPane ? '收起记录栏' : '展开记录栏'}
-          >
-            {showLeftPane ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
-          </button>
+      <AppTopbar
+        className="an-topbar dsh-unified-topbar"
+        left={
+          <>
+            <UiButton
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon={showLeftPane ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+              onClick={() => setShowLeftPane((v) => !v)}
+              title={showLeftPane ? '收起记录栏' : '展开记录栏'}
+              aria-label={showLeftPane ? '收起记录栏' : '展开记录栏'}
+            />
 
-          {!showNewStage && currentRecord ? (
-            <div className="an-title-wrap">
-              {editingTitle ? (
-                <input
-                  type="text"
-                  className="an-title-input"
-                  value={titleDraft}
-                  onChange={(e) => setTitleDraft(e.target.value)}
-                  onBlur={() => {
-                    const trimmed = titleDraft.trim()
-                    if (trimmed && trimmed !== currentRecord.title) {
-                      void persistRecord({ ...currentRecord, title: trimmed })
-                    }
-                    setEditingTitle(false)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur()
-                    if (e.key === 'Escape') setEditingTitle(false)
-                  }}
-                  autoFocus
-                />
-              ) : (
-                <button
-                  type="button"
-                  className="an-title-btn"
-                  onClick={() => {
-                    setTitleDraft(currentRecord.title)
-                    setEditingTitle(true)
-                  }}
-                  title="点击重命名听记"
-                >
-                  {isCurrentLive && <span className="an-live-dot" />}
-                  <span>{currentRecord.title}</span>
-                </button>
-              )}
-              <span className="an-topbar-meta">{sourceTag}</span>
-            </div>
-          ) : (
-            <div className="an-brand">
-              <Radio size={15} strokeWidth={2} />
-              <span>听记</span>
-            </div>
-          )}
-        </div>
-
-        <div className="an-topbar-right">
-          {!showNewStage && currentRecord && (
-            <>
-              <button
-                type="button"
-                className="an-btn an-btn-ghost an-btn-xs"
-                onClick={handleSaveToSuiji}
-                title="一键静默存入随记 Obsidian 知识库"
-              >
-                <BookMarked size={13} />
-                <span>存入随记</span>
-              </button>
-              <div className="an-export-wrap">
-                <button
-                  type="button"
-                  className="an-btn an-btn-ghost an-btn-xs"
-                  onClick={() => setExportMenuOpen((v) => !v)}
-                >
-                  <Download size={13} />
-                  <span>导出</span>
-                </button>
-                {exportMenuOpen && (
-                  <div className="an-dropdown-menu" onMouseLeave={() => setExportMenuOpen(false)}>
-                    <button type="button" onClick={() => void handleExportFile('md')}>
-                      <Download size={13} />
-                      <span>导出 Markdown（要点 + 逐字稿）</span>
-                    </button>
-                    <button type="button" onClick={() => void handleExportFile('srt')}>
-                      <FileAudio size={13} />
-                      <span>导出 SRT 字幕</span>
-                    </button>
-                    {currentRecord.relAudioPath && (
-                      <button type="button" onClick={() => void handleRevealAudio()}>
-                        <FolderOpen size={13} />
-                        <span>在 Finder 中查看音频原件</span>
-                      </button>
-                    )}
-                  </div>
+            {!showNewStage && currentRecord ? (
+              <div className="an-title-wrap">
+                {editingTitle ? (
+                  <input
+                    type="text"
+                    className="an-title-input"
+                    value={titleDraft}
+                    onChange={(e) => setTitleDraft(e.target.value)}
+                    onBlur={() => {
+                      const trimmed = titleDraft.trim()
+                      if (trimmed && trimmed !== currentRecord.title) {
+                        void persistRecord({ ...currentRecord, title: trimmed })
+                      }
+                      setEditingTitle(false)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur()
+                      if (e.key === 'Escape') setEditingTitle(false)
+                    }}
+                    autoFocus
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="an-title-btn"
+                    onClick={() => {
+                      setTitleDraft(currentRecord.title)
+                      setEditingTitle(true)
+                    }}
+                    title="点击重命名听记"
+                  >
+                    {isCurrentLive && <span className="an-live-dot" />}
+                    <span>{currentRecord.title}</span>
+                  </button>
                 )}
+                <UiBadge tone={isCurrentLive ? 'danger' : 'neutral'} size="sm" className="an-topbar-meta">
+                  {sourceTag}
+                </UiBadge>
               </div>
-              <span className="an-topbar-sep" aria-hidden="true" />
-            </>
-          )}
+            ) : (
+              <div className="an-brand">
+                <Radio size={15} strokeWidth={2} />
+                <span>听记</span>
+              </div>
+            )}
+          </>
+        }
+        right={
+          <>
+            {!showNewStage && currentRecord && (
+              <div className="an-export-wrap" ref={exportMenuRef}>
+                <UiButton
+                  variant="ghost"
+                  size="xs"
+                  active={exportMenuOpen}
+                  icon={<Download size={13} />}
+                  aria-haspopup="menu"
+                  aria-expanded={exportMenuOpen}
+                  onClick={() => setExportMenuOpen((v) => !v)}
+                  title="导出听记或存入随记知识库"
+                >
+                  导出
+                </UiButton>
+                {exportMenuOpen &&
+                  exportMenuPos &&
+                  typeof document !== 'undefined' &&
+                  createPortal(
+                    <div
+                      ref={exportPortalRef}
+                      className="an-dropdown-menu dui-root"
+                      role="menu"
+                      style={{
+                        top: `${exportMenuPos.top}px`,
+                        left: `${exportMenuPos.left}px`,
+                        maxHeight: `${exportMenuPos.maxHeight}px`,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setExportMenuOpen(false)
+                          void handleSaveToSuiji()
+                        }}
+                      >
+                        <BookMarked size={13} />
+                        <span>存入「随记」知识库</span>
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => void handleExportFile('md')}>
+                        <Download size={13} />
+                        <span>导出 Markdown（要点 + 逐字稿）</span>
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => void handleExportFile('srt')}>
+                        <FileAudio size={13} />
+                        <span>导出 SRT 字幕</span>
+                      </button>
+                      {currentRecord.relAudioPath && (
+                        <button type="button" role="menuitem" onClick={() => void handleRevealAudio()}>
+                          <FolderOpen size={13} />
+                          <span>在 Finder 中查看音频原件</span>
+                        </button>
+                      )}
+                    </div>,
+                    document.body,
+                  )}
+              </div>
+            )}
 
-          <button
-            type="button"
-            className="an-btn an-btn-ghost an-btn-xs"
-            onClick={() => void window.DSHApp?.floating?.toggle()}
-            title="呼出或收起迷你悬浮胶囊 (Alt+Shift+T)"
-          >
-            <Mic size={13} />
-            <span>悬浮胶囊</span>
-          </button>
+            {!embedded && (
+              <UiButton
+                variant="ghost"
+                size="xs"
+                icon={<Mic size={13} />}
+                onClick={() => void window.DSHApp?.floating?.toggle()}
+                title="呼出或收起迷你悬浮胶囊 (Alt+Shift+T)"
+              >
+                悬浮胶囊
+              </UiButton>
+            )}
 
-          <button
-            type="button"
-            className="an-icon-btn"
-            onClick={() => {
-              if (showNewStage && !showRightPane) {
-                setStudioTab('qa')
-                setQaScope('global')
-                setShowRightPane(true)
-              } else {
-                setShowRightPane((v) => !v)
-              }
-            }}
-            title={showRightPane ? '收起 AI 面板' : '展开 AI 面板'}
-            aria-label={showRightPane ? '收起 AI 面板' : '展开 AI 面板'}
-          >
-            {showRightPane ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-          </button>
-        </div>
-      </header>
+            <UiButton
+              variant="ghost"
+              size="sm"
+              iconOnly
+              active={showRightPane}
+              icon={showRightPane ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+              onClick={() => {
+                if (showNewStage && !showRightPane) {
+                  setStudioTab('qa')
+                  setQaScope('global')
+                  setShowRightPane(true)
+                } else {
+                  setShowRightPane((v) => !v)
+                }
+              }}
+              title={showRightPane ? '收起 AI 面板' : '展开 AI 面板'}
+              aria-label={showRightPane ? '收起 AI 面板' : '展开 AI 面板'}
+            />
+          </>
+        }
+      />
 
       {/* Main 3-pane Workspace */}
       <div className="an-workspace">
@@ -1733,6 +1930,7 @@ function AudioNotesApp() {
               }
               messages={chatMessages}
               isRunning={askingQa}
+              liveActivity={qaLiveActivity}
               elapsedSec={qaElapsedSec}
               lastError={qaError}
               contextChips={contextChips}
@@ -1819,7 +2017,7 @@ function AudioNotesApp() {
                 )
                 await persistQaSessions(next)
               }}
-              onModelChange={setSelectedModel}
+              onModelChange={handleModelChange}
               onRemoveContextChip={(id) => {
                 setContextChips((prev) => prev.filter((c) => c.id !== id))
               }}

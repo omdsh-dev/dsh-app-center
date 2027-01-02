@@ -2,7 +2,9 @@ import React, { useMemo } from 'react'
 import {
   ArrowUpRight,
   CheckSquare,
+  FileText,
   Globe,
+  ListChecks,
   Loader2,
   MessageSquare,
   Quote,
@@ -13,13 +15,18 @@ import {
 import {
   AgentOutputView,
   MarkdownRich,
+  UiButton,
+  UiEmptyState,
+  UiSegmented,
   UiSelect,
+  UiTabs,
   type ChatMessage,
   type CitationTarget,
   type ContextChipItem,
   type DuiModelSelection,
   type HistoryScopeFilterOption,
   type HistorySessionItem,
+  type LiveActivityState,
   type QuickPromptItem,
 } from 'dsh-app-center-ui'
 import {
@@ -40,6 +47,7 @@ export interface AiStudioPaneProps {
   threadTitle: string
   messages: ChatMessage[]
   isRunning: boolean
+  liveActivity?: LiveActivityState | null
   elapsedSec: number
   lastError: string | null
   contextChips: ContextChipItem[]
@@ -91,6 +99,7 @@ export function AiStudioPane({
   threadTitle,
   messages,
   isRunning,
+  liveActivity,
   elapsedSec,
   lastError,
   contextChips,
@@ -131,33 +140,60 @@ export function AiStudioPane({
 
   return (
     <section className="an-studio" aria-label="AI 智囊面板">
-      <div className="an-studio-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'summary'}
-          className={`an-studio-tab${activeTab === 'summary' ? ' is-active' : ''}`}
-          onClick={() => onTabChange('summary')}
-        >
-          <Sparkles size={13.5} />
-          <span>要点纪要</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'qa'}
-          className={`an-studio-tab${activeTab === 'qa' ? ' is-active' : ''}`}
-          onClick={() => onTabChange('qa')}
-        >
-          <MessageSquare size={13.5} />
-          <span>AI 提问</span>
-        </button>
-      </div>
+      <UiTabs
+        variant="underline"
+        size="sm"
+        className="an-studio-tabs"
+        ariaLabel="AI 智囊模式"
+        value={activeTab}
+        onChange={(id) => onTabChange(id as 'summary' | 'qa')}
+        items={[
+          { id: 'summary', label: '要点纪要', icon: <ListChecks size={13.5} /> },
+          { id: 'qa', label: 'AI 提问', icon: <MessageSquare size={13.5} /> },
+        ]}
+        right={
+          activeTab === 'qa' && record ? (
+            <div className="an-qa-header-controls">
+              <UiSegmented
+                size="sm"
+                ariaLabel="提问范围"
+                value={qaScope}
+                onChange={(id) => onScopeChange(id as 'current' | 'global')}
+                items={[
+                  { id: 'current', label: '当前' },
+                  {
+                    id: 'global',
+                    label: '全部',
+                    icon: <Globe size={11.5} />,
+                    title: '跨全部历史录音检索问答',
+                  },
+                ]}
+              />
+              <UiButton
+                variant="ghost"
+                size="xs"
+                iconOnly
+                className="an-delegate-icon-btn"
+                disabled={delegating}
+                icon={<ArrowUpRight size={13.5} />}
+                onClick={onDelegateToDsh}
+                title="委派给 DSH 主会话进行深度研究"
+                aria-label="委派给 DSH 主会话"
+              />
+            </div>
+          ) : undefined
+        }
+      />
 
       {activeTab === 'summary' ? (
         <div className="an-summary-panel">
           {!record ? (
-            <div className="an-empty-mini">选择或录制一条听记后，即可按场景一键提炼要点、时间轴与待办。</div>
+            <UiEmptyState
+              compact
+              icon={<FileText size={18} strokeWidth={1.7} />}
+              title="等待选择听记"
+              description="选择或录制一条听记后，即可按场景一键提炼要点、时间轴与待办。"
+            />
           ) : (
             <>
               <div className="an-summary-controls">
@@ -169,19 +205,16 @@ export function AiStudioPane({
                     onChange={(val) => onTemplateChange(val as SummaryTemplateId)}
                   />
                 </div>
-                <button
-                  type="button"
-                  className="an-btn an-btn-primary an-btn-sm"
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  loading={generatingSummary}
+                  icon={!generatingSummary ? <RefreshCw size={13} /> : undefined}
                   disabled={generatingSummary || record.segments.length === 0}
                   onClick={() => onGenerateSummary(activeTemplate)}
                 >
-                  {generatingSummary ? (
-                    <Loader2 size={13} className="an-spin" />
-                  ) : (
-                    <RefreshCw size={13} />
-                  )}
-                  <span>{summaryDoc ? '重新生成' : '生成要点'}</span>
-                </button>
+                  {summaryDoc ? '重新生成' : '生成要点'}
+                </UiButton>
               </div>
 
               <div className="an-summary-scroll">
@@ -191,23 +224,23 @@ export function AiStudioPane({
                     <span>正在分析逐字稿并按模板提炼结构化纪要…</span>
                   </div>
                 ) : !summaryDoc ? (
-                  <div className="an-summary-placeholder">
-                    <p>
-                      当前场景：<strong>{SUMMARY_TEMPLATES.find((t) => t.id === activeTemplate)?.label}</strong>
-                    </p>
-                    <p className="an-muted">
-                      {SUMMARY_TEMPLATES.find((t) => t.id === activeTemplate)?.description}
-                    </p>
-                    <button
-                      type="button"
-                      className="an-btn an-btn-primary"
-                      disabled={record.segments.length === 0}
-                      onClick={() => onGenerateSummary(activeTemplate)}
-                    >
-                      <Sparkles size={14} />
-                      <span>立即提炼要点纪要</span>
-                    </button>
-                  </div>
+                  <UiEmptyState
+                    compact
+                    icon={<ListChecks size={18} strokeWidth={1.7} />}
+                    title={`当前场景：${SUMMARY_TEMPLATES.find((t) => t.id === activeTemplate)?.label || '通用纪要'}`}
+                    description={SUMMARY_TEMPLATES.find((t) => t.id === activeTemplate)?.description}
+                    action={
+                      <UiButton
+                        variant="primary"
+                        size="sm"
+                        icon={<Sparkles size={14} />}
+                        disabled={record.segments.length === 0}
+                        onClick={() => onGenerateSummary(activeTemplate)}
+                      >
+                        立即提炼要点纪要
+                      </UiButton>
+                    }
+                  />
                 ) : (
                   <div className="an-summary-content">
                     {summaryDoc.overview && (
@@ -334,42 +367,6 @@ export function AiStudioPane({
         </div>
       ) : (
         <div className="an-qa-panel">
-          {record && (
-            <div className="an-qa-scope-bar">
-              <div className="an-seg-switcher" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={qaScope === 'current'}
-                  className={`an-seg-tab${qaScope === 'current' ? ' is-active' : ''}`}
-                  onClick={() => onScopeChange('current')}
-                >
-                  当前听记
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={qaScope === 'global'}
-                  className={`an-seg-tab${qaScope === 'global' ? ' is-active' : ''}`}
-                  onClick={() => onScopeChange('global')}
-                >
-                  <Globe size={12} />
-                  <span>跨全部录音</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                className="an-btn an-btn-ghost an-btn-xs"
-                disabled={delegating}
-                onClick={onDelegateToDsh}
-                title="委派给 DSH 主会话进行联网核查或长文写作"
-              >
-                <span>委派 DSH</span>
-                <ArrowUpRight size={12} />
-              </button>
-            </div>
-          )}
-
           <div className="an-agent-host">
             <AgentOutputView
               mode="chat"
@@ -399,6 +396,7 @@ export function AiStudioPane({
               quickPrompts={qaScope === 'global' ? QUICK_PROMPTS_GLOBAL : QUICK_PROMPTS_CURRENT}
               onCitationClick={onCitationClick}
               isRunning={isRunning}
+              liveActivity={liveActivity}
               elapsedSec={elapsedSec}
               lastError={lastError}
               contextChips={contextChips}

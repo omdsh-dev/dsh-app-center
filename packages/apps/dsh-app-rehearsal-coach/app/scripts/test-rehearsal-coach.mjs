@@ -19,6 +19,7 @@ import { deflateRawSync } from 'node:zlib'
 import {
   analyzeSpeechTurn,
   buildObsidianReportMarkdown,
+  comparePerceptualGrids,
   computeLiveMicroHint,
   computeVisualFingerprint,
   detectSlideChange,
@@ -31,7 +32,14 @@ import {
   splitFillerHighlights,
   updateCoveredTalkingPoints,
 } from '../src/analytics.ts'
-import { analyzeProjectRepoWithAgent, buildCoachSystemPrompt } from '../src/coach-engine.ts'
+import {
+  analyzeProjectRepoWithAgent,
+  buildCoachSystemPrompt,
+  evaluateRehearsalScorecard,
+  extractJsonObject,
+  generateCoachReplyStream,
+  sliceTurnsPreservingPrefixCache,
+} from '../src/coach-engine.ts'
 import {
   ocrPagesToSlides,
   parseDocxBytes,
@@ -869,5 +877,125 @@ test('coach-engine, storage local cache & list-reports enforce strict context bo
     assert.ok(out.result.reports[0].summary.length <= 400)
   } finally {
     rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test('comparePerceptualGrids ignores tiny clock/cursor noise and detects real slide transitions', () => {
+  const slideA = Array.from({ length: 144 }, (_, i) => (i % 16) * 14)
+  // Simulate 2 cells flickering (clock/cursor) + small +/-3 jitter
+  const slideASlightNoise = slideA.map((v, i) => (i === 15 || i === 31 ? (v + 80) % 255 : Math.min(255, v + 2)))
+  const noChange = comparePerceptualGrids(slideA, slideASlightNoise, 0.14, 14)
+  assert.equal(noChange.changed, false, `minor screen flicker should not trigger Vision LLM (diffRatio=${noChange.diffRatio})`)
+
+  // Simulate switching to a different slide layout (majority of cells change luminance)
+  const slideB = slideA.map((v, i) => (i < 90 ? (v + 120) % 255 : v))
+  const realFlip = comparePerceptualGrids(slideA, slideB, 0.14, 14)
+  assert.equal(realFlip.changed, true)
+  assert.ok(realFlip.diffRatio > 0.5)
+})
+
+test('generateCoachReplyStream keeps system prompt cache-stable across slide flips & windows turns in chunks', async () => {
+  // Chunked windowing preserves prefix across consecutive turns instead of shifting by 1 every turn
+  const t24 = Array.from({ length: 24 }, (_, i) => i)
+  assert.equal(sliceTurnsPreservingPrefixCache(t24).length, 24)
+  const t25 = Array.from({ length: 25 }, (_, i) => i)
+  const t28 = Array.from({ length: 28 }, (_, i) => i)
+  assert.equal(sliceTurnsPreservingPrefixCache(t25)[0], 8)
+  assert.equal(sliceTurnsPreservingPrefixCache(t28)[0], 8, 'prefix start must stay pinned at index 8 across turns 25..32')
+
+  // Static system prompt when activeSlide changes
+  const prevWindow = globalThis.window
+  const capturedCalls = []
+  try {
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete(opts) {
+            capturedCalls.push(opts)
+            return { ok: true, text: '请补充你的核心指标。' }
+          },
+        },
+      },
+    }
+
+    const baseCfg = {
+      mode: 'presentation',
+      role: '',
+      strictness: 'senior',
+      language: 'zh',
+      stakeholder: '听众',
+      materialText: '核心演讲大纲内容',
+    }
+    const baseTurns = [
+      { id: 'u1', role: 'user', text: '我讲完第一页了', timestamp: '2026-12-27T08:00:00Z' },
+    ]
+    await generateCoachReplyStream({
+      config: {
+        ...baseCfg,
+        activeSlide: { index: 0, title: '第一页：背景', bullets: ['痛点A'], notes: '', targetSec: 60, spentSec: 10 },
+      },
+      turns: baseTurns,
+      onDelta() {},
+    })
+    await generateCoachReplyStream({
+      config: {
+        ...baseCfg,
+        activeSlide: { index: 1, title: '第二页：架构', bullets: ['方案B'], notes: '', targetSec: 60, spentSec: 10 },
+      },
+      turns: baseTurns,
+      onDelta() {},
+    })
+    assert.equal(capturedCalls.length, 2)
+    assert.equal(capturedCalls[0].system, capturedCalls[1].system, 'system prompt MUST remain identical across slide flips for Prefix Cache hits')
+    assert.ok(capturedCalls[0].messages[0].content.includes('第一页：背景'))
+    assert.ok(capturedCalls[1].messages[0].content.includes('第二页：架构'))
+    assert.equal(capturedCalls[0].reasoningEffort, 'low', 'live voice coach replies should default to low reasoningEffort for snappy TTFT')
+    assert.ok(capturedCalls[0].maxTokens >= 1024, 'maxTokens must be generous enough not to starve reasoning models')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+})
+
+test('extractJsonObject and evaluateRehearsalScorecard parse wrapped JSON and flag fallbackUsed cleanly on error', async () => {
+  assert.deepEqual(
+    extractJsonObject('好的，以下是评分结果：\n```json\n{"overallScore": 88, "grade": "A"}\n```\n祝演练顺利！'),
+    { overallScore: 88, grade: 'A' },
+  )
+  assert.deepEqual(extractJsonObject('前缀说明 {"overallScore": 91} 后缀'), { overallScore: 91 })
+  assert.equal(extractJsonObject('完全不是 JSON'), null)
+
+  const prevWindow = globalThis.window
+  try {
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async complete() {
+            throw new Error('Upstream timeout')
+          },
+        },
+      },
+    }
+    const sc = await evaluateRehearsalScorecard({
+      id: 's_err',
+      title: '测试评分失败标记',
+      mode: 'interview',
+      role: '后端',
+      strictness: 'senior',
+      language: 'zh',
+      stakeholder: '面试官',
+      materialTitle: '',
+      materialText: '',
+      slides: [],
+      talkingPoints: [],
+      turns: [{ id: 'u1', role: 'user', text: '我主导了缓存架构重构。', timestamp: new Date().toISOString() }],
+      durationSec: 45,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    })
+    assert.equal(sc.fallbackUsed, true, 'fallbackUsed must be true when AI evaluation fails')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
   }
 })

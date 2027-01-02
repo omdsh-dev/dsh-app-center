@@ -257,6 +257,7 @@ function isSimpleSaveOnlyInput(text: string): boolean {
 
 export class SuijiSessionManager {
   private autoTag = true
+  private sessionRulesInjected = new Set<string>()
   private sessionCatalogFingerprint = new Map<string, string>()
   private sessionActiveNote = new Map<string, string>()
 
@@ -309,6 +310,12 @@ export class SuijiSessionManager {
       const res = await loader(sessionId, { maxMessages: 80 })
       const normalized = normalizeAgentMessages(res?.messages || [])
       const merged = mergeSessionMessageAttachments(sessionId, normalized)
+      if (merged.length > 0) {
+        this.sessionRulesInjected.add(sessionId)
+        if (!this.sessionCatalogFingerprint.has(sessionId)) {
+          this.sessionCatalogFingerprint.set(sessionId, this.computeCatalogFingerprint())
+        }
+      }
       const stateObj = (res?.state && typeof res.state === 'object' ? res.state : null) as
         | Record<string, unknown>
         | null
@@ -348,14 +355,18 @@ export class SuijiSessionManager {
     if (!api?.createSession) {
       throw new Error('DSH Agent 会话服务未连接，请确认 DeepSeek Harness 正在运行。')
     }
+    const defaultEffort = opts.model?.reasoningEffort || 'low'
     const created = await api.createSession({
-      preset: 'ptc',
+      // Use lightweight `standard` preset (avoids 65KB `run_code` PTC boilerplate on every turn
+      // while keeping direct access to `suiji_exit_and_ingest`, `suiji_extract_source`, `read`, `web_fetch`!)
+      preset: 'standard',
       hidden: true,
       scopeKey: opts.scopeKey || 'vault:global',
       title: formatSessionTitle(opts.title, '随记对话'),
       cwd: this.vault.getVaultDiskPath() || undefined,
       role: 'primary',
       ...(opts.model ? { model: opts.model } : {}),
+      ...(defaultEffort ? { reasoningEffort: defaultEffort } : {}),
     })
     const sid = String(created?.sessionId || created?.id || '')
     if (!sid) throw new Error('无法创建对话会话。')
@@ -382,6 +393,7 @@ export class SuijiSessionManager {
 
   async deleteSession(sessionId: string): Promise<void> {
     clearSessionMessageAttachments(sessionId)
+    this.sessionRulesInjected.delete(sessionId)
     this.sessionCatalogFingerprint.delete(sessionId)
     this.sessionActiveNote.delete(sessionId)
     if (window.DSHApp?.agent?.deleteSession) {
@@ -561,6 +573,10 @@ export class SuijiSessionManager {
       }
     }
 
+    if (waited?.reason === 'blocked') {
+      throw new Error('当前会话本轮被系统中断（blocked），请重试或点击「新建对话」。')
+    }
+
     if (api.updateSession) {
       const preview = stripSystemReminders(waited.replyText || '', { unwrapUserWrapper: false })
         .replace(/\s+/g, ' ')
@@ -600,16 +616,18 @@ export class SuijiSessionManager {
     sessionId?: string | null,
   ): Promise<string> {
     const fingerprint = this.computeCatalogFingerprint()
+    const isFirstTurn = !sessionId || !this.sessionRulesInjected.has(sessionId)
     const prevFingerprint = sessionId ? this.sessionCatalogFingerprint.get(sessionId) : undefined
-    const needsCatalogHeader = !sessionId || prevFingerprint !== fingerprint
+    const catalogChanged = Boolean(!isFirstTurn && prevFingerprint && prevFingerprint !== fingerprint)
 
     if (sessionId) {
+      this.sessionRulesInjected.add(sessionId)
       this.sessionCatalogFingerprint.set(sessionId, fingerprint)
     }
 
     const parts: string[] = []
 
-    if (needsCatalogHeader) {
+    if (isFirstTurn) {
       const allReady = this.vault.getIndex().items.filter((i) => i.status === 'ready')
       const catalogLines = allReady
         .slice(0, 40)
@@ -626,6 +644,15 @@ export class SuijiSessionManager {
           vaultPath: externalVaultPath,
         }),
       )
+    } else if (catalogChanged) {
+      const allReady = this.vault.getIndex().items.filter((i) => i.status === 'ready')
+      const recentUpdated = allReady
+        .slice(0, 6)
+        .map((it) => `[[${it.title}]]`)
+        .join('、')
+      parts.push(
+        `【工作区目录已更新】当前共 ${allReady.length} 篇笔记（最近更新：${recentUpdated || '无'}）。`,
+      )
     }
 
     // Active note: include concise body only on first reference or when active note changed
@@ -637,7 +664,7 @@ export class SuijiSessionManager {
     if (normalizedActiveId && !attachments.some((a) => a.noteId === normalizedActiveId)) {
       const activeItem = this.vault.getItemById(normalizedActiveId)
       if (activeItem) {
-        if (needsCatalogHeader || prevActiveId !== normalizedActiveId) {
+        if (isFirstTurn || prevActiveId !== normalizedActiveId) {
           const body = await this.vault.getNoteContent(activeItem)
           parts.push(
             `【当前阅读笔记：[[${activeItem.title}]] (${activeItem.notePath})】\n${body.slice(0, 4500)}`,
@@ -657,13 +684,15 @@ export class SuijiSessionManager {
 
     // Keep simple save / URL commands fast — skip heavy snippet retrieval!
     if (!isSimpleSaveOnlyInput(userText)) {
+      const hasFocusedContext = Boolean(activeNoteId || attachments.length > 0)
       const retrieved = await this.vault.retrieveRelevantNotes(userText, {
-        maxItems: attachments.length > 0 ? 2 : needsCatalogHeader ? 4 : 3,
-        maxChars: attachments.length > 0 ? 5000 : needsCatalogHeader ? 10000 : 6000,
+        maxItems: hasFocusedContext ? 2 : isFirstTurn ? 4 : 3,
+        maxChars: hasFocusedContext ? 4500 : isFirstTurn ? 9000 : 5500,
+        minScore: hasFocusedContext ? 3 : 1,
       })
       const retrievedBlocks = retrieved
         .filter((r) => r.item.id !== activeNoteId && !attachments.some((a) => a.noteId === r.item.id))
-        .map((r) => `=== [[${r.item.title}]] ===\n${r.content.slice(0, 2600)}`)
+        .map((r) => `=== [[${r.item.title}]] ===\n${r.content.slice(0, 2400)}`)
         .join('\n\n')
       if (retrievedBlocks) {
         parts.push(`【相关笔记片段】\n${retrievedBlocks}`)

@@ -1,6 +1,6 @@
 ---
 name: dsh-app-builder
-description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本）的精简实战入口与按需配方库。覆盖 Fast-Track 智能闸门、统一 44px 顶栏、SQLite 优先大数据存储、单 Loop 与两层 AI/Token 护栏、保原文入库、DeepSeek OCR/Search API、免手动 VAD 语音、Skill 渐进式能力暴露（dsh-app-<appId> + app_center_call）、dsh-app-center-ui 积木库、新手友好 UI/UX 铁律及 6 大内置示范样本路由索引。
+description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本）的精简实战入口与按需配方库。覆盖 Fast-Track 智能闸门、统一 44px 顶栏、全局无框细滚动条与克制动效、SQLite 优先大数据存储、单 Loop 与极速 Q&A（minimal + reasoningEffort: 'low'）、Agentic 委派（delegate_to_dsh）、LLM 推荐卡片、Bridge /v1/system/file 多媒体 Range 流式传输、保原文入库、DeepSeek OCR/Search API、免手动 VAD 语音、Skill 渐进式能力暴露（dsh-app-<appId> + app_center_call）、dsh-app-center-ui 全套统一原语及 7 大内置示范样本路由索引。
 ---
 
 # DSH App Builder 实战速查（积木架 + 示范样本）
@@ -33,29 +33,30 @@ description: DSH App Center 创建与迭代 macOS APP（积木架 + 示范样本
 | 参考文件 | 何时读取 | 核心内容 |
 |---|---|---|
 | `references/01-windows-and-frameless.md` | 做统一顶栏、独立窗、悬浮窗、托盘、桌面组件或 `preCapture` 热键时 | 单行 `44px` 顶栏与安全边距、`displayMode: "floating"`、浮窗零双重描边铁律、越界弹窗裁剪 |
-| `references/02-files-and-components.md` | 选 `dsh-app-center-ui` 积木、做流式对话、持久存储/SQLite、设置或截图动作时 | 全部 UI 积木目录、`createBridgeStreamTracker`、`createVersionedAppStore`、**`node:sqlite` 大数据存储配方**、声明式 `settings`、开放截图协议、文件/网络/GenUI |
-| `references/03-ai-voice-and-quick-edit.md` | 接 AI、DeepSeek OCR/Search、免手动 VAD 语音、对外能力暴露或 DSH 委派时 | **单 Loop 反模式清单**、保原文入库与 Token 护栏、两层 AI、DeepSeek `ocr`/`search`、Auto-VAD `stt.*AutoListen`、Skill 化能力暴露（`dsh-app-<appId>` + `app_center_call`） |
-| `references/04-uiux-and-interaction-patterns.md` | 设计首屏布局、表单控件、图标、分栏、画布、进度/弹窗或做交付前自检时 | 新手友好冷静首屏、零原生 `<select>` / 内层焦点环、分步进度与静默自动保存、拖拽复位与 Portal 防裁切弹层、视觉 QA |
-| `references/05-builtin-reference-samples.md` | 构建与内置 6 大旗舰应用相似的新 APP 时 | **6 大内置示范样本精确文件索引**（随记/论文阅读/实战演练/智流/智能截图/执行悬浮窗） |
+| `references/02-files-and-components.md` | 选 `dsh-app-center-ui` 统一原语、做流式对话、持久存储/SQLite、多媒体流式加载、设置或截图动作时 | 完整 UI 原语目录（`AppTopbar`/`AppSidebar`/`SidebarListItem`/`UiButton`/`UiBadge`/`UiSegmented`/`UiTabs`/`UiEmptyState`/`UiSectionHeader`/`UiRecommendationGrid` `list` vs `card`/`WorkflowDagCanvas`/`AgentOutputView` `resolveImageUrl`）、无框滚动条与动效令牌、`createBridgeStreamTracker`、`createVersionedAppStore`、**`node:sqlite` 大数据存储配方**、**Bridge `/v1/system/file` 多媒体 + Range 流式**、声明式 `settings`、开放截图协议 |
+| `references/03-ai-voice-and-quick-edit.md` | 接 AI、极速问答、Agentic 委派、LLM 智能推荐、DeepSeek OCR/Search、免手动 VAD 语音或对外能力暴露时 | **单 Loop 反模式清单**、**`preset: 'minimal'` + `reasoningEffort: 'low'` 极速 Q&A**、**Agentic 委派范式（`delegate_to_dsh`，零手工表单弹窗）**、**LLM 缓存可刷新推荐**、保原文入库与 Token 护栏、DeepSeek `ocr`/`search`、Auto-VAD `stt.*AutoListen`、Skill 化能力暴露（`dsh-app-<appId>` + `app_center_call`） |
+| `references/04-uiux-and-interaction-patterns.md` | 设计首屏布局、无框滚动条、侧栏激活态、表单控件、图标、分栏、推荐列表或交付前自检时 | 新手友好冷静首屏、全局无边框细滚动条、冷静侧栏激活态与按钮克制、反廉价顶栏/抽屉/推荐卡纪律、零原生 `<select>` / 内层焦点环、分步进度与静默自动保存、拖拽复位与 Portal 防裁切弹层、视觉 QA |
+| `references/05-builtin-reference-samples.md` | 构建与内置 7 大旗舰应用相似的新 APP 时 | **7 大内置示范样本精确文件索引**（随记/论文阅读/实战演练/智流/智能截图/执行悬浮窗/听记）与跨 APP 能力速查表 |
 
 ## 3. 核心生产铁律（每次构建默认继承）
 
 1. **统一单行 `44px` 顶栏 & 浮窗零双重描边**：
    - 主视图使用唯一 `44px` `.dsh-topbar`（React 用 `initUnifiedTopbar()`），适配 `--dsh-host-right-inset`（侧栏）与 `--dsh-safe-top-left: 78px` / `--dsh-safe-top-right: 48px`（独立 `hiddenInset` 窗），**严禁双层叠顶栏**。
    - 悬浮窗内层填满 `100% × 100%`、`border-radius: 10px; border: 0; box-shadow: none`（不与 Helper `FloatingContainerView` 双重描边），每态保留 `×` 关闭与 `Esc` 退出。
-2. **新手友好冷静首屏 & 干净控件**：
+2. **新手友好冷静首屏、无框细滚动条与反廉价 UI 纪律**：
    - 首屏右侧 AI/检查器抽屉**默认收起**；每视图严格 **1 个实心主 CTA**；主页不放双竞争输入框；用自然语言替代内部术语（`CUA`/`DAG`/`Playbook`/`/hf`/`#`）。
-   - **零原生 `<select>`**（一律用 `UiSelect`）；输入框重置内层 `:focus`/`:focus-visible`（仅外层 `:focus-within`）；交互 chrome 加 `user-select: none`；UI 图标用 `lucide-react`（描边 SVG 必带 `fill="none"`）；严禁左侧彩条、弹簧过冲与「已连接 DSH」状态条。
-   - **进度清晰、静默保存与防卡死/防裁切**：异步入库/OCR/批处理展示逐项分步进度；自动保存编辑器走防抖静默落盘（**严禁反复弹「已保存」toast，仅失败报错**）；拖拽遮罩禁被子元素 `stopPropagation()` 截断且在 `drop`/`dragend`/`blur` 必复位；窄栏下拉/弹层用 `createPortal(..., document.body)` + `fixed` 视口夹紧。
-3. **复用积木 & 大数据优先 SQLite**：
-   - 流式会话监听一律用 `createBridgeStreamTracker`（**严禁手写 WS 帧解析器**）；
-   - **三级存储分层**：UI 偏好走 `scopedStorageKey(appId, key)`（`localStorage`）；小体量配置/列表走 `createVersionedAppStore`（`<appDir>/data/*.json`）；**大规模/结构化数据**（> 数百条记录、日志、历史、全文检索索引、分块、截图元数据、遥测）**优先用 Node 22+ 内置 `node:sqlite` `DatabaseSync` + WAL** 存 `<appDir>/data/<name>.db`（参数化查询 + 索引，`data/` 保留在 `.gitignore`），严禁硬塞大 JSON/TXT/CSV 或 `localStorage`；用户配置声明在 `app.json` `settings` + `DSHApp.settings.get()`；
-   - 分栏用无上限 `ResizablePanel`（默认左 `280px` / 右 `440px`），对话用 `ChatComposer` + `AgentOutputView`（内置划词引用、Portal 历史抽屉与 GenUI），流程图用 `WorkflowDagCanvas` + `runWorkflowDag`。
-4. **单 Loop + 保原文入库 + 严格 Token 护栏 + 官方工具 API**：
-   - **无状态任务**（翻译/摘要/标签/分类/提取/单次 JSON）→ 严格用 `DSHApp.llm.complete/stream`（零会话创建、内置 FIFO 并发队列与 JSON 3 次纠偏）；轻量元信息/打标**采样输入 ≤ 3,000 字**并显式设 **`maxTokens: 300–450`**，无需调用时直接跳过（0 费用）；
+   - **全局无框细滚动条与克制动效**：`dsh-app-center-ui/styles.css` 与 `sdk/dsh-ui.css` 已提供全局 `6px` 透明无轨细滚动条（悬停显现圆角滑块，横向条用 `.dui-scroll-hidden`）与 `140–180ms cubic-bezier(0.2, 0, 0, 1)` 零过冲动效，**严禁应用自写灰底带框滚动条覆盖**。
+   - **冷静原生激活态 & 反双叠/三重装饰**：侧栏选中行用 `SidebarListItem` 无边框柔和填充（`--dui-bg-active`，禁刺眼蓝框）；窄侧栏底操作用克制 `UiButton variant="secondary"`；分段切换用 `UiSegmented`（禁黑框）；右抽屉展开时主栏禁留重复/被遮挡的开关按钮、抽屉内禁叠双标题栏；窄侧栏推荐列表必用 `UiRecommendationGrid variant="list"`（禁在上方放灰框引导盒、禁叠「分类胶囊 + `↗` + 按钮」三重装饰，宽画布用 `variant="card"`）；已完成导入浮条禁盖住主阅读正文。
+   - **干净控件与体验底线**：**零原生 `<select>`**（用 `UiSelect`）、零内层输入框焦点环（仅外层 `:focus-within`）、交互 chrome 加 `user-select: none`、图标用 `lucide-react`（描边 SVG 必带 `fill="none"`）、严禁左侧彩条与「已连接 DSH」状态条；异步任务展示逐项分步进度、自动保存静默落盘（error-only toast）、拖拽遮罩在 `drop`/`dragend`/`blur` 必复位、窄栏弹层用 `createPortal(..., document.body)` + `fixed` 视口夹紧。
+3. **复用全套 `dsh-app-center-ui` 统一原语、多媒体流式加载 & 大数据优先 SQLite**：
+   - 统一优先复用 `AppTopbar`、`AppSidebar`、`SidebarListItem`、`UiButton`、`UiBadge`、`UiSegmented`、`UiTabs`、`UiEmptyState`、`UiSectionHeader`、`UiRecommendationGrid`/`UiRecommendationCard`（`list` / `card`）、`UiSelect`/`UiSwitch`/`UiInput`/`UiNumberInput`、`ResizablePanel`、`ChatComposer`、`AgentOutputView`（支持 `resolveImageUrl` 本地/库内插图）、`MarkdownRich`、`WorkflowDagCanvas`（带 `fitKey` 自动居中适配 + 拖拽平移 + 光标锚定缩放）与 `createBridgeStreamTracker`（**严禁手写 WS 解析器**）；
+   - 本地图片/音频/视频/PDF 一律走 Bridge `GET/HEAD /v1/system/file`（`DSHApp.system.getFileUrlSync` / `getFileUrl`，支持最高 512 MiB 与 HTTP `206 Range` 拖动播控，免 base64 膨胀）；
+   - **三级存储分层**：UI 偏好走 `scopedStorageKey(appId, key)`；小体量配置/列表走 `createVersionedAppStore`（`<appDir>/data/*.json`）；**大规模/结构化数据**（> 数百条记录、日志、历史、全文检索索引、分块、截图元数据、遥测）**优先用 Node 22+ 内置 `node:sqlite` `DatabaseSync` + WAL** 存 `<appDir>/data/<name>.db`（参数化查询 + 索引，`data/` 保留在 `.gitignore`），严禁硬塞大 JSON/TXT/CSV 或 `localStorage`；用户配置声明在 `app.json` `settings` + `DSHApp.settings.get()`。
+4. **单 Loop + 极速 Q&A + Agentic 委派 + LLM 推荐 + Token 护栏**：
+   - **无状态任务**（翻译/摘要/标签/分类/提取/单次 JSON/智能推荐）→ 严格用 `DSHApp.llm.complete/stream`（加 `role: 'auxiliary', reasoningEffort: 'low'`，零会话创建、内置 FIFO 并发队列与 JSON 3 次纠偏）；轻量元信息/打标**采样输入 ≤ 3,000 字**并设 **`maxTokens: 300–450`**（无需时 0 费用跳过）；AI 推荐走 `DSHApp.llm.complete` + `localStorage` 缓存 + `换一批` 强制刷新；
    - **文档/网页入库保原文**：100% 完整保留转换后的 Markdown 原文（**严禁用 AI 摘要覆盖正文**，摘要仅写 frontmatter/元数据）；非 MD 原件同步存入 `attachments/` 并关联；后台 `headless` 入库脚本只向 Agent 返回短回执与首尾摘录（禁灌全文进上下文）；
-   - **文档/图片识别** → 优先 `DSHApp.ocr.recognize`（原生直通 PDF/Word/PPT/图片，无需本地转换脚本）；**联网检索** → `DSHApp.search.web`；**免手动连续语音** → `DSHApp.stt.{start,pause,resume,stop}AutoListen`；
-   - **多轮对话 / 工具型 Agent** → 隐藏标签会话 `DSHApp.agent.createSession({ hidden: true, scopeKey, preset })`（常规问答用 `'standard'`，需工具/代码才用 `'ptc'`）；**严禁在能力处理器内嵌套第二个 Agent Loop**，严禁把已提取全文的本地路径暴露进 prompt 诱发二次解析，严禁每轮重复塞入整段静态上下文破坏 Prefix Cache。
+   - **文档/图片识别** → 优先 `DSHApp.ocr.recognize`（原生直通 PDF/Word/PPT/图片）；**联网检索** → `DSHApp.search.web`；**免手动连续语音** → `DSHApp.stt.{start,pause,resume,stop}AutoListen`；
+   - **极速多轮 Q&A & Agentic 委派**：常规文档/阅读问答使用 **`preset: 'minimal'` + `reasoningEffort: 'low'`**（规避 `ptc + high` 动辄 3 分钟卡顿，同时仍保留本应用工具、`read_image`、`validate_dsh_ui` 与 `delegate_to_dsh`）；仅需文件/代码/多步工具才用 `'ptc'`；**重度研究/代码复现走自然对话 Agentic 委派**——**严禁在输入框里塞笨重的手工「委派给 DSH」表单弹窗/按钮**，让 Agent 对话确认范围与目录后直接调 `delegate_to_dsh`！严禁在能力处理器内嵌套第二个 Agent Loop，严禁已提取全文后暴露本地路径诱发二次解析，严禁每轮重复塞静态上下文破坏 Prefix Cache。
 5. **Skill 渐进式能力暴露 & 零 TCC 权限收敛**：
    - 对外能力声明在 `app.json` `provides.actions`，系统自动以动态 Skill `dsh-app-<appId>` + 唯一通用工具 `app_center_call({ appId, action, input })` 暴露（零全局工具膨胀）；写盘动作优先 `mode: "headless"`；`exposeToSelfRuntime` 仅限本应用极少数核心工具。
    - 麦克风、截屏、全局快捷键与悬浮窗全部由单一常驻 `DSH App Center Helper.app` 托管，用户 `.app` 永不声明 TCC 权限。

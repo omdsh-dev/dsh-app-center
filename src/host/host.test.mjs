@@ -2300,7 +2300,8 @@ test('v0.5 Pillar 1 & 3: TS draft scaffold, icon cache, incremental build skip, 
     const fontUrl = new URL('./vendor/fonts/test.woff2', toSidebar.value.app.embedUrl)
     const cssRes = await fetch(cssUrl)
     assert.equal(cssRes.status, 200)
-    assert.ok((await cssRes.text()).includes('.app-shell'))
+    const cssText = await cssRes.text()
+    assert.ok(cssText.includes('.app-page') || cssText.includes('.app-shell'))
     const fontRes = await fetch(fontUrl)
     assert.equal(fontRes.status, 200)
     assert.equal(fontRes.headers.get('content-type'), 'font/woff2')
@@ -3515,6 +3516,45 @@ test('Wave 5: Global Direct LLM Concurrency Queue (default 20, FIFO, abort-safe)
     assert.equal(failBody.jsonRetries, 3)
     assert.equal(failBody.lastText, 'still-broken-4')
     assert.equal(failCount, 4)
+
+    // 8. JSON retry cache-preservation & token-guardrail:
+    //    - Must NOT duplicate `Required JSON schema:` in `system` across retries (preserves Prefix Cache)
+    //    - Must truncate giant malformed assistant replies (>1200 chars) in corrective retry history
+    const seenSystems = []
+    const seenEchoLengths = []
+    let schemaAttempt = 0
+    llmHandler = async function* (opts) {
+      schemaAttempt += 1
+      seenSystems.push(opts.system || '')
+      if (opts.messages.length >= 2) {
+        const lastAssistant = opts.messages[opts.messages.length - 2]
+        const txt = Array.isArray(lastAssistant?.content) ? lastAssistant.content[0]?.text || '' : ''
+        seenEchoLengths.push(txt.length)
+      }
+      if (schemaAttempt <= 2) {
+        yield { type: 'text-delta', index: 0, text: 'X'.repeat(5000) }
+      } else {
+        yield { type: 'text-delta', index: 0, text: '{"title":"ok"}' }
+      }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+    const schemaRetryRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        prompt: 'Return title JSON',
+        jsonSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
+      }),
+    }).then((r) => r.json())
+    assert.equal(schemaRetryRes.ok, true)
+    assert.equal(schemaRetryRes.jsonRetries, 2)
+    assert.equal(seenSystems.length, 3)
+    for (const sys of seenSystems) {
+      const occurrences = (sys.match(/Required JSON schema:/g) || []).length
+      assert.equal(occurrences, 1, 'Required JSON schema must appear exactly once without duplicating across retries')
+    }
+    assert.equal(seenSystems[1], seenSystems[2], 'System prompt must stay byte-identical across retries for Prefix Cache')
+    assert.ok(seenEchoLengths.length >= 2 && seenEchoLengths.every((len) => len < 1300), 'Giant malformed outputs must be truncated in retry history')
   } finally {
     permissions.dispose()
     await bridge.stop()
@@ -10312,6 +10352,13 @@ test('Real-QA Fixes: OCR grounding tag stripping (full-width & ASCII + rawText p
   assert.ok(!cleaned.includes('det'))
   // Plain text without grounding tags is returned untouched
   assert.equal(stripDeepSeekOcrGroundingTags('# Plain Heading\n  indented line'), '# Plain Heading\n  indented line')
+  // Grounding tags wrapping real recognized text preserve inner content, and unclosed tags NEVER swallow subsequent lines
+  assert.equal(
+    stripDeepSeekOcrGroundingTags(
+      '<｜ref｜>Antigravity Menu Bar<｜/ref｜><｜det｜>[[0,0,999,24]]<｜/det｜>\n<｜ref｜>Unclosed header\nSecond line body content\n<｜/ref｜>Third line',
+    ),
+    'Antigravity Menu Bar\nUnclosed header\nSecond line body content\nThird line',
+  )
 
   // 2. End-to-end Bridge /v1/ocr + real headless handlers sending X-DSH-App-Id
   const dirs = makeTempDirs('dsh-qa-fixes-')
@@ -12206,5 +12253,531 @@ test('SmartRecommendations: dynamically builds cross-app combos, custom app acti
     })
   } finally {
     rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('Bridge GET/HEAD /v1/system/file serves app-relative & external vault images safely and blocks non-images / sensitive paths', async () => {
+  const dirs = makeTempDirs()
+  const externalVaultDir = mkdtempSync(join(tmpdir(), 'dsh-vault-img-'))
+  const { ctx } = makeMockCtx()
+  const registry = new AppRegistry({
+    pluginRoot: PLUGIN_ROOT,
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+
+  try {
+    const appDir = registry.getAppDir('img-demo')
+    mkdirSync(join(appDir, 'data', 'captures'), { recursive: true })
+    mkdirSync(join(appDir, 'ui', 'assets'), { recursive: true })
+    mkdirSync(join(externalVaultDir, 'attachments'), { recursive: true })
+    writeFileSync(
+      join(appDir, 'app.json'),
+      JSON.stringify({
+        schemaVersion: 2,
+        id: 'img-demo',
+        name: 'Image Demo',
+        version: '0.1.0',
+        capabilities: { agent: true },
+        runtime: { type: 'native-shell', entry: 'ui/index.html' },
+      }),
+    )
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    writeFileSync(join(appDir, 'data', 'captures', 'shot.png'), pngBytes)
+    writeFileSync(join(appDir, 'ui', 'assets', 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+    writeFileSync(join(appDir, 'data', 'secret.json'), '{"secret":true}')
+    const externalImgPath = join(externalVaultDir, 'attachments', 'vault photo.jpg')
+    const jpgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0])
+    writeFileSync(externalImgPath, jpgBytes)
+
+    const token = registry.getOrCreateToken('img-demo')
+    const info = await bridge.start()
+
+    // 1. Unauthenticated -> 401
+    const unauth = await fetch(`${info.httpUrl}/v1/system/file?path=captures/shot.png`)
+    assert.equal(unauth.status, 401)
+
+    // 2. Relative path resolved automatically inside <appDir>/data/
+    const relRes = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent('captures/shot.png')}&appId=img-demo&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(relRes.status, 200)
+    assert.equal(relRes.headers.get('content-type'), 'image/png')
+    assert.equal(relRes.headers.get('x-content-type-options'), 'nosniff')
+    assert.match(relRes.headers.get('content-security-policy') || '', /sandbox/)
+    assert.deepEqual(Buffer.from(await relRes.arrayBuffer()), pngBytes)
+
+    // 3. HEAD request + relative path resolved inside <appDir>/ui/
+    const headRes = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent('assets/icon.svg')}&appId=img-demo&token=${encodeURIComponent(token)}`,
+      { method: 'HEAD' },
+    )
+    assert.equal(headRes.status, 200)
+    assert.equal(headRes.headers.get('content-type'), 'image/svg+xml')
+
+    // 4. External absolute path & file:// URI (e.g. Obsidian Vault outside appDir)
+    const extRes = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent(externalImgPath)}&appId=img-demo&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(extRes.status, 200)
+    assert.equal(extRes.headers.get('content-type'), 'image/jpeg')
+    assert.deepEqual(Buffer.from(await extRes.arrayBuffer()), jpgBytes)
+
+    const fileUriRes = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent(pathToFileURL(externalImgPath).href)}&appId=img-demo&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(fileUriRes.status, 200)
+    assert.deepEqual(Buffer.from(await fileUriRes.arrayBuffer()), jpgBytes)
+
+    // 5. Non-image extension rejected with 415
+    const nonImgRes = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent('data/secret.json')}&appId=img-demo&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(nonImgRes.status, 415)
+
+    // 6. Sensitive system path blocked with 403
+    const blockedRes = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent('~/.ssh/id_rsa.png')}&appId=img-demo&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(blockedRes.status, 403)
+
+    // 7. Missing image returns 404
+    const missingRes = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent('captures/missing.png')}&appId=img-demo&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(missingRes.status, 404)
+
+    // 8. Multimedia (audio/video/pdf) + HTTP Range (206 Partial Content, suffix range, 416)
+    const audioPayload = Buffer.from('0123456789abcdefghijklmnopqrstuvwxyz')
+    const audioPath = join(externalVaultDir, 'attachments', 'memo.m4a')
+    writeFileSync(audioPath, audioPayload)
+    const videoPayload = Buffer.from('VIDEO-STREAM-TEST-PAYLOAD-1234567890')
+    const videoPath = join(externalVaultDir, 'attachments', 'clip.mp4')
+    writeFileSync(videoPath, videoPayload)
+    const pdfPayload = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n')
+    const pdfPath = join(externalVaultDir, 'attachments', 'paper.pdf')
+    writeFileSync(pdfPath, pdfPayload)
+
+    // Full GET audio includes Accept-Ranges: bytes
+    const fullAudio = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent(audioPath)}&appId=img-demo&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(fullAudio.status, 200)
+    assert.equal(fullAudio.headers.get('content-type'), 'audio/mp4')
+    assert.equal(fullAudio.headers.get('accept-ranges'), 'bytes')
+    assert.deepEqual(Buffer.from(await fullAudio.arrayBuffer()), audioPayload)
+
+    // Partial Range 206 on audio (bytes=4-11)
+    const rangeAudio = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent(audioPath)}&appId=img-demo&token=${encodeURIComponent(token)}`,
+      { headers: { Range: 'bytes=4-11' } },
+    )
+    assert.equal(rangeAudio.status, 206)
+    assert.equal(rangeAudio.headers.get('content-range'), `bytes 4-11/${audioPayload.length}`)
+    assert.equal(rangeAudio.headers.get('content-length'), '8')
+    assert.equal(rangeAudio.headers.get('accept-ranges'), 'bytes')
+    assert.deepEqual(Buffer.from(await rangeAudio.arrayBuffer()), audioPayload.subarray(4, 12))
+
+    // Suffix Range 206 on video (bytes=-10)
+    const suffixVideo = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent(videoPath)}&appId=img-demo&token=${encodeURIComponent(token)}`,
+      { headers: { Range: 'bytes=-10' } },
+    )
+    assert.equal(suffixVideo.status, 206)
+    assert.equal(suffixVideo.headers.get('content-type'), 'video/mp4')
+    assert.equal(
+      suffixVideo.headers.get('content-range'),
+      `bytes ${videoPayload.length - 10}-${videoPayload.length - 1}/${videoPayload.length}`,
+    )
+    assert.deepEqual(Buffer.from(await suffixVideo.arrayBuffer()), videoPayload.subarray(videoPayload.length - 10))
+
+    // Out-of-bounds Range -> 416 Range Not Satisfiable
+    const badRange = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent(audioPath)}&appId=img-demo&token=${encodeURIComponent(token)}`,
+      { headers: { Range: 'bytes=9999-10050' } },
+    )
+    assert.equal(badRange.status, 416)
+    assert.equal(badRange.headers.get('content-range'), `bytes */${audioPayload.length}`)
+
+    // PDF served cleanly with application/pdf
+    const pdfRes = await fetch(
+      `${info.httpUrl}/v1/system/file?path=${encodeURIComponent(pdfPath)}&appId=img-demo&token=${encodeURIComponent(token)}`,
+    )
+    assert.equal(pdfRes.status, 200)
+    assert.equal(pdfRes.headers.get('content-type'), 'application/pdf')
+    assert.equal(pdfRes.headers.get('accept-ranges'), 'bytes')
+    assert.deepEqual(Buffer.from(await pdfRes.arrayBuffer()), pdfPayload)
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+    rmSync(externalVaultDir, { recursive: true, force: true })
+  }
+})
+
+test('Runtime latency & multi-turn resilience: reasoningEffort override, prompt auto-unarchive, blocked turn detection, and cursorOnly fast path', async () => {
+  const dirs = makeTempDirs()
+  const registry = new AppRegistry({
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+    pluginRoot: PLUGIN_ROOT,
+  })
+  const permissions = new PermissionManager(registry)
+  const selectedModels = []
+  const llmStreamCalls = []
+  const unarchived = []
+  const archivedOnDelete = []
+  const archivedSessionIds = ['sess-mt-1']
+  let projectionsCalls = 0
+  let stateCalls = 0
+  let waitMode = 'normal'
+
+  const ctx = {
+    workspaceRegistry: {
+      archivedSessionIds,
+      async archiveSession(sid, opts) {
+        archivedOnDelete.push({ sid, opts })
+        if (!archivedSessionIds.includes(sid)) archivedSessionIds.push(sid)
+      },
+      async unarchiveSession(sid) {
+        unarchived.push(sid)
+        const idx = archivedSessionIds.indexOf(sid)
+        if (idx >= 0) archivedSessionIds.splice(idx, 1)
+      },
+    },
+    sessionController: {
+      async create() {
+        return { sessionId: 'sess-mt-1' }
+      },
+      async selectModel(req) {
+        selectedModels.push(req)
+        return { ok: true }
+      },
+      async list() {
+        return [{ id: 'sess-mt-1', cwd: registry.getAppDir('mt-app'), running: false }]
+      },
+      async prompt() {
+        return { accepted: true }
+      },
+      async state() {
+        stateCalls += 1
+        return { running: false, cursor: 12 }
+      },
+      async projections() {
+        projectionsCalls += 1
+        return { timeline: null }
+      },
+      async page() {
+        return {
+          cursor: 12,
+          hasMore: false,
+          records: [
+            {
+              seq: 10,
+              type: 'assistant/message',
+              data: { message: { role: 'assistant', content: [{ type: 'text', text: 'Turn 1 stale reply' }] } },
+            },
+          ],
+        }
+      },
+      async wait() {
+        if (waitMode === 'blocked') {
+          return {
+            reason: 'idle',
+            state: { running: false },
+            output: {
+              records: [
+                { seq: 21, type: 'turn/start', data: { turn: 2 } },
+                { seq: 22, type: 'turn/end', data: { turn: 2, reason: { kind: 'blocked' } } },
+              ],
+            },
+          }
+        }
+        return {
+          reason: 'idle',
+          state: { running: false },
+          output: {
+            records: [
+              {
+                seq: 10,
+                type: 'assistant/message',
+                data: { message: { role: 'assistant', content: [{ type: 'text', text: 'Turn 1 ok' }] } },
+              },
+              { seq: 11, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+            ],
+          },
+        }
+      },
+    },
+    llm: {
+      listProviders: () => [{ id: 'deepseek-account', name: 'DeepSeek' }],
+      listModels: async () => [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }],
+      resolveModelInfo: async () => ({
+        reasoning: {
+          efforts: [{ id: 'off' }, { id: 'low' }, { id: 'high' }],
+          defaultEffort: 'high',
+        },
+      }),
+      async *stream(opts) {
+        llmStreamCalls.push(opts)
+        yield { type: 'text-delta', text: 'fast ok' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    },
+  }
+
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+  try {
+    const appDir = registry.getAppDir('mt-app')
+    mkdirSync(join(appDir, 'ui'), { recursive: true })
+    writeFileSync(
+      join(appDir, 'app.json'),
+      JSON.stringify({
+        schemaVersion: 2,
+        id: 'mt-app',
+        name: 'MT App',
+        version: '0.1.0',
+        capabilities: { agent: true },
+        runtime: { type: 'native-shell', entry: 'ui/index.html' },
+      }),
+    )
+    const token = registry.getOrCreateToken('mt-app')
+    const info = await bridge.start()
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      'X-DSH-App-Id': 'mt-app',
+      'Content-Type': 'application/json',
+    }
+
+    // 1. Standalone reasoningEffort override on POST /v1/agent/sessions keeps primary model with low effort
+    const created = await fetch(`${info.httpUrl}/v1/agent/sessions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ preset: 'minimal', role: 'primary', reasoningEffort: 'low' }),
+    }).then((r) => r.json())
+    assert.equal(created.sessionId, 'sess-mt-1')
+    assert.equal(selectedModels[0]?.model, 'deepseek-flash')
+    assert.equal(selectedModels[0]?.reasoningEffort, 'low')
+
+    // 2. Standalone reasoningEffort override on POST /v1/llm/complete
+    const llmRes = await fetch(`${info.httpUrl}/v1/llm/complete`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ role: 'primary', reasoningEffort: 'off', prompt: 'hi' }),
+    }).then((r) => r.json())
+    assert.equal(llmRes.ok, true)
+    assert.equal(llmStreamCalls[0]?.reasoningEffort, 'off')
+
+    // 3. GET /messages?cursorOnly=1 skips projections & state calls
+    projectionsCalls = 0
+    stateCalls = 0
+    const curRes = await fetch(
+      `${info.httpUrl}/v1/agent/sessions/sess-mt-1/messages?maxMessages=1&cursorOnly=1`,
+      { headers },
+    ).then((r) => r.json())
+    assert.equal(curRes.cursor, 12)
+    assert.equal(projectionsCalls, 0)
+    assert.equal(stateCalls, 0)
+
+    // 4. POST /prompt auto-unarchives previously archived session before prompting
+    const promptRes = await fetch(`${info.httpUrl}/v1/agent/sessions/sess-mt-1/prompt`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: 'Turn 2 question' }),
+    }).then((r) => r.json())
+    assert.equal(promptRes.ok, true)
+    assert.deepEqual(unarchived, ['sess-mt-1'])
+    assert.equal(archivedSessionIds.length, 0)
+
+    // 5. POST /wait detects blocked turn/end and does NOT leak Turn 1's stale replyText
+    waitMode = 'blocked'
+    const waitRes = await fetch(`${info.httpUrl}/v1/agent/sessions/sess-mt-1/wait`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ timeoutMs: 5000, afterSeq: 12 }),
+    }).then((r) => r.json())
+    assert.equal(waitRes.blocked, true)
+    assert.equal(waitRes.turnEndReason, 'blocked')
+    assert.equal(waitRes.replyText, '')
+    assert.match(waitRes.error || '', /blocked/)
+
+    // 6. DELETE /v1/agent/sessions/:id archives retired ephemeral session via workspaceRegistry so it never leaks to DSH sidebar
+    const delRes = await fetch(`${info.httpUrl}/v1/agent/sessions/sess-mt-1`, {
+      method: 'DELETE',
+      headers,
+    }).then((r) => r.json())
+    assert.equal(delRes.deleted, true)
+    assert.deepEqual(archivedOnDelete, [{ sid: 'sess-mt-1', opts: { stopActivity: true } }])
+    assert.ok(archivedSessionIds.includes('sess-mt-1'))
+  } finally {
+    permissions.dispose()
+    await bridge.stop()
+    dirs.cleanup()
+  }
+})
+
+test('appCenterApps/generateSmartRecommendations calls direct LLM with reasoningEffort="low", sanitizes appIds, and falls back gracefully', async () => {
+  const dirs = makeTempDirs()
+  const llmCalls = []
+  let shouldFail = false
+  const { ctx } = makeMockCtx()
+  const cordisCtx = new Context()
+  const registry = new AppRegistry({
+    pluginRoot: PLUGIN_ROOT,
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+  bridge.completeLlmDirect = async (opts) => {
+    llmCalls.push(opts)
+    if (shouldFail) throw new Error('LLM unavailable')
+    return {
+      ok: true,
+      text: '',
+      parsedJson: {
+        items: [
+          {
+            id: 'rec-1',
+            category: 'compose',
+            iconKind: 'layers',
+            title: '把录音要点自动整理到随记',
+            description: '从听记提取会议结论并沉淀进随记知识库',
+            badge: '听记 + 随记',
+            actionLabel: '一键联动',
+            prompt: '请联动 @听记 和 @随记，整理今日会议纪要',
+            appIds: ['audio-notes', 'knowledge-studio', 'non-existent-app'],
+          },
+          {
+            id: 'rec-2',
+            category: 'build',
+            iconKind: 'invalid-icon',
+            title: '个人播客速记助手',
+            description: '粘贴链接自动提取金句与时间轴摘要',
+            badge: 'AI 语音',
+            prompt: '帮我创建一个个人播客速记助手',
+            appIds: [],
+          },
+        ],
+      },
+    }
+  }
+  const capabilities = new AppCapabilitiesManager({ ctx, registry, bridge })
+  const events = new AppCenterEventHub()
+  const installer = new AppInstaller(registry)
+
+  try {
+    for (const [id, name] of [
+      ['audio-notes', '听记'],
+      ['knowledge-studio', '随记'],
+    ]) {
+      const appDir = registry.getAppDir(id)
+      mkdirSync(appDir, { recursive: true })
+      writeFileSync(
+        join(appDir, 'app.json'),
+        JSON.stringify({
+          schemaVersion: 2,
+          id,
+          name,
+          version: '1.0.0',
+          capabilities: { agent: true },
+          runtime: { type: 'native-shell', entry: 'ui/index.html' },
+        }),
+      )
+    }
+
+    const appsService = new AppCenterAppsService(cordisCtx, {
+      ctx,
+      registry,
+      permissions,
+      bridge,
+      capabilities,
+      events,
+      installer,
+      installSourceProviders: [],
+      lifecycleHooks: [],
+    })
+
+    // 1. Happy path: calls direct LLM with reasoningEffort: 'low', strips unknown appIds, falls back invalid iconKind
+    const res = await appsService.generateSmartRecommendations({
+      locale: 'zh',
+      refresh: true,
+      excludeTitles: ['旧推荐标题'],
+    })
+    assert.equal(res.usedAi, true)
+    assert.equal(res.items.length, 2)
+    assert.equal(llmCalls.length, 1)
+    assert.equal(llmCalls[0].reasoningEffort, 'low')
+    assert.equal(llmCalls[0].role, 'auxiliary')
+    assert.equal(llmCalls[0].json, true)
+    assert.deepEqual(res.items[0].appIds, ['audio-notes', 'knowledge-studio'])
+    assert.equal(res.items[1].iconKind, 'sparkles')
+    assert.match(llmCalls[0].prompt, /旧推荐标题/)
+
+    // 2. Graceful fallback when LLM fails
+    shouldFail = true
+    const fallbackRes = await appsService.generateSmartRecommendations({ locale: 'en' })
+    assert.equal(fallbackRes.usedAi, false)
+    assert.deepEqual(fallbackRes.items, [])
+  } finally {
+    await cordisCtx.fiber?.dispose?.()
+    capabilities.dispose()
+    permissions.dispose()
+    events.dispose()
+    dirs.cleanup()
+  }
+})
+
+test('CapabilityBridge.completeLlmDirect silently falls back from unsupported native responseFormat to prompt-fallback', async () => {
+  const dirs = makeTempDirs()
+  const streamCalls = []
+  const { ctx } = makeMockCtx()
+  ctx.llm = {
+    async *stream(opts) {
+      streamCalls.push(opts)
+      if (opts.responseFormat) {
+        yield {
+          type: 'error',
+          error: { status: 400, message: 'response_format json_schema is not supported by this model' },
+        }
+        return
+      }
+      yield { type: 'text-delta', text: '{"items":[{"id":"1","title":"OK"}]}' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  }
+  ctx.modelCatalog = {
+    list: async () => ({
+      default: { provider: 'deepseek', model: 'deepseek-flash' },
+      groups: [{ provider: 'deepseek', models: [{ id: 'deepseek-flash', name: 'DeepSeek Flash' }] }],
+    }),
+  }
+  const registry = new AppRegistry({
+    pluginRoot: PLUGIN_ROOT,
+    dataDir: dirs.dataDir,
+    applicationsDir: dirs.applicationsDir,
+  })
+  const permissions = new PermissionManager(registry)
+  const bridge = new CapabilityBridge(ctx, registry, permissions)
+  try {
+    const res = await bridge.completeLlmDirect({
+      role: 'auxiliary',
+      model: { provider: 'deepseek', model: 'deepseek-flash' },
+      reasoningEffort: 'low',
+      json: true,
+      jsonSchema: { type: 'object', properties: { items: { type: 'array' } } },
+      prompt: 'Generate items',
+    })
+    assert.equal(res.ok, true)
+    assert.equal(res.jsonMode, 'prompt-fallback')
+    assert.deepEqual(res.parsedJson, { items: [{ id: '1', title: 'OK' }] })
+    assert.equal(streamCalls.length, 2)
+    assert.ok(streamCalls[0].responseFormat)
+    assert.equal(streamCalls[1].responseFormat, undefined)
+  } finally {
+    permissions.dispose()
+    dirs.cleanup()
   }
 })

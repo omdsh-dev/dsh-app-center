@@ -23,7 +23,8 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 
-export const MAX_SYSTEM_FILE_BYTES = 50 * 1024 * 1024 // 50 MiB (PDFs, exports)
+export const MAX_SYSTEM_FILE_BYTES = 50 * 1024 * 1024 // 50 MiB (in-memory reads/writes)
+export const MAX_SYSTEM_MEDIA_FILE_BYTES = 512 * 1024 * 1024 // 512 MiB (streamed audio/video/PDF/images)
 export const MAX_NET_FETCH_BYTES = 50 * 1024 * 1024 // 50 MiB
 
 const MIME_TYPES: Record<string, string> = {
@@ -41,6 +42,12 @@ const MIME_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
   '.ico': 'image/x-icon',
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
@@ -182,6 +189,238 @@ function isBlockedSensitivePath(targetPath: string): boolean {
     }
   }
   return false
+}
+
+export const SAFE_SERVABLE_IMAGE_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.svg',
+  '.ico',
+  '.bmp',
+  '.avif',
+  '.tif',
+  '.tiff',
+  '.heic',
+  '.heif',
+])
+
+export const SAFE_SERVABLE_AUDIO_EXTS = new Set([
+  '.m4a',
+  '.mp3',
+  '.wav',
+  '.ogg',
+  '.aac',
+  '.flac',
+  '.webm',
+  '.opus',
+  '.caf',
+  '.aiff',
+  '.aif',
+])
+
+export const SAFE_SERVABLE_VIDEO_EXTS = new Set([
+  '.mp4',
+  '.mov',
+  '.webm',
+  '.m4v',
+])
+
+export const SAFE_SERVABLE_DOCUMENT_EXTS = new Set([
+  '.pdf',
+])
+
+export const SAFE_SERVABLE_MEDIA_EXTS = new Set([
+  ...SAFE_SERVABLE_IMAGE_EXTS,
+  ...SAFE_SERVABLE_AUDIO_EXTS,
+  ...SAFE_SERVABLE_VIDEO_EXTS,
+  ...SAFE_SERVABLE_DOCUMENT_EXTS,
+])
+
+export type ByteRangeParseResult =
+  | { kind: 'none' }
+  | { kind: 'partial'; start: number; end: number }
+  | { kind: 'unsatisfied' }
+
+/**
+ * Parses a single HTTP `Range: bytes=<start>-<end>` header per RFC 7233.
+ */
+export function parseByteRange(
+  rangeHeader: string | undefined,
+  totalSize: number,
+): ByteRangeParseResult {
+  if (!rangeHeader || typeof rangeHeader !== 'string') return { kind: 'none' }
+  const trimmed = rangeHeader.trim()
+  if (!trimmed) return { kind: 'none' }
+  if (!trimmed.toLowerCase().startsWith('bytes=')) return { kind: 'unsatisfied' }
+  if (!Number.isFinite(totalSize) || totalSize <= 0) return { kind: 'unsatisfied' }
+
+  // Support first byte-range-spec (browsers/media elements always send single ranges for scrubbing)
+  const spec = trimmed.slice(6).split(',')[0]?.trim() ?? ''
+  const dashIdx = spec.indexOf('-')
+  if (dashIdx < 0) return { kind: 'unsatisfied' }
+
+  const startRaw = spec.slice(0, dashIdx).trim()
+  const endRaw = spec.slice(dashIdx + 1).trim()
+
+  if (!startRaw && !endRaw) return { kind: 'unsatisfied' }
+
+  let start: number
+  let end: number
+
+  if (!startRaw) {
+    // Suffix range: `bytes=-500`
+    if (!/^\d+$/.test(endRaw)) return { kind: 'unsatisfied' }
+    const suffixLen = Number.parseInt(endRaw, 10)
+    if (!Number.isFinite(suffixLen) || suffixLen <= 0) return { kind: 'unsatisfied' }
+    start = Math.max(0, totalSize - suffixLen)
+    end = totalSize - 1
+  } else {
+    if (!/^\d+$/.test(startRaw)) return { kind: 'unsatisfied' }
+    start = Number.parseInt(startRaw, 10)
+    if (!Number.isFinite(start) || start < 0 || start >= totalSize) {
+      return { kind: 'unsatisfied' }
+    }
+    if (!endRaw) {
+      end = totalSize - 1
+    } else {
+      if (!/^\d+$/.test(endRaw)) return { kind: 'unsatisfied' }
+      end = Math.min(totalSize - 1, Number.parseInt(endRaw, 10))
+      if (!Number.isFinite(end) || end < start) return { kind: 'unsatisfied' }
+    }
+  }
+
+  return { kind: 'partial', start, end }
+}
+
+export class SystemFileResolveError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'SystemFileResolveError'
+    this.status = status
+    this.code = code
+  }
+}
+
+function normalizeImageInputPath(rawInput: string): string {
+  let raw = String(rawInput ?? '').trim()
+  if (!raw) return ''
+  if (/^file:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw)
+      raw = decodeURIComponent(parsed.pathname)
+    } catch {
+      raw = raw.replace(/^file:\/\//i, '')
+      try {
+        raw = decodeURIComponent(raw)
+      } catch {
+        // keep raw
+      }
+    }
+  }
+  return raw.trim()
+}
+
+/**
+ * Safely resolves a multimedia file path (images, audio, video, PDF) for `GET/HEAD /v1/system/file`.
+ * Supports app-relative paths (checking `<appDir>/<rel>`, `<appDir>/data/<rel>`,
+ * and `<appDir>/ui/<rel>`), `~/...`, absolute paths, and `file:///...` URIs.
+ * Enforces `isBlockedSensitivePath`, regular file check, multimedia extension whitelist,
+ * and `MAX_SYSTEM_MEDIA_FILE_BYTES`.
+ */
+export function resolveAppMediaFile(
+  appDir: string,
+  inputPath: string,
+  allowedExts: ReadonlySet<string> = SAFE_SERVABLE_MEDIA_EXTS,
+): { path: string; mimeType: string; size: number; ext: string } {
+  const normalized = normalizeImageInputPath(inputPath)
+  if (!normalized || normalized.includes('\0')) {
+    throw new SystemFileResolveError(400, 'INVALID_PATH', 'A valid file path is required.')
+  }
+
+  const stripQueryHash = (p: string): string => p.replace(/[?#][\s\S]*$/, '')
+  const variants = normalized === stripQueryHash(normalized)
+    ? [normalized]
+    : [normalized, stripQueryHash(normalized)]
+
+  let resolvedExisting: string | null = null
+  for (const variant of variants) {
+    if (!variant) continue
+    const isRel = !isAbsolute(variant) && !variant.startsWith('~/')
+    const candidates = isRel
+      ? [variant, join('data', variant), join('ui', variant)]
+      : [variant]
+
+    for (const candidate of candidates) {
+      let abs: string
+      try {
+        abs = resolveAppSystemPath(appDir, candidate)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        throw new SystemFileResolveError(403, 'ACCESS_DENIED', msg)
+      }
+      if (!existsSync(abs)) continue
+      const real = realpathSync(abs)
+      if (isBlockedSensitivePath(real)) {
+        throw new SystemFileResolveError(
+          403,
+          'ACCESS_DENIED',
+          `Access denied to protected system path: ${real}`,
+        )
+      }
+      const st = statSync(real)
+      if (st.isFile()) {
+        resolvedExisting = real
+        break
+      }
+    }
+    if (resolvedExisting) break
+  }
+
+  if (!resolvedExisting) {
+    throw new SystemFileResolveError(404, 'NOT_FOUND', `Media file not found: ${normalized}`)
+  }
+
+  const ext = extname(resolvedExisting).toLowerCase()
+  if (!allowedExts.has(ext)) {
+    throw new SystemFileResolveError(
+      415,
+      'UNSUPPORTED_MEDIA_TYPE',
+      `Unsupported file extension for /v1/system/file: ${ext || '(none)'}`,
+    )
+  }
+
+  const st = statSync(resolvedExisting)
+  if (st.size > MAX_SYSTEM_MEDIA_FILE_BYTES) {
+    throw new SystemFileResolveError(
+      413,
+      'FILE_TOO_LARGE',
+      `Media file size (${st.size} bytes) exceeds limit (${MAX_SYSTEM_MEDIA_FILE_BYTES} bytes).`,
+    )
+  }
+
+  return {
+    path: resolvedExisting,
+    mimeType: getMimeType(resolvedExisting),
+    size: st.size,
+    ext,
+  }
+}
+
+/**
+ * Backwards-compatible helper resolving an image file path for `GET /v1/system/file`.
+ */
+export function resolveAppImageFile(
+  appDir: string,
+  inputPath: string,
+): { path: string; mimeType: string; size: number } {
+  const { path, mimeType, size } = resolveAppMediaFile(appDir, inputPath, SAFE_SERVABLE_IMAGE_EXTS)
+  return { path, mimeType, size }
 }
 
 export function resolveAppSystemPath(

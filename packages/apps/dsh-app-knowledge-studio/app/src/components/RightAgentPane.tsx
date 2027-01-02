@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import {
   AgentOutputView,
+  UiButton,
   type ChatComposerSendMode,
   type ChatMessage,
   type CitationTarget,
@@ -26,6 +27,7 @@ import {
   type ContextChipItem,
   type DuiModelSelection,
   type HistorySessionItem,
+  type ImageUrlResolver,
   type LiveActivityState,
   type QuickPromptItem,
   type VisualBlockPayload,
@@ -66,6 +68,7 @@ export interface RightAgentPaneProps {
   onRemoveAttachment: (id: string) => void
   onDropVaultItem: (payload: SuijiDragPayload) => void
   onCitationClick: (citation: CitationTarget) => void
+  resolveImageUrl?: ImageUrlResolver
   onSaveReplyAsNote: (replyText: string) => void
   onExportReplyAs: (replyText: string, format: 'docx' | 'pptx') => void
 }
@@ -124,6 +127,7 @@ export function RightAgentPane({
   onRemoveAttachment,
   onDropVaultItem,
   onCitationClick,
+  resolveImageUrl,
   onSaveReplyAsNote,
   onExportReplyAs,
 }: RightAgentPaneProps) {
@@ -270,15 +274,15 @@ export function RightAgentPane({
           threadTitle={resolvedHeaderTitle}
           headerActions={
             onCollapseRight ? (
-              <button
-                type="button"
-                className="dui-icon-btn dui-icon-btn-sm sj-pane-toggle-embedded"
+              <UiButton
+                variant="ghost"
+                size="xs"
+                iconOnly
+                icon={<PanelRightClose size={14} strokeWidth={1.7} />}
                 onClick={onCollapseRight}
-                title="关闭 AI 助手"
-                aria-label="关闭 AI 助手"
-              >
-                <PanelRightClose size={14} strokeWidth={1.7} />
-              </button>
+                title="收起 AI 助手"
+                aria-label="收起 AI 助手"
+              />
             ) : undefined
           }
           sessions={sessions}
@@ -295,6 +299,7 @@ export function RightAgentPane({
           quickPrompts={QUICK_PROMPTS}
           renderVisualBlock={renderVisualBlock}
           onCitationClick={onCitationClick}
+          resolveImageUrl={resolveImageUrl}
           isRunning={isRunning}
           queuedCount={queuedCount}
           supportSteerQueue={true}
@@ -317,10 +322,10 @@ export function RightAgentPane({
       </div>
 
       {lastAssistantMsg && !isRunning && (
-        <div className="sj-reply-convert-bar">
+        <div className="sj-reply-convert-bar dui-scroll-hidden" aria-label="转化最新回复">
           <button
             type="button"
-            className="sj-ghost-btn sj-ghost-btn-xs"
+            className="sj-reply-convert-btn"
             onClick={() => onSaveReplyAsNote(lastAssistantMsg.text)}
           >
             <FilePlus2 size={12} strokeWidth={1.65} />
@@ -328,7 +333,7 @@ export function RightAgentPane({
           </button>
           <button
             type="button"
-            className="sj-ghost-btn sj-ghost-btn-xs"
+            className="sj-reply-convert-btn"
             onClick={() => onExportReplyAs(lastAssistantMsg.text, 'docx')}
           >
             <FileDown size={12} strokeWidth={1.65} />
@@ -336,7 +341,7 @@ export function RightAgentPane({
           </button>
           <button
             type="button"
-            className="sj-ghost-btn sj-ghost-btn-xs"
+            className="sj-reply-convert-btn"
             onClick={() => onExportReplyAs(lastAssistantMsg.text, 'pptx')}
           >
             <Presentation size={12} strokeWidth={1.65} />

@@ -15,7 +15,8 @@
  *   * When App Center has not completed onboarding (`onboardingRequired`), shows a calm centered
  *     prompt card ("请先完成 APP 中心初始化引导") with a primary 1-click jump button.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import {
   QuickEditOverlay,
   type QuickEditSubmitPayload,
@@ -26,6 +27,7 @@ import {
   AppWindowIcon,
   ArrowUpCircleIcon,
   FloatingPanelIcon,
+  MoreHorizontalIcon,
   QuietSpinner,
   RefreshIcon,
   SidebarIcon,
@@ -89,11 +91,47 @@ function detectCurrentDshTheme(): 'light' | 'dark' {
   return 'light'
 }
 
-function estimateHostClusterWidth(hasFloating: boolean, hasUpgradePill: boolean): number {
-  let width = 136 // 4 ghost icon buttons (26px) + gaps + left divider + padding
-  if (hasFloating) width += 28
+function estimateHostClusterWidth(_hasFloating: boolean, hasUpgradePill: boolean): number {
+  let width = 76 // 2 ghost icon buttons (Quick-Edit + More ⋯) + divider + padding
   if (hasUpgradePill) width += 126
   return width
+}
+
+function measureHostLeftTrafficInset(
+  shellEl: HTMLElement | null,
+  iframeEl: HTMLIFrameElement | null,
+): number {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 0
+  const isMac =
+    document.documentElement.dataset.platform === 'darwin'
+    || /mac/i.test(navigator.platform || navigator.userAgent || '')
+  if (!isMac) return 0
+  const target = iframeEl ?? shellEl
+  if (!target) return 0
+  const rect = target.getBoundingClientRect()
+  if (rect.width <= 0 || rect.top >= 44) return 0
+  // When DSH's left sidebar is expanded, iframe starts well past the macOS traffic-light zone
+  if (rect.left >= 120) return 0
+
+  let reservedRight = 84 // macOS traffic lights (x: ~14..70px) + crisp breathing gap
+  try {
+    const candidates = document.querySelectorAll<HTMLElement>(
+      'button, [role="button"]',
+    )
+    for (let i = 0; i < candidates.length; i += 1) {
+      const btn = candidates[i]!
+      if (shellEl && shellEl.contains(btn)) continue
+      const r = btn.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) continue
+      if (r.top < 44 && r.bottom > 0 && r.left >= 0 && r.left < 160 && r.right <= 200) {
+        reservedRight = Math.max(reservedRight, Math.ceil(r.right + 10))
+      }
+    }
+  } catch {
+    // ignore DOM query errors
+  }
+
+  return Math.max(0, Math.ceil(reservedRight - rect.left))
 }
 
 export function EmbeddedAppView({
@@ -107,8 +145,14 @@ export function EmbeddedAppView({
   subscribeStore,
   onboardingRequired: onboardingRequiredProp,
 }: EmbeddedAppViewProps) {
+  const shellRef = useRef<HTMLElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const hostClusterRef = useRef<HTMLDivElement | null>(null)
+  const moreMenuRef = useRef<HTMLDivElement | null>(null)
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null)
+  const morePopoverRef = useRef<HTMLDivElement | null>(null)
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [moreMenuStyle, setMoreMenuStyle] = useState<React.CSSProperties | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [launchingStandalone, setLaunchingStandalone] = useState(false)
   const [openingFloating, setOpeningFloating] = useState(false)
@@ -119,6 +163,7 @@ export function EmbeddedAppView({
   const [iframeDeclaredUnified, setIframeDeclaredUnified] = useState(false)
   const [unifiedTopbarHeight, setUnifiedTopbarHeight] = useState(DEFAULT_UNIFIED_TOPBAR_HEIGHT)
   const [measuredHostInset, setMeasuredHostInset] = useState<number | null>(null)
+  const [measuredLeftInset, setMeasuredLeftInset] = useState<number>(0)
 
   const { toasts, pushToast, dismissToast } = useLocalToasts()
   const setNotice = useCallback(
@@ -174,10 +219,91 @@ export function EmbeddedAppView({
 
   // Reset per-app handshake state when switching apps
   useEffect(() => {
+    setMoreMenuOpen(false)
     setIframeDeclaredUnified(false)
     setUnifiedTopbarHeight(DEFAULT_UNIFIED_TOPBAR_HEIGHT)
     setMeasuredHostInset(null)
   }, [app.id])
+
+  const updateMoreMenuPosition = useCallback(() => {
+    const btn = moreBtnRef.current
+    if (!btn || typeof window === 'undefined') return
+    const rect = btn.getBoundingClientRect()
+    const margin = 8
+    const gap = 6
+    const vw = Math.max(200, Math.round(window.innerWidth))
+    const vh = Math.max(160, Math.round(window.innerHeight))
+    const menuWidth = Math.min(220, vw - margin * 2)
+    const preferredLeft = rect.right - menuWidth
+    const left = Math.round(Math.max(margin, Math.min(preferredLeft, vw - menuWidth - margin)))
+    const spaceBelow = vh - rect.bottom - margin - gap
+    const spaceAbove = rect.top - margin - gap
+    const flipAbove = spaceBelow < 160 && spaceAbove > spaceBelow
+    if (flipAbove) {
+      const bottom = Math.round(vh - rect.top + gap)
+      const maxHeight = Math.max(96, Math.min(320, vh - bottom - margin))
+      setMoreMenuStyle({
+        position: 'fixed',
+        left: `${left}px`,
+        right: 'auto',
+        top: 'auto',
+        bottom: `${bottom}px`,
+        minWidth: `${menuWidth}px`,
+        maxHeight: `${maxHeight}px`,
+      })
+    } else {
+      const top = Math.round(Math.max(margin, rect.bottom + gap))
+      const maxHeight = Math.max(96, Math.min(320, vh - top - margin))
+      setMoreMenuStyle({
+        position: 'fixed',
+        left: `${left}px`,
+        right: 'auto',
+        top: `${top}px`,
+        bottom: 'auto',
+        minWidth: `${menuWidth}px`,
+        maxHeight: `${maxHeight}px`,
+      })
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!moreMenuOpen) {
+      setMoreMenuStyle(null)
+      return undefined
+    }
+    updateMoreMenuPosition()
+    const onReflow = () => updateMoreMenuPosition()
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    return () => {
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+    }
+  }, [moreMenuOpen, updateMoreMenuPosition])
+
+  // Dismiss host utility popover on outside click, Escape, or iframe focus (window blur)
+  useEffect(() => {
+    if (!moreMenuOpen) return undefined
+    const onPointerDown = (ev: MouseEvent) => {
+      const target = ev.target as Node | null
+      if (!target) return
+      if (moreMenuRef.current?.contains(target)) return
+      if (morePopoverRef.current?.contains(target)) return
+      setMoreMenuOpen(false)
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setMoreMenuOpen(false)
+    }
+    const onBlur = () => setMoreMenuOpen(false)
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [moreMenuOpen])
 
   // Inspect manifest once per appId to discover `runtime.floating` capability
   useEffect(() => {
@@ -203,7 +329,8 @@ export function EmbeddedAppView({
     const win = iframe?.contentWindow
     if (!win) return
     const theme = detectCurrentDshTheme()
-    const inset = unifiedTopbar ? effectiveHostInset : 0
+    const rightInset = unifiedTopbar ? effectiveHostInset : 0
+    const leftInset = unifiedTopbar ? measuredLeftInset : 0
     try {
       const docEl = iframe?.contentDocument?.documentElement
       if (docEl) {
@@ -211,9 +338,12 @@ export function EmbeddedAppView({
         if (unifiedTopbar) {
           docEl.dataset.dshUnifiedTopbar = '1'
           docEl.style.setProperty('--dsh-topbar-height', `${unifiedTopbarHeight}px`)
-          docEl.style.setProperty('--dsh-host-right-inset', `${inset}px`)
+          docEl.style.setProperty('--dsh-host-left-inset', `${leftInset}px`)
+          docEl.style.setProperty('--dsh-safe-top-left', `${leftInset}px`)
+          docEl.style.setProperty('--dsh-host-right-inset', `${rightInset}px`)
         } else {
           delete docEl.dataset.dshUnifiedTopbar
+          docEl.style.setProperty('--dsh-host-left-inset', '0px')
           docEl.style.setProperty('--dsh-host-right-inset', '0px')
         }
       }
@@ -227,7 +357,8 @@ export function EmbeddedAppView({
           embedded: true,
           unifiedTopbar,
           topbarHeight: unifiedTopbarHeight,
-          hostRightInset: inset,
+          hostLeftInset: leftInset,
+          hostRightInset: rightInset,
         },
         '*',
       )
@@ -235,7 +366,7 @@ export function EmbeddedAppView({
     } catch {
       // ignore cross-origin transient failures
     }
-  }, [unifiedTopbar, unifiedTopbarHeight, effectiveHostInset])
+  }, [unifiedTopbar, unifiedTopbarHeight, effectiveHostInset, measuredLeftInset])
 
   // Push live updates whenever unified mode, topbar height, or measured inset changes
   useEffect(() => {
@@ -261,6 +392,33 @@ export function EmbeddedAppView({
       window.removeEventListener('message', onMessage)
     }
   }, [])
+
+  // Measure left traffic-light inset when DSH collapses its left sidebar at narrow window widths
+  useEffect(() => {
+    if (!unifiedTopbar) {
+      setMeasuredLeftInset(0)
+      return undefined
+    }
+    const updateLeftInset = () => {
+      const next = measureHostLeftTrafficInset(shellRef.current, iframeRef.current)
+      setMeasuredLeftInset((prev) => (prev === next ? prev : next))
+    }
+    updateLeftInset()
+
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(updateLeftInset)
+      if (shellRef.current) ro.observe(shellRef.current)
+      if (iframeRef.current) ro.observe(iframeRef.current)
+    }
+    window.addEventListener('resize', updateLeftInset)
+    const raf = typeof requestAnimationFrame !== 'undefined' ? requestAnimationFrame(updateLeftInset) : 0
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', updateLeftInset)
+      if (raf && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(raf)
+    }
+  }, [unifiedTopbar, app.id, reloadNonce])
 
   // Measure the exact pixel width of the fused host utility cluster via ResizeObserver
   useEffect(() => {
@@ -561,8 +719,9 @@ export function EmbeddedAppView({
   const iframeSrc = useMemo(() => {
     if (!app.embedUrl) return null
     const sep = app.embedUrl.includes('?') ? '&' : '?'
+    const initialLeft = measureHostLeftTrafficInset(shellRef.current, iframeRef.current)
     const params = supportsUnifiedByDefault
-      ? `embedded=1&unifiedTopbar=1&topbarHeight=${DEFAULT_UNIFIED_TOPBAR_HEIGHT}&hostRightInset=${initialQueryInsetRef.current.inset}&_r=${reloadNonce}`
+      ? `embedded=1&unifiedTopbar=1&topbarHeight=${DEFAULT_UNIFIED_TOPBAR_HEIGHT}&hostLeftInset=${initialLeft}&hostRightInset=${initialQueryInsetRef.current.inset}&_r=${reloadNonce}`
       : `embedded=1&_r=${reloadNonce}`
     return `${app.embedUrl}${sep}${params}`
   }, [app.embedUrl, reloadNonce, supportsUnifiedByDefault])
@@ -591,7 +750,10 @@ export function EmbeddedAppView({
         data-active={quickEditOpen || activeBuildRunning ? 'true' : undefined}
         aria-label={t('embeddedQuickEdit')}
         title={t('embeddedQuickEdit')}
-        onClick={() => void handleQuickEditButtonClick()}
+        onClick={() => {
+          setMoreMenuOpen(false)
+          void handleQuickEditButtonClick()
+        }}
       >
         {quickEditCapturing ? <QuietSpinner size={12} /> : <WandIcon size={13} />}
         {activeBuildRunning && (
@@ -599,62 +761,111 @@ export function EmbeddedAppView({
         )}
       </button>
 
-      {hasFloatingRuntime && (
+      {renderSlot?.('app-center.embedded.toolbar', { app })}
+
+      <div className="dsh-app-center-menu-wrap" ref={moreMenuRef}>
         <button
+          ref={moreBtnRef}
           type="button"
           className="dsh-app-center-embed-icon-btn"
-          disabled={openingFloating || onboardingRequired}
-          aria-label={t('embeddedFloatingOpen')}
-          title={t('embeddedFloatingOpen')}
-          onClick={() => void handleOpenFloating()}
+          data-active={moreMenuOpen ? 'true' : undefined}
+          aria-label={t('moreActions')}
+          title={t('moreActions')}
+          aria-haspopup="menu"
+          aria-expanded={moreMenuOpen}
+          onClick={() => {
+            if (!moreMenuOpen) updateMoreMenuPosition()
+            setMoreMenuOpen((prev) => !prev)
+          }}
         >
-          {openingFloating ? <QuietSpinner size={12} /> : <FloatingPanelIcon size={13} />}
+          <MoreHorizontalIcon size={14} />
         </button>
-      )}
 
-      <button
-        type="button"
-        className="dsh-app-center-embed-icon-btn"
-        disabled={onboardingRequired}
-        aria-label={t('embeddedReload')}
-        title={t('embeddedReload')}
-        onClick={() => setReloadNonce((n) => n + 1)}
-      >
-        <RefreshIcon size={13} />
-      </button>
+        {moreMenuOpen &&
+          (() => {
+            const portalTarget = typeof document !== 'undefined' ? document.body : null
+            const menuEl = (
+              <div
+                ref={morePopoverRef}
+                className={
+                  portalTarget
+                    ? 'dsh-app-center-popover-menu dsh-app-center-popover-menu-portaled'
+                    : 'dsh-app-center-popover-menu'
+                }
+                style={moreMenuStyle ?? undefined}
+                role="menu"
+              >
+                {hasFloatingRuntime && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dsh-app-center-menu-item"
+                    disabled={openingFloating || onboardingRequired}
+                    onClick={() => {
+                      setMoreMenuOpen(false)
+                      void handleOpenFloating()
+                    }}
+                  >
+                    {openingFloating ? <QuietSpinner size={13} /> : <FloatingPanelIcon size={13} />}
+                    <span>{t('embeddedFloatingOpen')}</span>
+                  </button>
+                )}
 
-      <button
-        type="button"
-        className="dsh-app-center-embed-icon-btn"
-        disabled={launchingStandalone || onboardingRequired}
-        aria-busy={launchingStandalone || undefined}
-        aria-label={
-          app.displayMode === 'both' ? t('openStandaloneApp') : t('switchToBothAndOpen')
-        }
-        title={
-          app.displayMode === 'both' ? t('openStandaloneApp') : t('switchToBothAndOpen')
-        }
-        onClick={() => void handleOpenStandalone()}
-      >
-        {launchingStandalone ? <QuietSpinner size={12} /> : <AppWindowIcon size={13} />}
-      </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dsh-app-center-menu-item"
+                  disabled={onboardingRequired}
+                  onClick={() => {
+                    setMoreMenuOpen(false)
+                    setReloadNonce((n) => n + 1)
+                  }}
+                >
+                  <RefreshIcon size={13} />
+                  <span>{t('embeddedReload')}</span>
+                </button>
 
-      <button
-        type="button"
-        className="dsh-app-center-embed-icon-btn"
-        aria-label={t('embeddedSettings')}
-        title={t('embeddedSettings')}
-        onClick={handleOpenSettings}
-      >
-        <SlidersIcon size={13} />
-      </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dsh-app-center-menu-item"
+                  disabled={launchingStandalone || onboardingRequired}
+                  onClick={() => {
+                    setMoreMenuOpen(false)
+                    void handleOpenStandalone()
+                  }}
+                >
+                  {launchingStandalone ? <QuietSpinner size={13} /> : <AppWindowIcon size={13} />}
+                  <span>
+                    {app.displayMode === 'both' ? t('openStandaloneApp') : t('switchToBothAndOpen')}
+                  </span>
+                </button>
 
-      {renderSlot?.('app-center.embedded.toolbar', { app })}
+                <div className="dsh-app-center-menu-sep" role="separator" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dsh-app-center-menu-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false)
+                    handleOpenSettings()
+                  }}
+                >
+                  <SlidersIcon size={13} />
+                  <span>{t('embeddedSettings')}</span>
+                </button>
+              </div>
+            )
+            return portalTarget ? createPortal(menuEl, portalTarget) : menuEl
+          })()}
+      </div>
     </>
   )
 
   return (
     <section
+      ref={shellRef}
       className="dsh-app-center-page dsh-app-center-embed-shell"
       data-app-center="embedded"
       data-unified-topbar={unifiedTopbar ? 'true' : undefined}

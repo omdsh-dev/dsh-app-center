@@ -54,13 +54,39 @@ export interface ComputeUiSelectMenuPositionInput {
   optionCount?: number
   preferredMaxHeight?: number
   margin?: number
+  /** Top safe inset (e.g. `52` when a `44px` topbar is present, or `8` in floating windows). */
+  topSafeInset?: number
   gap?: number
+}
+
+function detectSelectTopSafeInset(defaultMargin = 8): number {
+  if (typeof document === 'undefined') return defaultMargin
+  const docEl = document.documentElement
+  let inset = defaultMargin
+  if (docEl?.dataset?.dshUnifiedTopbar === '1') {
+    const rawH =
+      typeof getComputedStyle === 'function'
+        ? Number.parseFloat(getComputedStyle(docEl).getPropertyValue('--dsh-topbar-height') || '')
+        : NaN
+    const topbarH = Number.isFinite(rawH) && rawH > 0 ? rawH : 44
+    inset = Math.max(inset, Math.ceil(topbarH) + 8)
+  }
+  const topbarEl = document.querySelector<HTMLElement>(
+    '.dsh-app-center-topbar, .dui-agent-header, header[data-dsh-topbar], [data-dsh-topbar="1"]',
+  )
+  if (topbarEl) {
+    const r = topbarEl.getBoundingClientRect()
+    if (r.height > 0 && r.top <= 12 && r.bottom > 0 && r.bottom < 120) {
+      inset = Math.max(inset, Math.ceil(r.bottom) + 8)
+    }
+  }
+  return inset
 }
 
 /**
  * Computes strictly in-bounds `position: fixed` dropdown menu coordinates.
  * Automatically flips upward (`placement: 'above'`) when near the bottom of compact
- * floating windows or panels, and clamps horizontally within viewport margins.
+ * floating windows or panels, respects `topSafeInset`, and clamps horizontally within viewport margins.
  */
 export function computeUiSelectMenuPosition({
   triggerRect,
@@ -70,12 +96,14 @@ export function computeUiSelectMenuPosition({
   optionCount,
   preferredMaxHeight = 248,
   margin = 8,
+  topSafeInset,
   gap = 4,
 }: ComputeUiSelectMenuPositionInput): UiSelectMenuPosition {
   const safeViewportW = Math.max(160, Math.round(viewportWidth))
   const safeViewportH = Math.max(120, Math.round(viewportHeight))
+  const topInset = Math.max(margin, Math.round(topSafeInset ?? margin))
   const spaceBelow = safeViewportH - triggerRect.bottom - margin - gap
-  const spaceAbove = triggerRect.top - margin - gap
+  const spaceAbove = triggerRect.top - topInset - gap
   const estimatedHeight =
     typeof optionCount === 'number' && optionCount > 0
       ? Math.min(preferredMaxHeight, optionCount * 34 + 14)
@@ -95,11 +123,11 @@ export function computeUiSelectMenuPosition({
   left = Math.round(Math.max(margin, Math.min(left, maxLeft)))
   const maxWidth = Math.max(minWidth, Math.min(maxMenuW, safeViewportW - left - margin))
 
-  const minComfortableH = Math.min(48, Math.max(36, safeViewportH - margin * 2))
+  const minComfortableH = Math.min(48, Math.max(36, safeViewportH - topInset - margin))
   if (placement === 'below') {
     const rawTop = Math.round(triggerRect.bottom + gap)
-    const maxTop = Math.max(margin, safeViewportH - margin - minComfortableH)
-    const top = Math.max(margin, Math.min(rawTop, maxTop))
+    const maxTop = Math.max(topInset, safeViewportH - margin - minComfortableH)
+    const top = Math.max(topInset, Math.min(rawTop, maxTop))
     const clampedMaxH = Math.min(
       maxHeight,
       Math.max(minComfortableH, safeViewportH - top - margin),
@@ -114,11 +142,11 @@ export function computeUiSelectMenuPosition({
     }
   }
   const rawBottom = Math.round(safeViewportH - triggerRect.top + gap)
-  const maxBottom = Math.max(margin, safeViewportH - margin - minComfortableH)
+  const maxBottom = Math.max(margin, safeViewportH - topInset - minComfortableH)
   const bottom = Math.max(margin, Math.min(rawBottom, maxBottom))
   const clampedMaxH = Math.min(
     maxHeight,
-    Math.max(minComfortableH, safeViewportH - bottom - margin),
+    Math.max(minComfortableH, safeViewportH - bottom - topInset),
   )
   return {
     bottom,
@@ -198,6 +226,7 @@ export function UiSelect({
         viewportHeight: window.innerHeight,
         align,
         optionCount: options.length,
+        topSafeInset: detectSelectTopSafeInset(8),
       }),
     )
     const theme = wrapRef.current?.closest('[data-theme]')?.getAttribute('data-theme') || undefined
@@ -377,7 +406,9 @@ export function UiSelect({
       {open &&
         menuPos &&
         (() => {
-          const isPortaled = typeof document !== 'undefined' && Boolean(document.body)
+          const dialogHost = wrapRef.current?.closest('dialog[open]') ?? null
+          const portalTarget = dialogHost ?? (typeof document !== 'undefined' ? document.body : null)
+          const isPortaled = Boolean(portalTarget)
           const menuEl = (
             <div
               ref={listRef}
@@ -442,8 +473,8 @@ export function UiSelect({
               ))}
             </div>
           )
-          if (isPortaled) {
-            return createPortal(menuEl, document.body)
+          if (portalTarget) {
+            return createPortal(menuEl, portalTarget)
           }
           return menuEl
         })()}

@@ -11,6 +11,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import {
   chmodSync,
   copyFileSync,
+  createReadStream,
   createWriteStream,
   existsSync,
   mkdirSync,
@@ -97,9 +98,12 @@ import { cleanSessionTitle, type AppRegistry } from './registry.ts'
 import type { PermissionManager } from './permissions.ts'
 import { readVisualHtmlFile } from './visual-files.ts'
 import {
+  SystemFileResolveError,
   getMimeType,
   injectEmbedBootstrapScript,
   netFetchProxy,
+  parseByteRange,
+  resolveAppMediaFile,
   resolveAppSystemPath,
   resolveGenuiAssetFile,
   resolveJailedFile,
@@ -131,6 +135,7 @@ import {
   type DshSkillService,
   type DshSpeechController,
   type DshTextToSpeechService,
+  type DshWorkspaceRegistryService,
 } from './types-dsh.ts'
 
 const WS_MAGIC_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
@@ -2827,11 +2832,9 @@ function appendStrongJsonSystemPrompt(
   existingSystem: string | undefined,
   jsonSchema?: Record<string, unknown>,
 ): string {
-  const parts: string[] = []
-  if (existingSystem && existingSystem.trim()) {
-    parts.push(existingSystem.trim())
-  }
-  if (jsonSchema) {
+  const existing = existingSystem ? existingSystem.trim() : ''
+  const parts: string[] = existing ? [existing] : []
+  if (jsonSchema && !existing.includes('Required JSON schema:')) {
     parts.push(`Required JSON schema:\n${JSON.stringify(jsonSchema)}`)
   }
   const combined = parts.join('\n\n')
@@ -3510,6 +3513,7 @@ export interface BridgeCapabilitiesProvider {
 export interface DirectLlmRequestOptions {
   role?: AppModelRole
   model?: ModelSelectionChoice
+  reasoningEffort?: string
   system?: string
   prompt?: string
   messages?: Array<Record<string, unknown>>
@@ -6465,16 +6469,24 @@ export class CapabilityBridge {
 
   async completeLlmDirect(options: DirectLlmRequestOptions): Promise<DirectLlmCompleteResult> {
     const llm = getHostService<DshHostContext['llm']>(this.ctx, 'llm')
-    if (typeof llm?.stream !== 'function') {
+    const streamFn = llm?.stream
+    if (typeof streamFn !== 'function') {
       throw new Error('DSH direct llm.stream service is not available.')
     }
     const role: AppModelRole = options.role === 'auxiliary' ? 'auxiliary' : 'primary'
-    const resolvedModel =
+    const effortOverride =
+      typeof options.reasoningEffort === 'string' && options.reasoningEffort.trim()
+        ? options.reasoningEffort.trim()
+        : undefined
+    let resolvedModel =
       parseModelSelection(options.model) ??
       (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ??
       undefined
     if (!resolvedModel) {
       throw new Error('No LLM model is configured or available in DSH.')
+    }
+    if (effortOverride && !options.model?.reasoningEffort) {
+      resolvedModel = { ...resolvedModel, reasoningEffort: effortOverride }
     }
     const body = options as unknown as Record<string, unknown>
     const structuredSpec = resolveStructuredJsonSpec(body)
@@ -6483,30 +6495,182 @@ export class CapabilityBridge {
     const release = await this.llmQueue.acquire(effectiveSignal)
     try {
       genOpts = await materializeLlmImageParts(this.ctx, genOpts)
-      let text = ''
-      let reasoning = ''
-      let finishReason = 'stop'
-      let usage: Record<string, unknown> | undefined
-      for await (const chunk of llm.stream(genOpts)) {
-        if (effectiveSignal.aborted) throw new Error('LLM request aborted')
-        if (!chunk || typeof chunk !== 'object') continue
-        if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
-        else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') reasoning += chunk.text
-        else if (chunk.type === 'usage' && chunk.usage) usage = chunk.usage as Record<string, unknown>
-        else if (chunk.type === 'finish' && chunk.reason) {
-          finishReason = typeof chunk.reason.kind === 'string' ? chunk.reason.kind : 'stop'
+
+      const runStreamOnce = async (
+        callOpts: typeof genOpts,
+      ): Promise<{
+        ok: boolean
+        text: string
+        reasoning: string
+        finishReason: string
+        usage?: Record<string, unknown>
+        errorMessage?: string
+        errorCode?: string
+        errorStatus?: number
+      }> => {
+        let text = ''
+        let reasoning = ''
+        let finishReason = 'stop'
+        let usage: Record<string, unknown> | undefined
+        try {
+          for await (const chunk of streamFn.call(llm, callOpts)) {
+            if (effectiveSignal.aborted) {
+              return { ok: false, text, reasoning, finishReason: 'aborted', errorMessage: 'LLM request aborted' }
+            }
+            if (!chunk || typeof chunk !== 'object') continue
+            if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
+            else if (chunk.type === 'reasoning-delta' && typeof chunk.text === 'string') reasoning += chunk.text
+            else if (chunk.type === 'usage' && chunk.usage) usage = chunk.usage as Record<string, unknown>
+            else if (chunk.type === 'finish' && chunk.reason) {
+              finishReason = typeof chunk.reason.kind === 'string' ? chunk.reason.kind : 'stop'
+              if (finishReason === 'error' || finishReason === 'aborted') {
+                const fail = chunk.reason.failure as
+                  | { code?: string; message?: string; status?: number }
+                  | undefined
+                return {
+                  ok: false,
+                  text,
+                  reasoning,
+                  finishReason,
+                  usage,
+                  errorMessage: fail?.message || `LLM finished with ${finishReason}`,
+                  errorCode: fail?.code || (finishReason === 'aborted' ? 'ABORTED' : 'LLM_ERROR'),
+                  errorStatus: fail?.status,
+                }
+              }
+            } else if (chunk.type === 'error') {
+              const errObj = (chunk.error ?? chunk) as Record<string, unknown>
+              const msg =
+                typeof errObj?.message === 'string'
+                  ? errObj.message
+                  : typeof chunk.message === 'string'
+                    ? chunk.message
+                    : 'LLM stream error'
+              const code = typeof errObj?.code === 'string' ? errObj.code : undefined
+              const status = typeof errObj?.status === 'number' ? errObj.status : undefined
+              return { ok: false, text, reasoning, finishReason: 'error', errorMessage: msg, errorCode: code, errorStatus: status }
+            }
+          }
+          return { ok: true, text, reasoning, finishReason, usage }
+        } catch (err) {
+          const rec = (err && typeof err === 'object' ? err : {}) as Record<string, unknown>
+          const msg = err instanceof Error ? err.message : String(err)
+          const code = typeof rec.code === 'string' ? rec.code : undefined
+          const status = typeof rec.status === 'number' ? rec.status : undefined
+          return { ok: false, text, reasoning, finishReason: 'error', errorMessage: msg, errorCode: code, errorStatus: status }
         }
       }
-      const parsedOut = structuredSpec ? parseStrictJsonOutput(text) : undefined
-      const parsedJson = parsedOut?.ok ? parsedOut.value : undefined
-      return {
-        ok: true,
-        text,
-        ...(parsedJson !== undefined ? { parsedJson, jsonMode: 'native' as const, jsonRetries: 0 } : {}),
-        ...(reasoning ? { reasoning } : {}),
-        finishReason,
-        ...(usage ? { usage } : {}),
-        model: resolvedModel,
+
+      if (!structuredSpec.requested) {
+        const attempt = await runStreamOnce(genOpts)
+        if (!attempt.ok) {
+          throw new Error(attempt.errorMessage || 'LLM request failed')
+        }
+        return {
+          ok: true,
+          text: attempt.text,
+          ...(attempt.reasoning ? { reasoning: attempt.reasoning } : {}),
+          finishReason: attempt.finishReason,
+          ...(attempt.usage ? { usage: attempt.usage } : {}),
+          model: resolvedModel,
+        }
+      }
+
+      let jsonMode: 'native' | 'prompt-fallback' = genOpts.responseFormat ? 'native' : 'prompt-fallback'
+      let currentOpts: typeof genOpts = {
+        ...genOpts,
+        messages: [...genOpts.messages],
+      }
+      let jsonRetries = 0
+      let lastAttempt = await runStreamOnce(currentOpts)
+
+      while (true) {
+        if (
+          !effectiveSignal.aborted &&
+          jsonMode === 'native' &&
+          currentOpts.responseFormat &&
+          ((!lastAttempt.ok &&
+            shouldSilentFallbackFromNativeJson(
+              lastAttempt.errorMessage || '',
+              lastAttempt.errorCode,
+              lastAttempt.errorStatus,
+            )) ||
+            (lastAttempt.ok && !lastAttempt.text.trim()))
+        ) {
+          jsonMode = 'prompt-fallback'
+          const { responseFormat: _stripped, ...restOpts } = currentOpts
+          currentOpts = {
+            ...restOpts,
+            system: appendStrongJsonSystemPrompt(restOpts.system, structuredSpec.jsonSchema),
+          }
+          lastAttempt = await runStreamOnce(currentOpts)
+        }
+
+        if (!lastAttempt.ok) {
+          throw new Error(lastAttempt.errorMessage || 'LLM request failed')
+        }
+
+        const parsedOut = parseStrictJsonOutput(lastAttempt.text)
+        if (parsedOut.ok) {
+          return {
+            ok: true,
+            text: parsedOut.normalizedText,
+            parsedJson: parsedOut.value,
+            jsonMode,
+            jsonRetries,
+            ...(lastAttempt.reasoning ? { reasoning: lastAttempt.reasoning } : {}),
+            finishReason: lastAttempt.finishReason,
+            ...(lastAttempt.usage ? { usage: lastAttempt.usage } : {}),
+            model: resolvedModel,
+          }
+        }
+
+        if (effectiveSignal.aborted || jsonRetries >= structuredSpec.maxRetries) {
+          return {
+            ok: true,
+            text: lastAttempt.text,
+            jsonMode,
+            jsonRetries,
+            ...(lastAttempt.reasoning ? { reasoning: lastAttempt.reasoning } : {}),
+            finishReason: lastAttempt.finishReason,
+            ...(lastAttempt.usage ? { usage: lastAttempt.usage } : {}),
+            model: resolvedModel,
+          }
+        }
+
+        jsonRetries += 1
+        const maxEchoChars = 1200
+        const rawAttemptText = lastAttempt.text || '(empty response)'
+        const compactAttemptText =
+          rawAttemptText.length > maxEchoChars
+            ? `${rawAttemptText.slice(0, maxEchoChars)}…[truncated ${rawAttemptText.length - maxEchoChars} chars]`
+            : rawAttemptText
+        const nextMaxTokens =
+          lastAttempt.finishReason === 'length' && typeof currentOpts.maxTokens === 'number'
+            ? Math.min(8192, Math.round(currentOpts.maxTokens * 1.5))
+            : currentOpts.maxTokens
+        currentOpts = {
+          ...currentOpts,
+          ...(nextMaxTokens !== undefined ? { maxTokens: nextMaxTokens } : {}),
+          system: appendStrongJsonSystemPrompt(currentOpts.system, structuredSpec.jsonSchema),
+          messages: [
+            ...currentOpts.messages,
+            {
+              role: 'assistant',
+              content: [{ type: 'text', text: compactAttemptText }],
+            },
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: `上一次输出不是合法完整的 JSON（${parsedOut.error}）。请只输出一个完整、合法的 JSON 对象，不要包含 Markdown 代码块或任何解释文字。`,
+                },
+              ],
+            },
+          ],
+        }
+        lastAttempt = await runStreamOnce(currentOpts)
       }
     } finally {
       release()
@@ -6518,16 +6682,24 @@ export class CapabilityBridge {
     onChunk?: (chunk: Record<string, unknown>) => void,
   ): Promise<DirectLlmCompleteResult> {
     const llm = getHostService<DshHostContext['llm']>(this.ctx, 'llm')
-    if (typeof llm?.stream !== 'function') {
+    const streamFn = llm?.stream
+    if (typeof streamFn !== 'function') {
       throw new Error('DSH direct llm.stream service is not available.')
     }
     const role: AppModelRole = options.role === 'auxiliary' ? 'auxiliary' : 'primary'
-    const resolvedModel =
+    const effortOverride =
+      typeof options.reasoningEffort === 'string' && options.reasoningEffort.trim()
+        ? options.reasoningEffort.trim()
+        : undefined
+    let resolvedModel =
       parseModelSelection(options.model) ??
       (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ??
       undefined
     if (!resolvedModel) {
       throw new Error('No LLM model is configured or available in DSH.')
+    }
+    if (effortOverride && !options.model?.reasoningEffort) {
+      resolvedModel = { ...resolvedModel, reasoningEffort: effortOverride }
     }
     const body = options as unknown as Record<string, unknown>
     const structuredSpec = resolveStructuredJsonSpec(body)
@@ -6540,7 +6712,7 @@ export class CapabilityBridge {
       let reasoning = ''
       let finishReason = 'stop'
       let usage: Record<string, unknown> | undefined
-      for await (const chunk of llm.stream(genOpts)) {
+      for await (const chunk of streamFn.call(llm, genOpts)) {
         if (effectiveSignal.aborted) throw new Error('LLM stream aborted')
         if (!chunk || typeof chunk !== 'object') continue
         if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
@@ -9511,10 +9683,17 @@ export class CapabilityBridge {
         if (typeof controller.selectModel === 'function') {
           try {
             let targetModel = parseModelSelection(body.model)
+            const explicitEffort =
+              typeof body.reasoningEffort === 'string' && body.reasoningEffort.trim()
+                ? body.reasoningEffort.trim()
+                : undefined
             if (!targetModel) {
               const role: AppModelRole = body.role === 'auxiliary' ? 'auxiliary' : 'primary'
               const { state: appModelsState } = await resolveAppModelsState(this.ctx, this.registry)
               targetModel = appModelsState.effective[role] ?? undefined
+            }
+            if (targetModel && explicitEffort && !parseModelSelection(body.model)?.reasoningEffort) {
+              targetModel = { ...targetModel, reasoningEffort: explicitEffort }
             }
             if (targetModel) {
               await controller.selectModel({
@@ -9688,16 +9867,38 @@ export class CapabilityBridge {
         }
 
         // DELETE
+        const prevTag = this.registry.getSessionTag(sessionId)
         this.registry.deleteSessionTag(sessionId)
+        if (prevTag?.hidden !== false) {
+          this.onHiddenSessionsChanged?.(this.registry.listHiddenSessionIds())
+        }
+        let hardDeleted = false
         if (controller) {
           try {
             if (typeof controller.delete === 'function') {
               await controller.delete({ sessionId })
+              hardDeleted = true
             } else if (typeof controller.archive === 'function') {
               await controller.archive({ sessionId })
+              hardDeleted = true
             }
           } catch {
             // non-fatal if underlying host does not support hard delete
+          }
+        }
+        // DSH 0.4.0-rc.1 sessionController has no delete/archive; archive retired/ephemeral
+        // sessions on workspaceRegistry so deleted sessions never leak into DSH's visible sidebar.
+        if (!hardDeleted) {
+          const workspaceRegistry = getHostService<DshWorkspaceRegistryService>(
+            this.ctx,
+            'workspaceRegistry',
+          )
+          if (typeof workspaceRegistry?.archiveSession === 'function') {
+            try {
+              await workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
+            } catch {
+              // non-fatal if already archived or unknown
+            }
           }
         }
         this.sendJson(res, 200, { ok: true, sessionId, deleted: true })
@@ -9781,6 +9982,25 @@ export class CapabilityBridge {
               ? body.requestId.trim()
               : randomUUID()
           const mode: 'queue' | 'steer' = body.mode === 'steer' ? 'steer' : 'queue'
+          // Self-heal: DSH 0.4.0-rc.1 ArchivedSessionGate rejects every `agent/pre-step` on
+          // archived sessions with `turn/end { reason: { kind: 'blocked' } }`. If a hidden app
+          // runtime session was previously archived by an older client, unarchive it before prompt.
+          const workspaceRegistry = getHostService<DshWorkspaceRegistryService>(
+            this.ctx,
+            'workspaceRegistry',
+          )
+          if (
+            workspaceRegistry &&
+            typeof workspaceRegistry.unarchiveSession === 'function' &&
+            Array.isArray(workspaceRegistry.archivedSessionIds) &&
+            workspaceRegistry.archivedSessionIds.includes(sessionId)
+          ) {
+            try {
+              await workspaceRegistry.unarchiveSession(sessionId)
+            } catch {
+              // non-fatal best-effort unarchive
+            }
+          }
           const result = await controller.prompt(
             {
               sessionId,
@@ -9832,43 +10052,57 @@ export class CapabilityBridge {
           const maxMessagesParam = url.searchParams.get('maxMessages')
           const throughSeqParam = url.searchParams.get('throughSeq')
           const beforeSeqParam = url.searchParams.get('beforeSeq')
+          const cursorOnlyParam = (url.searchParams.get('cursorOnly') ?? '').trim().toLowerCase()
+          const cursorOnly = cursorOnlyParam === '1' || cursorOnlyParam === 'true'
           const maxMessages = maxMessagesParam ? Number(maxMessagesParam) : 50
           const throughSeq = throughSeqParam ? Number(throughSeqParam) : undefined
           const beforeSeq = beforeSeqParam ? Number(beforeSeqParam) : undefined
 
-          const page = await readSessionPage({
-            maxMessages: Number.isFinite(maxMessages) && maxMessages > 0 ? maxMessages : 50,
-            throughSeq: Number.isFinite(throughSeq) ? throughSeq : undefined,
-            beforeSeq: Number.isFinite(beforeSeq) ? beforeSeq : undefined,
-          })
+          if (cursorOnly) {
+            const page = await readSessionPage({
+              maxMessages: 1,
+              throughSeq: Number.isFinite(throughSeq) ? throughSeq : undefined,
+              beforeSeq: Number.isFinite(beforeSeq) ? beforeSeq : undefined,
+            })
+            this.sendJson(res, 200, {
+              ok: true,
+              sessionId,
+              cursor: page.cursor ?? 0,
+              hasMore: Boolean(page.hasMore),
+              messages: [],
+              lastAssistantText: '',
+            })
+            return
+          }
+
+          const [page, projResult, stateResult] = await Promise.all([
+            readSessionPage({
+              maxMessages: Number.isFinite(maxMessages) && maxMessages > 0 ? maxMessages : 50,
+              throughSeq: Number.isFinite(throughSeq) ? throughSeq : undefined,
+              beforeSeq: Number.isFinite(beforeSeq) ? beforeSeq : undefined,
+            }),
+            typeof controller.projections === 'function'
+              ? Promise.resolve(controller.projections({ sessionId }, signal)).catch(() => null)
+              : Promise.resolve(null),
+            typeof controller.state === 'function'
+              ? Promise.resolve(controller.state({ sessionId }, signal)).catch(() => null)
+              : Promise.resolve(null),
+          ])
           const records = Array.isArray(page.records) ? page.records : []
           const { messages, lastAssistantText } = extractMessagesFromRecords(records)
           let timeline: TimelineView | null = null
-          if (typeof controller.projections === 'function') {
-            try {
-              const proj = await controller.projections({ sessionId }, signal)
-              const projValues =
-                (proj?.values as Record<string, unknown> | undefined) ??
-                (proj as Record<string, unknown>)
-              const rawTl = (proj?.timeline ?? projValues?.timeline) as TimelineView | undefined
-              if (rawTl && Array.isArray(rawTl.trees)) {
-                timeline = rawTl
-              }
-            } catch {
-              // best-effort timeline projection
+          if (projResult && typeof projResult === 'object') {
+            const proj = projResult as Record<string, unknown>
+            const projValues = (proj.values as Record<string, unknown> | undefined) ?? proj
+            const rawTl = (proj.timeline ?? projValues?.timeline) as TimelineView | undefined
+            if (rawTl && Array.isArray(rawTl.trees)) {
+              timeline = rawTl
             }
           }
-          let st: Record<string, unknown> | null = null
-          if (typeof controller.state === 'function') {
-            try {
-              const rawState = await controller.state({ sessionId }, signal)
-              if (rawState && typeof rawState === 'object') {
-                st = rawState as Record<string, unknown>
-              }
-            } catch {
-              // best-effort running state hydration
-            }
-          }
+          const st: Record<string, unknown> | null =
+            stateResult && typeof stateResult === 'object'
+              ? (stateResult as Record<string, unknown>)
+              : null
           const running = Boolean(st?.running ?? st?.busy ?? st?.active)
           const tag = this.registry.getSessionTag(sessionId)
           this.sendJson(res, 200, {
@@ -9905,6 +10139,50 @@ export class CapabilityBridge {
               ? body.maxMessages
               : 50
 
+          const inspectLastTurnEnd = (
+            recs: unknown[],
+          ): { kind?: string; error?: string } | null => {
+            for (let i = recs.length - 1; i >= 0; i -= 1) {
+              const unwrapped = unwrapSessionEvent(recs[i])
+              if (!unwrapped) continue
+              const evType = typeof unwrapped.type === 'string' ? unwrapped.type.toLowerCase() : ''
+              if (
+                evType === 'turn/end' ||
+                evType === 'turn/ended' ||
+                evType === 'turn/completed' ||
+                evType === 'turn.end' ||
+                evType === 'turn.completed' ||
+                evType === 'turn/finished'
+              ) {
+                const data = (
+                  unwrapped.data && typeof unwrapped.data === 'object' ? unwrapped.data : unwrapped
+                ) as Record<string, unknown>
+                const reasonObj =
+                  data.reason && typeof data.reason === 'object'
+                    ? (data.reason as Record<string, unknown>)
+                    : null
+                const kind =
+                  typeof reasonObj?.kind === 'string'
+                    ? reasonObj.kind
+                    : typeof data.reason === 'string'
+                      ? data.reason
+                      : undefined
+                const errObj =
+                  reasonObj?.error && typeof reasonObj.error === 'object'
+                    ? (reasonObj.error as Record<string, unknown>)
+                    : null
+                const errMsg =
+                  typeof errObj?.message === 'string'
+                    ? errObj.message
+                    : typeof reasonObj?.message === 'string'
+                      ? reasonObj.message
+                      : undefined
+                return { ...(kind ? { kind } : {}), ...(errMsg ? { error: errMsg } : {}) }
+              }
+            }
+            return null
+          }
+
           if (typeof controller.wait === 'function') {
             const waited = await controller.wait(
               { sessionId, timeoutMs, afterSeq, maxMessages },
@@ -9912,7 +10190,9 @@ export class CapabilityBridge {
             )
             let records = Array.isArray(waited?.output?.records) ? waited.output.records : []
             let { messages, lastAssistantText } = extractMessagesFromRecords(records)
-            if (!lastAssistantText) {
+            const turnEnd = inspectLastTurnEnd(records)
+            const turnFailed = turnEnd?.kind === 'blocked' || turnEnd?.kind === 'error'
+            if (!lastAssistantText && !turnFailed) {
               try {
                 const page = await readSessionPage({ maxMessages })
                 const fallbackRecords = Array.isArray(page.records) ? page.records : []
@@ -9928,10 +10208,20 @@ export class CapabilityBridge {
                 // non-fatal
               }
             }
+            const turnError =
+              turnFailed && !lastAssistantText
+                ? turnEnd?.error ||
+                  (turnEnd?.kind === 'blocked'
+                    ? '本轮请求被会话门禁拦截（blocked），请重试或新建对话。'
+                    : '本轮对话执行失败，请重试。')
+                : undefined
             this.sendJson(res, 200, {
               ok: true,
               sessionId,
               reason: waited?.reason ?? 'idle',
+              ...(turnEnd?.kind ? { turnEndReason: turnEnd.kind } : {}),
+              ...(turnEnd?.kind === 'blocked' ? { blocked: true } : {}),
+              ...(turnError ? { error: turnError } : {}),
               state: waited?.state ?? null,
               replyText: lastAssistantText,
               messages,
@@ -10055,7 +10345,12 @@ export class CapabilityBridge {
         const body = await this.readJsonBody(req, MAX_LLM_BODY_BYTES)
         const role: AppModelRole = body.role === 'auxiliary' ? 'auxiliary' : 'primary'
         const allowImageFallback = body.allowImageFallback === true
-        let resolvedModel = parseModelSelection(body.model)
+        const explicitModel = parseModelSelection(body.model)
+        const explicitEffort =
+          typeof body.reasoningEffort === 'string' && body.reasoningEffort.trim()
+            ? body.reasoningEffort.trim()
+            : undefined
+        let resolvedModel = explicitModel
         if (!resolvedModel) {
           const { state: appModelsState } = await resolveAppModelsState(this.ctx, this.registry)
           resolvedModel = appModelsState.effective[role] ?? undefined
@@ -10066,6 +10361,9 @@ export class CapabilityBridge {
             error: 'No LLM model is configured or available in DSH.',
           })
           return
+        }
+        if (explicitEffort && !explicitModel?.reasoningEffort) {
+          resolvedModel = { ...resolvedModel, reasoningEffort: explicitEffort }
         }
 
         const structuredSpec = resolveStructuredJsonSpec(body)
@@ -10293,6 +10591,12 @@ export class CapabilityBridge {
               }
 
               jsonRetries += 1
+              const maxEchoChars = 1200
+              const rawAttemptText = attempt.text || '(empty response)'
+              const compactAttemptText =
+                rawAttemptText.length > maxEchoChars
+                  ? `${rawAttemptText.slice(0, maxEchoChars)}…[truncated ${rawAttemptText.length - maxEchoChars} chars]`
+                  : rawAttemptText
               currentOpts = {
                 ...currentOpts,
                 system: appendStrongJsonSystemPrompt(currentOpts.system, structuredSpec.jsonSchema),
@@ -10301,7 +10605,7 @@ export class CapabilityBridge {
                   {
                     role: 'assistant',
                     id: randomUUID(),
-                    content: [{ type: 'text', text: attempt.text || '(empty response)' }],
+                    content: [{ type: 'text', text: compactAttemptText }],
                     source: {
                       kind: 'model',
                       provider: resolvedModel.provider,
@@ -11802,6 +12106,89 @@ export class CapabilityBridge {
         return
       }
 
+      if (pathname === '/v1/system/file' && (method === 'GET' || method === 'HEAD')) {
+        const rawPath = (url.searchParams.get('path') ?? url.searchParams.get('file') ?? '').trim()
+        const appDir = this.registry.getAppDir(appId)
+        try {
+          const resolved = resolveAppMediaFile(appDir, rawPath)
+          const isPdf = resolved.mimeType === 'application/pdf'
+          const csp = isPdf
+            ? "default-src 'none'; object-src 'self'; frame-ancestors 'self' http://127.0.0.1:*"
+            : "default-src 'none'; img-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; sandbox"
+          const baseHeaders: Record<string, string | number> = {
+            'Content-Type': resolved.mimeType,
+            'Accept-Ranges': 'bytes',
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': csp,
+          }
+          this.setCorsHeaders(res)
+
+          const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : undefined
+          const rangeParsed = parseByteRange(rangeHeader, resolved.size)
+
+          if (rangeParsed.kind === 'unsatisfied') {
+            res.writeHead(416, {
+              ...baseHeaders,
+              'Content-Range': `bytes */${resolved.size}`,
+              'Content-Length': 0,
+            })
+            res.end()
+            return
+          }
+
+          if (rangeParsed.kind === 'partial') {
+            const chunkSize = rangeParsed.end - rangeParsed.start + 1
+            res.writeHead(206, {
+              ...baseHeaders,
+              'Content-Range': `bytes ${rangeParsed.start}-${rangeParsed.end}/${resolved.size}`,
+              'Content-Length': chunkSize,
+            })
+            if (method === 'HEAD') {
+              res.end()
+              return
+            }
+            const stream = createReadStream(resolved.path, {
+              start: rangeParsed.start,
+              end: rangeParsed.end,
+            })
+            stream.on('error', () => {
+              if (!res.headersSent) {
+                res.writeHead(500)
+              }
+              res.end()
+            })
+            stream.pipe(res)
+            return
+          }
+
+          res.writeHead(200, {
+            ...baseHeaders,
+            'Content-Length': resolved.size,
+          })
+          if (method === 'HEAD') {
+            res.end()
+            return
+          }
+          const stream = createReadStream(resolved.path)
+          stream.on('error', () => {
+            if (!res.headersSent) {
+              res.writeHead(500)
+            }
+            res.end()
+          })
+          stream.pipe(res)
+        } catch (err) {
+          if (err instanceof SystemFileResolveError) {
+            this.sendJson(res, err.status, { ok: false, code: err.code, error: err.message })
+          } else {
+            const msg = err instanceof Error ? err.message : String(err)
+            this.sendJson(res, 400, { ok: false, error: msg })
+          }
+        }
+        return
+      }
+
       if (pathname === '/v1/system/open-external' && method === 'POST') {
         const body = await this.readJsonBody(req)
         const appDir = this.registry.getAppDir(appId)
@@ -11892,6 +12279,9 @@ export class CapabilityBridge {
     const accept = createHash('sha1')
       .update(wsKey + WS_MAGIC_GUID)
       .digest('base64')
+
+    const tcpSocket = socket as unknown as { setNoDelay?: (noDelay?: boolean) => void }
+    tcpSocket.setNoDelay?.(true)
 
     socket.write(
       [
@@ -12199,8 +12589,7 @@ export class CapabilityBridge {
         }
       }
 
-      await pushState()
-
+      // Attach live stream listener BEFORE awaiting initial state so fast first-turn deltas are never missed
       // Primary path (DSH 0.4.0-rc.1): controller.follow with address + assistantStream
       if (typeof controller.follow === 'function') {
         void (async () => {
@@ -12225,6 +12614,9 @@ export class CapabilityBridge {
                   records,
                   projections: frame.projections,
                   state: frame.state,
+                  ...(frame.assistantStream !== undefined
+                    ? { assistantStream: frame.assistantStream }
+                    : {}),
                   messages,
                   lastAssistantText,
                 })
@@ -12257,7 +12649,9 @@ export class CapabilityBridge {
             }
           }
         })()
+        void pushState()
       } else {
+        await pushState()
         let attachedStream = false
         if (typeof controller.observeEvent === 'function') {
           attachedStream = true

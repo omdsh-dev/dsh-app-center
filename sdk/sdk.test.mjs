@@ -2339,4 +2339,151 @@ describe('DSH App SDK & CLI', () => {
       }
     }
   })
+
+  it('system.getFileUrlSync and system.getFileUrl build authenticated /v1/system/file URLs and reject unsafe schemes', async () => {
+    const client = createDSHApp({
+      httpUrl: 'http://127.0.0.1:45678',
+      appId: 'notes-app',
+      appToken: 'tok-abc',
+    })
+
+    // Direct safe URLs pass through unchanged
+    assert.equal(
+      client.system.getFileUrlSync('https://example.com/chart.png'),
+      'https://example.com/chart.png',
+    )
+    assert.equal(
+      client.system.getFileUrlSync('data:image/png;base64,AAAA'),
+      'data:image/png;base64,AAAA',
+    )
+    assert.equal(
+      client.system.getFileUrlSync('blob:http://127.0.0.1:45678/1234'),
+      'blob:http://127.0.0.1:45678/1234',
+    )
+
+    // Unsafe schemes are rejected
+    assert.equal(client.system.getFileUrlSync('javascript:alert(1)'), null)
+    assert.equal(client.system.getFileUrlSync('data:text/html;base64,PHNjcmlwdD4='), null)
+
+    // Relative & absolute local paths map to /v1/system/file
+    const relUrl = client.system.getFileUrlSync('attachments/fig 1.png')
+    assert.ok(relUrl && relUrl.startsWith('http://127.0.0.1:45678/v1/system/file?'))
+    const parsedRel = new URL(relUrl)
+    assert.equal(parsedRel.searchParams.get('path'), 'attachments/fig 1.png')
+    assert.equal(parsedRel.searchParams.get('appId'), 'notes-app')
+    assert.equal(parsedRel.searchParams.get('token'), 'tok-abc')
+
+    // /v1/... relative Bridge paths get origin + auth attached
+    const bridgeRel = await client.system.getFileUrl('/v1/system/file?path=captures/1.png')
+    const parsedBridge = new URL(bridgeRel)
+    assert.equal(parsedBridge.origin, 'http://127.0.0.1:45678')
+    assert.equal(parsedBridge.searchParams.get('path'), 'captures/1.png')
+    assert.equal(parsedBridge.searchParams.get('appId'), 'notes-app')
+    assert.equal(parsedBridge.searchParams.get('token'), 'tok-abc')
+  })
+
+  it('forwards reasoningEffort, awaits subscribe.ready in askAndWait, uses cursorOnly, and surfaces blocked turns', async () => {
+    const requests = []
+    const order = []
+    const mockFetch = async (url, init = {}) => {
+      const u = new URL(url)
+      const body = init.body ? JSON.parse(init.body) : null
+      requests.push({ method: init.method || 'GET', path: u.pathname, search: u.search, body })
+      if (u.pathname === '/v1/agent/sessions' && init.method === 'POST') {
+        return new Response(JSON.stringify({ ok: true, sessionId: 's-ready-1' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (u.pathname === '/v1/agent/sessions/s-ready-1/messages') {
+        order.push('getMessages')
+        return new Response(JSON.stringify({ ok: true, cursor: 9, messages: [], lastAssistantText: '' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (u.pathname === '/v1/agent/sessions/s-ready-1/prompt') {
+        order.push('prompt')
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (u.pathname === '/v1/agent/sessions/s-ready-1/wait') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            reason: 'idle',
+            blocked: true,
+            turnEndReason: 'blocked',
+            error: 'Turn blocked',
+            replyText: '',
+            messages: [],
+            records: [],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (u.pathname === '/v1/llm/complete') {
+        return new Response(JSON.stringify({ ok: true, text: 'ok' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+
+    class MockWS {
+      constructor() {
+        this.readyState = 0
+        this.listeners = { open: [], message: [], error: [], close: [] }
+        setTimeout(() => {
+          this.readyState = 1
+          this.listeners.open.forEach((fn) => fn())
+          setTimeout(() => {
+            order.push('ws-subscribed')
+            this.listeners.message.forEach((fn) =>
+              fn({ data: JSON.stringify({ type: 'subscribed', sessionId: 's-ready-1' }) }),
+            )
+          }, 25)
+        }, 10)
+      }
+      addEventListener(type, fn) {
+        this.listeners[type]?.push(fn)
+      }
+      send() {}
+      close() {
+        this.readyState = 3
+      }
+    }
+
+    const client = createDSHApp({
+      httpUrl: 'http://127.0.0.1:45678',
+      wsUrl: 'ws://127.0.0.1:45678/ws',
+      appId: 'paper-reader',
+      appToken: 'tok-1',
+      fetch: mockFetch,
+      WebSocket: MockWS,
+    })
+
+    await client.agent.createSession({ preset: 'minimal', role: 'primary', reasoningEffort: 'low' })
+    assert.equal(requests[0].body.reasoningEffort, 'low')
+
+    await client.llm.complete({ role: 'primary', reasoningEffort: 'off', prompt: 'hi' })
+    assert.equal(requests[1].body.reasoningEffort, 'off')
+
+    const unsub = client.agent.subscribe('s-ready-1', () => {})
+    assert.ok(unsub.ready instanceof Promise)
+    const res = await client.agent.askAndWait('s-ready-1', 'follow up')
+    unsub()
+
+    assert.equal(order[0], 'ws-subscribed', 'askAndWait must wait for active WS subscribe readiness before prompting')
+    assert.ok(requests.some((r) => r.path.endsWith('/messages') && r.search.includes('cursorOnly=1')))
+    assert.equal(res.blocked, true)
+    assert.equal(res.turnEndReason, 'blocked')
+    assert.equal(res.error, 'Turn blocked')
+  })
 })

@@ -172,6 +172,12 @@ export interface PluginScreenshotAction {
   displayBadge: string
 }
 
+export interface EphemeralChatTurn {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+}
+
 export interface EphemeralResultState {
   id: string
   kind: 'vision-ocr' | 'vision-table' | 'vision-translate' | 'plugin' | 'agent'
@@ -180,6 +186,8 @@ export interface EphemeralResultState {
   status: 'running' | 'done' | 'error'
   promptUsed?: string
   text: string
+  /** Multi-turn Q&A history for the active ephemeral capture (prior turns + current) */
+  turns?: EphemeralChatTurn[]
   table?: ExtractedTable
   error?: string
   durationMs?: number

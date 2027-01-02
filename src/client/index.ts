@@ -120,6 +120,7 @@ interface DshWorkspacesClientService {
     subscribe(listener: () => void): () => void
   }
   archiveSession?(sessionId: string): Promise<void>
+  unarchiveSession?(sessionId: string): Promise<void>
 }
 
 interface DshSessionsClientListSnapshot {
@@ -291,70 +292,65 @@ export function apply(ctx: DshClientContext): void {
   }
 
   // Hide app-internal hidden-tag sessions cleanly from DSH's main chat sidebar:
-  // 1) Primary (DSH 0.4.0-rc.1+): sync hidden runtime session IDs into DSH's official
-  //    `workspaces.archiveSession(id)` registry-global archive set, which natively excludes them
-  //    from grouped workspace trees (`未分组`), flat lists, and sidebar search without affecting
-  //    live session execution or delegated (`hidden: false`) sessions.
-  // 2) Legacy/fallback CSS: hide DOM elements carrying session ID attributes if present.
+  // IMPORTANT (DSH 0.4.0-rc.1+): NEVER call `workspaces.archiveSession(id)` on hidden app
+  // runtime sessions! DSH 0.4.0-rc.1 enforces `ArchivedSessionGate`, which rejects every
+  // `agent/pre-step` on archived sessions with `turn/end { reason: { kind: 'blocked' } }`,
+  // breaking Turn 2+ and reopened conversations across all apps.
+  // Instead:
+  // 1) Self-heal: call `workspaces.unarchiveSession(id)` for any hidden runtime session that
+  //    was previously archived by older App Center builds so multi-turn Q&A works immediately.
+  // 2) Pure CSS hiding: hide sidebar DOM rows (`[data-row-key="session:<id>"]` and legacy
+  //    attributes) without touching DSH's archive gate or interrupting live execution.
   const HIDDEN_SESSIONS_STYLE_ID = 'dsh-app-center-hidden-sessions'
   let lastHiddenKey = ''
   let workspacesServiceRef: DshWorkspacesClientService | undefined
   let sessionsServiceRef: DshClientContext['sessions'] | undefined
-  const archivingInFlight = new Set<string>()
-  const archiveSkipped = new Set<string>()
-  const archiveRetries = new Map<string, number>()
+  const unarchivingInFlight = new Set<string>()
+  const unarchiveSkipped = new Set<string>()
+  const unarchiveRetries = new Map<string, number>()
 
   const syncHiddenSessionsWithWorkspaces = () => {
     const ws = workspacesServiceRef ?? getClientService<DshWorkspacesClientService>(ctx, 'workspaces')
-    if (!ws || typeof ws.archiveSession !== 'function') return
+    if (!ws || typeof ws.unarchiveSession !== 'function') return
 
     const wsSnap = ws.list?.getSnapshot?.()
     if (wsSnap?.phase !== undefined && wsSnap.phase !== 'ready') return
     const archivedSet = new Set(wsSnap?.archivedSessionIds ?? [])
-
-    const sess = sessionsServiceRef ?? getClientService<DshClientContext['sessions']>(ctx, 'sessions')
-    const sessSnap = sess?.list?.getSnapshot?.() as DshSessionsClientListSnapshot | undefined
-    if (sessSnap?.phase !== undefined && sessSnap.phase !== 'ready') return
-    const knownById = sessSnap?.byId
+    if (archivedSet.size === 0) return
 
     const hiddenIds = store.getSnapshot().hiddenSessionIds
     if (!Array.isArray(hiddenIds) || hiddenIds.length === 0) return
 
     const activeHiddenSet = new Set(hiddenIds)
-    for (const id of archiveSkipped) {
-      if (!activeHiddenSet.has(id)) archiveSkipped.delete(id)
+    for (const id of unarchiveSkipped) {
+      if (!activeHiddenSet.has(id)) unarchiveSkipped.delete(id)
     }
-    for (const id of archiveRetries.keys()) {
-      if (!activeHiddenSet.has(id)) archiveRetries.delete(id)
+    for (const id of unarchiveRetries.keys()) {
+      if (!activeHiddenSet.has(id)) unarchiveRetries.delete(id)
     }
 
     for (const rawId of hiddenIds) {
       if (typeof rawId !== 'string' || rawId.length === 0) continue
-      if (archivedSet.has(rawId) || archivingInFlight.has(rawId) || archiveSkipped.has(rawId)) {
-        continue
-      }
-      // Only archive sessions currently known to DSH's session list so stale/deleted IDs
-      // in app-sessions.json do not trigger unknown-session RPC loops.
-      if (knownById && !Object.prototype.hasOwnProperty.call(knownById, rawId)) {
+      if (!archivedSet.has(rawId) || unarchivingInFlight.has(rawId) || unarchiveSkipped.has(rawId)) {
         continue
       }
 
-      archivingInFlight.add(rawId)
+      unarchivingInFlight.add(rawId)
       void ws
-        .archiveSession(rawId)
+        .unarchiveSession(rawId)
         .then(() => {
-          archiveRetries.delete(rawId)
+          unarchiveRetries.delete(rawId)
         })
         .catch((err) => {
           const msg = err instanceof Error ? err.message : String(err ?? '')
-          const retries = (archiveRetries.get(rawId) ?? 0) + 1
-          archiveRetries.set(rawId, retries)
+          const retries = (unarchiveRetries.get(rawId) ?? 0) + 1
+          unarchiveRetries.set(rawId, retries)
           if (/unknown session|no such session|not.?found/i.test(msg) || retries >= 3) {
-            archiveSkipped.add(rawId)
+            unarchiveSkipped.add(rawId)
           }
         })
         .finally(() => {
-          archivingInFlight.delete(rawId)
+          unarchivingInFlight.delete(rawId)
         })
     }
   }
@@ -380,6 +376,7 @@ export function apply(ctx: DshClientContext): void {
       document.head.appendChild(styleEl)
     }
     const selectors = safeIds.flatMap((id) => [
+      `[data-row-key="session:${id}"]`,
       `aside [data-session-id="${id}"]`,
       `nav [data-session-id="${id}"]`,
       `[data-sidebar] [data-session-id="${id}"]`,
@@ -1074,8 +1071,8 @@ export function apply(ctx: DshClientContext): void {
     const disposeResetListener =
       typeof ctx.on === 'function'
         ? ctx.on('connection/reset', () => {
-            archiveSkipped.clear()
-            archiveRetries.clear()
+            unarchiveSkipped.clear()
+            unarchiveRetries.clear()
             restartWatchStream()
           })
         : undefined

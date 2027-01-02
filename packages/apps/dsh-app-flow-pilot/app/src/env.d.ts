@@ -9,6 +9,7 @@ export interface ModelSelectionChoice {
 export interface DshLlmCompleteOptions {
   role?: AppModelRole
   model?: ModelSelectionChoice
+  reasoningEffort?: string
   system?: string
   prompt?: string
   messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
@@ -182,6 +183,10 @@ export interface DshAppClientLike {
   llm?: {
     getModels(): Promise<Record<string, unknown>>
     complete(opts: DshLlmCompleteOptions): Promise<DshLlmCompleteResult>
+    stream?(
+      opts: DshLlmCompleteOptions,
+      onChunk?: (chunk: { type: string; delta?: string; text?: string; error?: string }) => void,
+    ): Promise<DshLlmCompleteResult>
   }
   agent: {
     createSession(opts?: {
@@ -217,7 +222,7 @@ export interface DshAppClientLike {
       sessionId: string,
       onEvent: (event: Record<string, unknown>) => void,
       opts?: { autoReconnect?: boolean },
-    ): (() => void) & { close?: () => void }
+    ): (() => void) & { close?: () => void; ready?: Promise<boolean> }
     getModelCatalog?(): Promise<Record<string, unknown>>
     selectModel?(sessionId: string, selection: ModelSelectionChoice): Promise<Record<string, unknown>>
   }

@@ -30,7 +30,7 @@
 
 - **严禁在任何列表行、树节点、侧栏导航、图例项或圆角卡片上使用左侧彩色高亮竖条**（`border-left`、`inset 2px 0 0` 或 `::before` 竖条在圆角元素上会产生难看的弧形切角）。
 - 标准选中态表达：
-  - **列表 / 树 / 导航 / 图例**：整行圆角背景填充（`border-radius: 6px`，`background: var(--ui-bg-selected)`）+ `--ui-ink-1` + `font-weight: 500`。
+  - **列表 / 树 / 导航 / 图例**：整行**无边框**圆角背景填充（`border-radius: 6px; border: 0; box-shadow: none; background: var(--ui-bg-selected)`）+ `--ui-ink-1` + `font-weight: 500`——**严禁在侧栏导航项上套刺眼蓝色矩形边框**。
   - **互斥卡片 / 画布节点 / 推荐方案**：整圈 `1px`~`1.5px` `--ui-accent` 细描边 + 可选 `--ui-accent-soft` 轻底。
   - **页内 Tab**：底部共享 `2px` `--ui-accent` 贴底指示线。
 
@@ -97,16 +97,17 @@
 
 ---
 
-## 7. 生产动效原则（零回弹）
+## 7. 生产动效与无框滚动条原则
 
 | 场景 | 时长 | 曲线 / 属性 |
 |---|---|---|
-| hover / 选中 / 颜色 | `110ms` | `ease` · `background`、`color`、`border-color` |
-| 开关 / 箭头 / 浮层出现 | `180ms` | `cubic-bezier(0.22, 1, 0.36, 1)` · `transform`、`opacity` |
+| hover / 选中 / 颜色 | `140ms` | `cubic-bezier(0.2, 0, 0, 1)` · `background`、`color`、`border-color` |
+| 开关 / 箭头 / 浮层出现 | `180ms` | `cubic-bezier(0.2, 0, 0, 1)` / `cubic-bezier(0.22, 1, 0.36, 1)` · `transform`、`opacity` |
 | 折叠面板 / 手风琴 | `220–240ms` | `cubic-bezier(0.22, 1, 0.36, 1)` · `grid-template-rows: 0fr ↔ 1fr` |
 | 拖拽分割线 / 画布交互 | `0ms` | 关闭过渡，pointer capture + rAF 批处理 |
 
 - **严禁弹簧过冲（bounce / overshoot）**；完整遵循 `prefers-reduced-motion: reduce`。
+- **全局无边框悬浮细滚动条**：滚动轨道 `6px` 完全透明（`background: transparent; border: none; box-shadow: none`），滑块静息透明、悬停/聚焦时轻柔显现圆角胶囊（`999px`、`1.5px` 透明内边距 + `background-clip: content-box`），杜绝传统灰框轨道破坏现代画布连贯性。
 
 ---
 

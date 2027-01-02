@@ -128,6 +128,9 @@ export interface AppCenterApi {
   dismissPendingUpgrade: (
     appId: string,
   ) => Promise<import('../types').DismissPendingUpgradeResult>
+  generateSmartRecommendations: (
+    input?: import('../types').GenerateSmartRecommendationsRequest,
+  ) => Promise<import('../types').GenerateSmartRecommendationsResult>
 
   // ---- appCenterCapabilities ----
   listCapabilityCatalog: (

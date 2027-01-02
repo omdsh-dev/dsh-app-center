@@ -31,6 +31,7 @@ import {
   type DiagnosticsReport,
   type DismissPendingUpgradeResult,
   type DshClientContext,
+  type GenerateSmartRecommendationsResult,
   type GetAppSettingsResult,
   type GetCapabilityPolicyResult,
   type GetCapabilitySchemaResult,
@@ -443,6 +444,13 @@ export function createAppCenterApi(
       invokeRemote<DismissPendingUpgradeResult>(ctx, 'appCenterApps', 'dismissPendingUpgrade', [
         { appId },
       ]),
+    generateSmartRecommendations: (input) =>
+      invokeRemote<GenerateSmartRecommendationsResult>(
+        ctx,
+        'appCenterApps',
+        'generateSmartRecommendations',
+        [input ?? {}],
+      ),
 
     // ---- appCenterCapabilities ----
     listCapabilityCatalog: (input) =>

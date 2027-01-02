@@ -1162,6 +1162,7 @@ export function CreateStudio({
                         t={t}
                         value={selectedModel}
                         compact
+                        menuPlacement="down"
                         disabled={starting}
                         onChange={setSelectedModel}
                       />

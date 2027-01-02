@@ -165,7 +165,7 @@ function formatShortcutMac(shortcut: string): string {
     .map((part) => {
       const p = part.trim().toLowerCase()
       if (p === 'commandorcontrol' || p === 'cmdorctrl' || p === 'command' || p === 'cmd' || p === 'meta' || p === 'super') return '⌘'
-      if (p === 'option' || p === 'alt') return '⌥'
+      if (p === 'option' || p === 'opt' || p === 'alt') return '⌥'
       if (p === 'shift') return '⇧'
       if (p === 'control' || p === 'ctrl') return '⌃'
       if (p === 'space') return 'Space'

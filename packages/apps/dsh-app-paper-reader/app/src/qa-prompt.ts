@@ -55,19 +55,63 @@ export function savePaperModel(model: DuiModelSelection | null): void {
 }
 
 /**
- * Choose lightweight `'standard'` for single-paper reading Q&A and `'ptc'` for
- * Global Bookshelf discovery / web search / explicit `/hf` & `/找论文` commands.
+ * Choose ultra-fast `'minimal'` for single-paper reading Q&A (46-char system prompt,
+ * zero 9KB skills / 12KB coding-agent bloat, while retaining `paper_reader_*`,
+ * `read_image`, `validate_dsh_ui`, and `delegate_to_dsh`!) and `'ptc'` for Global
+ * Bookshelf discovery / web search / explicit `/hf` & `/找论文` commands.
  */
 export function selectSessionPreset(
   mode: 'paper' | 'global',
   userText: string,
-): 'standard' | 'ptc' {
+): 'minimal' | 'standard' | 'ptc' {
   if (mode === 'global') return 'ptc'
   const trimmed = String(userText || '').trim()
   if (/^\/(?:hf|找论文|discover)(?:\s|$)/i.test(trimmed)) {
     return 'ptc'
   }
-  return 'standard'
+  return 'minimal'
+}
+
+/**
+ * Extract up to 2 explicitly referenced page numbers from a user question
+ * (e.g. `第 5 页`, `p.5`, `page 5`, `第3-4页`) so Q&A can inject those pages
+ * directly from offline `pdf.js` in <10ms without any slow tool calls.
+ */
+export function extractMentionedPages(
+  question: string,
+  totalPages: number,
+  excludePage?: number,
+): number[] {
+  const maxPage = Number.isFinite(totalPages) && totalPages > 0 ? Math.floor(totalPages) : 0
+  if (!question || maxPage <= 0) return []
+  const found: number[] = []
+  const add = (n: number) => {
+    if (!Number.isInteger(n) || n < 1 || n > maxPage) return
+    if (excludePage !== undefined && n === excludePage) return
+    if (!found.includes(n) && found.length < 2) found.push(n)
+  }
+
+  const patterns = [
+    /第\s*(\d{1,3})\s*(?:[-–~到至]\s*(\d{1,3})\s*)?页/g,
+    /\bp\.\s*(\d{1,3})\b/gi,
+    /\bpage\s+(\d{1,3})\b/gi,
+  ]
+  for (const re of patterns) {
+    let m: RegExpExecArray | null
+    while ((m = re.exec(question)) !== null) {
+      const start = Number.parseInt(m[1], 10)
+      add(start)
+      if (m[2]) {
+        const end = Number.parseInt(m[2], 10)
+        if (Number.isInteger(end) && end > start && end - start <= 3) {
+          add(end)
+        }
+      }
+      if (found.length >= 2) break
+    }
+    if (found.length >= 2) break
+  }
+  return found
 }
 
 export function formatPaperAttachmentContext(paper: PaperRecord): string {
@@ -144,7 +188,10 @@ export interface BuildPaperQaPromptOptions {
   isFirstTurn: boolean
   lastInjectedPage: number | null
   question: string
+  pdfPath?: string
   pageText?: string
+  firstPageText?: string
+  extraPages?: ReadonlyArray<{ page: number; text: string }>
   outlineText?: string
   attachments?: ReadonlyArray<QaContextAttachment>
   isQuickExplain?: boolean
@@ -158,10 +205,11 @@ export interface BuiltPaperQaPrompt {
 /**
  * Delta / Turn-1-only prompt constructor for single-paper Q&A.
  *
- * - Turn 1: injects concise anti-bloat rules + paper title/arXivId + short abstract (<=600 chars)
- *   + current page text (<=3200 chars) + attachments.
+ * - Turn 1: injects concise anti-bloat rules + paper title/authors/arXivId/summary/highlights
+ *   + short abstract (<=600 chars) + page 1 excerpt (when on page 2+) + current page text (<=3200 chars)
+ *   + attachments.
  * - Subsequent turns: NEVER repeats rules, abstract, or same-page text; ONLY injects page text
- *   if `currentPage !== lastInjectedPage`, plus attachments / outline if present.
+ *   if `currentPage !== lastInjectedPage`, plus explicitly mentioned pages / attachments / outline.
  * - Quick explain (`isQuickExplain: true`): tight, direct analysis instruction with zero tool calls
  *   and no forced GenUI.
  */
@@ -172,7 +220,10 @@ export function buildPaperQaPrompt(opts: BuildPaperQaPromptOptions): BuiltPaperQ
     isFirstTurn,
     lastInjectedPage,
     question,
+    pdfPath = '',
     pageText = '',
+    firstPageText = '',
+    extraPages = [],
     outlineText = '',
     attachments = [],
     isQuickExplain = false,
@@ -183,16 +234,24 @@ export function buildPaperQaPrompt(opts: BuildPaperQaPromptOptions): BuiltPaperQ
 
   if (isFirstTurn) {
     parts.push(
-      '你是科研论文精读助手。请用清晰、严谨且富有直觉的简体中文快速回答用户问题。',
+      '你是科研论文精读助手。请用清晰、严谨、直接的简体中文快速回答用户问题（简单问题直接简明作答，不要过度展开）。',
       '规则：',
       '- 当前页或选中文本已直接提供给你，**不要**调用 Python/Shell 工具去重复解析本地 PDF，直接基于已提供内容快速作答；仅当用户明确要求查阅未提供页面、检索其他论文或复现实验时才使用工具。',
       '- 日常概念与公式追问请直接用精炼的简体中文 + LaTeX（行内 `$...$`，独立公式 `$$...$$`）快速回答；**仅当**用户明确要求画图/导读/可视化，或确实需要架构图/数据对比表时，才输出 ```dsh-ui 围栏。',
       '- 引用具体页面内容时使用 `[p.N]` 标注页码（如 `[p.3]`）。',
-      '- 仅当用户明确要求在本地文件夹复现实验、写代码项目或长期深度研究时，才调用 `delegate_to_dsh` 工具交由 DSH 主对话执行。',
+      '- **Agentic 复现与深度研究委派（`delegate_to_dsh`）**：当用户提出代码复现、跑实验、检查/构建本地代码库或开展多文件深度研究需求（包括 `/复现` 指令）时：',
+      '  1. 如果用户尚未明确指定**复现/研究范围**和**目标本地工作文件夹路径**（且未说「直接开始」），请先用 1 轮简洁自然的对话向用户确认：(a) 具体要复现的算法/实验范围与验证目标，(b) 本地工作目录路径（可主动给出建议如 `~/Code/paper-repro`）；如果可用 `ask_user` 工具也可快速确认。',
+      '  2. 一旦用户确认（或用户已经给出了明确目录并要求直接开始），直接调用 `delegate_to_dsh` 工具发起 DSH 主会话（`title` 清晰简短、`cwd` 为确认后的目录、`prompt` 附上论文标题、arXiv ID 与确认后的复现计划），调用完成后简明告知用户点击结果卡片即可前往 DSH 查看。',
       '',
       `【论文信息】标题：${paper.title}${paper.zhTitle && paper.zhTitle !== paper.title ? `（${paper.zhTitle}）` : ''}`,
     )
+    if (paper.authors?.length) parts.push(`作者：${paper.authors.slice(0, 8).join(', ')}`)
     if (paper.arxivId) parts.push(`arXiv：${paper.arxivId}`)
+    if (pdfPath) parts.push(`本地 PDF 路径：${pdfPath}`)
+    if (paper.summary) parts.push(`核心摘要：${paper.summary.slice(0, 320)}`)
+    if (paper.highlights?.length) {
+      parts.push(`核心要点：${paper.highlights.slice(0, 3).map((h) => h.slice(0, 120)).join('；')}`)
+    }
     if (paper.abstract) parts.push(`摘要：${paper.abstract.slice(0, 600)}`)
     if (paper.pageCount > 0) {
       parts.push(`当前阅读页：第 ${currentPage} 页（共 ${paper.pageCount} 页）`)
@@ -206,12 +265,23 @@ export function buildPaperQaPrompt(opts: BuildPaperQaPromptOptions): BuiltPaperQ
   if (outlineText.trim()) {
     parts.push('', '【论文前几页内容摘录】', outlineText.slice(0, 6500))
     injectedPage = currentPage
-  } else if (pageChanged && pageText.trim() && !isQuickExplain) {
-    parts.push('', `【第 ${currentPage} 页文本】`, pageText.slice(0, 3200))
-    injectedPage = currentPage
-  } else if (isQuickExplain && isFirstTurn && pageText.trim() && attachments.length === 0) {
-    parts.push('', `【第 ${currentPage} 页文本】`, pageText.slice(0, 2000))
-    injectedPage = currentPage
+  } else {
+    if (isFirstTurn && currentPage > 1 && firstPageText.trim() && !isQuickExplain) {
+      parts.push('', '【第 1 页首页信息摘录】', firstPageText.slice(0, 1800))
+    }
+    if (pageChanged && pageText.trim() && !isQuickExplain) {
+      parts.push('', `【第 ${currentPage} 页文本】`, pageText.slice(0, 3200))
+      injectedPage = currentPage
+    } else if (isQuickExplain && isFirstTurn && pageText.trim() && attachments.length === 0) {
+      parts.push('', `【第 ${currentPage} 页文本】`, pageText.slice(0, 2000))
+      injectedPage = currentPage
+    }
+  }
+
+  for (const extra of extraPages.slice(0, 2)) {
+    if (extra && extra.page > 0 && extra.text.trim()) {
+      parts.push('', `【第 ${extra.page} 页文本】`, extra.text.slice(0, 2400))
+    }
   }
 
   const attParts = formatAttachmentsBlock(attachments)
@@ -305,7 +375,6 @@ export interface ExpandedSlashCommand {
   text: string
   displayLabel?: string
   includeOutline?: boolean
-  openDelegate?: boolean
   importPdf?: boolean
 }
 
@@ -321,8 +390,16 @@ export function expandPaperSlashCommand(
   if (/^\/(?:导入|import)(?:\s|$)/i.test(trimmed)) {
     return { text: '', importPdf: true }
   }
-  if (/^\/(?:交给\s*dsh|delegate)(?:\s|$)/i.test(trimmed)) {
-    return { text: trimmed.replace(/^\/(?:交给\s*dsh|delegate)\s*/i, '').trim(), openDelegate: true }
+
+  const reproMatch = /^\/(?:复现|repro|交给\s*dsh|delegate)(?:\s+([\s\S]*))?$/i.exec(trimmed)
+  if (reproMatch) {
+    const rest = (reproMatch[1] || '').trim()
+    return {
+      text: rest
+        ? `我希望基于这篇论文开展代码复现或深度研究任务：「${rest}」。如果尚未明确复现范围或本地工作文件夹，请先向我简要确认复现目标与目标目录路径；确认后请直接调用 delegate_to_dsh 工具交给 DSH 主会话执行。`
+        : '我希望基于这篇论文开展代码复现或深度实验研究。请先结合这篇论文的核心方法提出 2-3 个可选复现范围（例如最小可运行核心模块或基准对比实验），并向我确认复现范围与本地工作文件夹路径，确认后再直接调用 delegate_to_dsh 交给 DSH 主会话执行。',
+      displayLabel: trimmed,
+    }
   }
 
   const hfMatch = /^\/hf(?:\s+([\s\S]*))?$/i.exec(trimmed)

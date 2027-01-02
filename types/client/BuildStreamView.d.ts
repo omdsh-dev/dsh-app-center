@@ -9,7 +9,7 @@
  * `SessionApprovalCard` integration.
  */
 import React from 'react';
-import { AgentOutputView, formatElapsedMmSs, type ChatComposerSendMode, type ChatMessage, type ComposerTriggerConfig, type ContextChipItem } from '../../packages/dsh-app-ui/dist/index.js';
+import { AgentOutputView, formatElapsedMmSs, type ChatComposerSendMode, type ChatMessage, type ComposerTriggerConfig, type ContextChipItem, type ImageUrlResolver } from '../../packages/dsh-app-ui/dist/index.js';
 import { type TimelineSessionSource } from './TimelineView';
 import type { LiveBuildActivity, ModelBridge, ModelCatalogPayload, ModelSelectionChoice, SpeechBridge, TranslateFn } from './types';
 export { AgentOutputView, formatElapsedMmSs };
@@ -87,5 +87,7 @@ export interface BuildStreamViewProps {
     contextChips?: ContextChipItem[];
     onRemoveContextChip?: (id: string) => void;
     onAddContextChip?: (chip: ContextChipItem) => void;
+    /** Optional sync/async resolver for embedded images in markdown replies. */
+    resolveImageUrl?: ImageUrlResolver;
 }
-export declare function BuildStreamView({ sessionBridge, modelBridge, speechBridge, t, sessionId, appName, initialPrompt, isRunning, isCompleted, elapsedSec, lastError, notice, messages, lastAssistantText, fallbackNarrative, liveActivity, fallbackTimeline, approvalNode, askNode, compactMode, steerText, sendingSteer, stopping, speechAvailable, transcribeAudioOverride, onSteerChange, onSendSteer, onStop, selectedModel, onModelChange, loadCatalogOverride, selectModelOverride, launching, onLaunchBuiltApp, onOpenAppDetail, triggers, contextChips, onRemoveContextChip, onAddContextChip, }: BuildStreamViewProps): React.JSX.Element;
+export declare function BuildStreamView({ sessionBridge, modelBridge, speechBridge, t, sessionId, appName, initialPrompt, isRunning, isCompleted, elapsedSec, lastError, notice, messages, lastAssistantText, fallbackNarrative, liveActivity, fallbackTimeline, approvalNode, askNode, compactMode, steerText, sendingSteer, stopping, speechAvailable, transcribeAudioOverride, onSteerChange, onSendSteer, onStop, selectedModel, onModelChange, loadCatalogOverride, selectModelOverride, launching, onLaunchBuiltApp, onOpenAppDetail, triggers, contextChips, onRemoveContextChip, onAddContextChip, resolveImageUrl, }: BuildStreamViewProps): React.JSX.Element;

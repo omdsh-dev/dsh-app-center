@@ -30,6 +30,7 @@ import { broadcastVaultSync, subscribeVaultSync } from './capability-handlers'
 import { fallbackClassifyIntent } from './capsule-intent'
 import { buildSuijiComposerTriggers } from './composer-triggers'
 import { initGenuiAssetBase, renderGenuiVisualBlock } from './components/GenuiVisualBlock'
+import { resolveVaultMarkdownImageUrl } from './image-resolver'
 import { IngestPipeline, isLikelyUrl } from './ingest'
 import { SuijiSessionManager } from './session-chat'
 import type { KnowledgeItem } from './types'
@@ -509,6 +510,62 @@ function FloatingCapsuleApp() {
       if (busy) return
       setInputVal('')
 
+      // Route pure URLs and explicit `/记为笔记 ...` directly through deterministic ingest
+      // (zero heavy PTC Agent session spawned; strictly capped auxiliary metadata).
+      const saveCmdMatch = /^\/记为笔记(?:\s+([\s\S]+))?$/.exec(trimmed)
+      if (isLikelyUrl(trimmed) || (saveCmdMatch && saveCmdMatch[1]?.trim())) {
+        const payloadText = saveCmdMatch && saveCmdMatch[1]?.trim() ? saveCmdMatch[1].trim() : trimmed
+        setBusy(true)
+        setResponse({
+          status: 'streaming',
+          title: isLikelyUrl(payloadText) ? '正在抓取网页并转存为笔记…' : '正在整理并存入知识库…',
+          text: payloadText.slice(0, 140),
+          onDismiss: resetPanel,
+        })
+        try {
+          const savedItem = await ingest.ingestQuickInput(payloadText, '', {
+            onUpdate: () => {},
+            onComplete: () => {
+              bumpVault()
+            },
+          })
+          if (savedItem.status === 'ready') {
+            broadcastVaultSync()
+            setResponse({
+              status: 'done',
+              title: '已存入随记知识库',
+              text: `已保存笔记 **[[${savedItem.title}]]**。`,
+              onDismiss: resetPanel,
+              actions: [
+                { id: 'view-main', label: '在主界面查看', primary: true, onClick: () => openMainWorkspace() },
+                { id: 'dismiss', label: '收起', onClick: resetPanel },
+              ],
+            })
+          } else {
+            setResponse({
+              status: 'error',
+              title: '入库失败',
+              text: savedItem.errorMessage || '未能完成入库，可尝试在主界面由 AI 处理。',
+              onDismiss: resetPanel,
+              actions: [
+                { id: 'ask-ai', label: '改由 AI 处理', primary: true, onClick: () => void runAgentSubmit(trimmed) },
+                { id: 'dismiss', label: '收起', onClick: resetPanel },
+              ],
+            })
+          }
+        } catch (err) {
+          setResponse({
+            status: 'error',
+            title: '入库失败',
+            text: err instanceof Error ? err.message : String(err),
+            onDismiss: resetPanel,
+          })
+        } finally {
+          setBusy(false)
+        }
+        return
+      }
+
       // When `floatingQuickSave` is explicitly disabled in settings, ask confirmation before saving a plain note!
       if (
         !appSettingsRef.current.floatingQuickSave &&
@@ -586,6 +643,11 @@ function FloatingCapsuleApp() {
     [sessionId],
   )
 
+  const resolveCapsuleImageUrl = useCallback(
+    (src: string) => resolveVaultMarkdownImageUrl(src, vault),
+    [],
+  )
+
   return (
     <div
       ref={rootRef}
@@ -636,6 +698,7 @@ function FloatingCapsuleApp() {
         response={response}
         responsePlacement="below"
         renderVisualBlock={renderVisualBlock}
+        resolveImageUrl={resolveCapsuleImageUrl}
         trailingExtra={
           <button
             type="button"

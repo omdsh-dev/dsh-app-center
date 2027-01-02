@@ -51,6 +51,11 @@ export const PAPER_METADATA_JSON_SCHEMA: Record<string, unknown> = {
   schema: {
     type: 'object',
     properties: {
+      enTitle: { type: 'string' },
+      authors: {
+        type: 'array',
+        items: { type: 'string' },
+      },
       zhTitle: { type: 'string' },
       summary: { type: 'string' },
       highlights: {
@@ -62,7 +67,7 @@ export const PAPER_METADATA_JSON_SCHEMA: Record<string, unknown> = {
         items: { type: 'string' },
       },
     },
-    required: ['zhTitle', 'summary', 'highlights', 'tags'],
+    required: ['enTitle', 'authors', 'zhTitle', 'summary', 'highlights', 'tags'],
     additionalProperties: false,
   },
 }
@@ -455,6 +460,8 @@ export async function generatePaperMetadataPureLlm(
   const systemPrompt = [
     '你是一位专业的科研论文信息提炼助手。请根据论文的标题、摘要与前两页文本，生成面向中文研究者的精炼导读卡片元数据。',
     '输出严格 JSON 对象，字段如下：',
+    '- `enTitle`: 论文首页的原始准确标题（若原标题为文件名或编号如 `1706.03762v7`，请从首页正文提取真实英文/原始标题）',
+    '- `authors`: 论文作者姓名数组（最多 10 人，从首页提取；若无法识别返回空数组 `[]`）',
     '- `zhTitle`: 准确、凝练的中文标题（若原标题已有常用中文译名则采用）',
     '- `summary`: 一句话核心结论（30-65字，直击本文解决什么痛点、核心方法与关键效果）',
     '- `highlights`: 2 到 3 条简明中文要点数组（每条 18-45 字，涵盖核心创新、方法亮点或实验提升）',
@@ -490,6 +497,13 @@ export async function generatePaperMetadataPureLlm(
     throw new Error('摘要与标签解析失败，请点击重试')
   }
 
+  const enTitle = typeof parsed.enTitle === 'string' ? parsed.enTitle.trim() : ''
+  const authors = Array.isArray(parsed.authors)
+    ? parsed.authors
+        .map((a) => String(a ?? '').trim())
+        .filter((a) => a.length > 0 && a.length <= 80)
+        .slice(0, 10)
+    : []
   const zhTitle = typeof parsed.zhTitle === 'string' ? parsed.zhTitle.trim() : ''
   const summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : ''
   const highlights = Array.isArray(parsed.highlights)
@@ -512,7 +526,14 @@ export async function generatePaperMetadataPureLlm(
     throw new Error('模型返回元数据为空，请重试')
   }
 
-  return { zhTitle, summary, highlights, tags }
+  return {
+    ...(enTitle ? { enTitle } : {}),
+    ...(authors.length > 0 ? { authors } : {}),
+    zhTitle,
+    summary,
+    highlights,
+    tags,
+  }
 }
 
 /* ---------------- Hybrid On-Demand VLM Layout Refinement ---------------- */

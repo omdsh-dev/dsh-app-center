@@ -1,6 +1,6 @@
 {
   "name": "live-island",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "执行悬浮窗 — macOS 轻量桌面灵动任务总控与多会话 Timeline 监控浮窗",

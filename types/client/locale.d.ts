@@ -856,6 +856,15 @@ export declare const zh: {
     hubSmartRecBtn: string;
     hubSmartRecBtnTitle: string;
     smartRecHeading: string;
+    smartRecAiBadge: string;
+    smartRecRefresh: string;
+    smartRecRefreshing: string;
+    smartRecCatCompose: string;
+    smartRecCatModify: string;
+    smartRecCatBuild: string;
+    smartRecActionCompose: string;
+    smartRecActionModify: string;
+    smartRecActionBuild: string;
     smartRecTabAll: string;
     smartRecTabCompose: string;
     smartRecTabModify: string;

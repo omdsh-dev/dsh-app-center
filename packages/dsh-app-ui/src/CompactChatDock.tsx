@@ -12,7 +12,7 @@ import {
   CloseIcon,
   QuietSpinner,
 } from './icons'
-import { MarkdownRich } from './MarkdownRich'
+import { MarkdownRich, type ImageUrlResolver } from './MarkdownRich'
 import type {
   ChatComposerSendMode,
   CitationTarget,
@@ -91,6 +91,7 @@ export interface CompactChatDockProps {
   onCitationClick?: (citation: CitationTarget) => void
   renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
+  resolveImageUrl?: ImageUrlResolver
 }
 
 const DEFAULT_MAX_TEXTAREA_H = 128
@@ -143,6 +144,7 @@ export function CompactChatDock({
   onCitationClick,
   renderMath,
   renderVisualBlock,
+  resolveImageUrl,
 }: CompactChatDockProps) {
   const isCompactRect = variant === 'compact-rect'
   const resolvedTriggerPlacement =
@@ -217,6 +219,7 @@ export function CompactChatDock({
                   onCitationClick={onCitationClick}
                   renderMath={renderMath}
                   renderVisualBlock={renderVisualBlock}
+                  resolveImageUrl={resolveImageUrl}
                 />
               </div>
             )}

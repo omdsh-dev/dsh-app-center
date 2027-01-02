@@ -17,8 +17,9 @@
  *   remote (`getModelCatalog` / `selectSessionModel`) through `modelBridge`.
  * - Zero `@deepseek-ai/dsh-client-ui-primitives` imports and zero hard-coded colors.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { CheckIcon, ChevronRightIcon, QuietSpinner } from './icons'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { CheckIcon, QuietSpinner } from './icons'
 import type {
   ModelBridge,
   ModelCatalogPayload,
@@ -73,16 +74,187 @@ interface NativeModelSelectInjected {
   >
 }
 
-function InlinePortal({ children }: { children?: React.ReactNode }) {
-  return React.createElement(React.Fragment, null, children)
+interface NativeDocumentPortalProps {
+  readonly children?: React.ReactNode
+  readonly onKeyDown?: (event: KeyboardEvent) => void
+  readonly onKeyDownCapture?: (event: KeyboardEvent) => void
+}
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+function ClientDocumentPortal({
+  children,
+  onKeyDown,
+  onKeyDownCapture,
+}: NativeDocumentPortalProps) {
+  const [layer] = useState<HTMLDivElement | null>(() => {
+    if (typeof document === 'undefined') return null
+    const wrapper = document.createElement('div')
+    wrapper.setAttribute('data-document-portal', '')
+    wrapper.style.display = 'contents'
+    return wrapper
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    if (!onKeyDownCapture || typeof document === 'undefined') return undefined
+    const listen = (event: KeyboardEvent) => onKeyDownCapture(event)
+    document.addEventListener('keydown', listen, true)
+    return () => document.removeEventListener('keydown', listen, true)
+  }, [onKeyDownCapture])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!onKeyDown || typeof document === 'undefined') return undefined
+    const listen = (event: KeyboardEvent) => onKeyDown(event)
+    document.addEventListener('keydown', listen, false)
+    return () => document.removeEventListener('keydown', listen, false)
+  }, [onKeyDown])
+
+  const anchor = useCallback(
+    (source: HTMLTemplateElement | null) => {
+      if (!source || !layer || typeof document === 'undefined') return
+      const owner = source.closest('[data-plugin]')?.getAttribute('data-plugin') ?? null
+      if (owner === null) layer.removeAttribute('data-plugin')
+      else layer.setAttribute('data-plugin', owner)
+      if (!layer.isConnected && document.body) {
+        document.body.append(layer)
+      }
+    },
+    [layer],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    if (!layer || typeof document === 'undefined' || !document.body) return undefined
+    if (!layer.isConnected) document.body.append(layer)
+    return () => {
+      layer.remove()
+    }
+  }, [layer])
+
+  if (!layer) {
+    return React.createElement(React.Fragment, null, children)
+  }
+  return React.createElement(
+    React.Fragment,
+    null,
+    React.createElement('template', { ref: anchor }),
+    createPortal(children, layer),
+  )
 }
 
 function useDesktopMobile(): boolean {
   return false
 }
 
-function useInlineDocumentPortal(): React.ComponentType<{ children?: React.ReactNode }> {
-  return InlinePortal
+function useClientDocumentPortal(): React.ComponentType<NativeDocumentPortalProps> {
+  return ClientDocumentPortal
+}
+
+function useClientDocumentViewport(): { width: number; height: number } {
+  const [size, setSize] = useState(() =>
+    typeof window !== 'undefined'
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1280, height: 800 },
+  )
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const update = () => {
+      setSize((prev) =>
+        prev.width === window.innerWidth && prev.height === window.innerHeight
+          ? prev
+          : { width: window.innerWidth, height: window.innerHeight },
+      )
+    }
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+  return size
+}
+
+export interface ClientModelMenuPosition {
+  left: number
+  top?: number
+  bottom?: number
+  width: number
+  maxHeight: number
+  placement: 'up' | 'down'
+}
+
+export function detectClientTopSafeInset(defaultMargin = 8): number {
+  if (typeof document === 'undefined') return defaultMargin
+  let inset = defaultMargin
+  const topbar = document.querySelector<HTMLElement>(
+    '.dsh-app-center-topbar, .dsh-app-center-embed-header, .dui-agent-header, [data-dsh-topbar="1"]',
+  )
+  if (topbar) {
+    const r = topbar.getBoundingClientRect()
+    if (r.height > 0 && r.top <= 12 && r.bottom > 0 && r.bottom < 120) {
+      inset = Math.max(inset, Math.ceil(r.bottom) + 8)
+    }
+  }
+  return inset
+}
+
+/**
+ * Computes strictly in-bounds `position: fixed` placement for the portaled ModelSelector menu.
+ * Respects `topSafeInset` (e.g. `52px` when the `44px` topbar is present), auto-flips between
+ * `'up'` and `'down'` when preferred vertical space is insufficient, and clamps `maxHeight`
+ * so the dropdown NEVER gets sliced or masked at the topbar or viewport edges.
+ */
+export function computeClientModelMenuPosition(input: {
+  triggerRect: { top: number; bottom: number; left: number; right: number; width?: number }
+  viewportWidth: number
+  viewportHeight: number
+  preferredPlacement?: 'up' | 'down'
+  preferredWidth?: number
+  preferredMaxHeight?: number
+  margin?: number
+  topSafeInset?: number
+  gap?: number
+}): ClientModelMenuPosition {
+  const margin = input.margin ?? 8
+  const topInset = Math.max(margin, Math.round(input.topSafeInset ?? margin))
+  const gap = input.gap ?? 6
+  const vw = Math.max(180, Math.round(input.viewportWidth || 1024))
+  const vh = Math.max(160, Math.round(input.viewportHeight || 768))
+  const preferredWidth = input.preferredWidth ?? 292
+  const preferredMaxHeight = input.preferredMaxHeight ?? 360
+  const preferredPlacement = input.preferredPlacement ?? 'up'
+
+  const availW = Math.max(160, vw - margin * 2)
+  const width = Math.round(Math.min(preferredWidth, availW))
+  const preferredLeft = input.triggerRect.right - width
+  const maxLeft = Math.max(margin, vw - width - margin)
+  const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)))
+
+  const spaceAbove = input.triggerRect.top - topInset - gap
+  const spaceBelow = vh - input.triggerRect.bottom - margin - gap
+  const flipThreshold = Math.min(260, preferredMaxHeight)
+
+  let placement: 'up' | 'down' = preferredPlacement
+  if (preferredPlacement === 'up' && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
+    placement = 'down'
+  } else if (preferredPlacement === 'down' && spaceBelow < flipThreshold && spaceAbove > spaceBelow) {
+    placement = 'up'
+  }
+
+  const minComfortableH = Math.min(96, Math.max(56, vh - topInset - margin))
+  if (placement === 'up') {
+    const rawBottom = Math.round(vh - input.triggerRect.top + gap)
+    const maxBottom = Math.max(margin, vh - topInset - minComfortableH)
+    const bottom = Math.max(margin, Math.min(rawBottom, maxBottom))
+    const maxHeight = Math.round(
+      Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - bottom - topInset)),
+    )
+    return { left, bottom, width, maxHeight, placement }
+  }
+
+  const rawTop = Math.round(input.triggerRect.bottom + gap)
+  const maxTop = Math.max(topInset, vh - margin - minComfortableH)
+  const top = Math.max(topInset, Math.min(rawTop, maxTop))
+  const maxHeight = Math.round(
+    Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - top - margin)),
+  )
+  return { left, top, width, maxHeight, placement }
 }
 
 const EMPTY_CATALOG: ModelCatalogPayload = {
@@ -398,7 +570,8 @@ function NativeDshModelSelect({
     t: modelT,
     renderSlot: renderLabelSlot,
     useMobile: useDesktopMobile,
-    useDocumentPortal: useInlineDocumentPortal,
+    useDocumentPortal: useClientDocumentPortal,
+    useDocumentViewport: useClientDocumentViewport,
   })
 }
 
@@ -441,12 +614,39 @@ function FallbackModelSelector({
   const [loading, setLoading] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [open, setOpen] = useState(false)
-  const [pane, setPane] = useState<'root' | 'model' | 'effort'>('root')
   const [query, setQuery] = useState('')
   const [errorText, setErrorText] = useState<string | null>(null)
+  const [menuPos, setMenuPos] = useState<ClientModelMenuPosition | null>(null)
+  const [inheritedTheme, setInheritedTheme] = useState<string | undefined>(undefined)
 
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
+
+  const updateMenuPosition = useCallback(() => {
+    if (typeof window === 'undefined') return
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const rect = trigger.getBoundingClientRect()
+    setMenuPos(
+      computeClientModelMenuPosition({
+        triggerRect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+        },
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        preferredPlacement: menuPlacement,
+        topSafeInset: detectClientTopSafeInset(8),
+      }),
+    )
+    const theme = rootRef.current?.closest('[data-theme]')?.getAttribute('data-theme') || undefined
+    setInheritedTheme(theme)
+  }, [menuPlacement])
 
   const loadCatalog = useCallback(async () => {
     setLoading(true)
@@ -470,22 +670,46 @@ function FallbackModelSelector({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelBridge, loadCatalogOverride])
 
+  useIsomorphicLayoutEffect(() => {
+    if (!open) {
+      setMenuPos(null)
+      return undefined
+    }
+    updateMenuPosition()
+    const onReflow = (ev: Event) => {
+      if (menuRef.current && ev.target instanceof Node && menuRef.current.contains(ev.target)) {
+        return
+      }
+      updateMenuPosition()
+    }
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    let ro: ResizeObserver | null = null
+    if (triggerRef.current && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => updateMenuPosition())
+      ro.observe(triggerRef.current)
+    }
+    return () => {
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+      ro?.disconnect()
+    }
+  }, [open, updateMenuPosition])
+
   useEffect(() => {
     if (!open) return undefined
     const handlePointer = (ev: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
-        setOpen(false)
-        setPane('root')
-      }
+      const target = ev.target as Node | null
+      if (!target) return
+      if (rootRef.current?.contains(target)) return
+      if (menuRef.current?.contains(target)) return
+      setOpen(false)
     }
     const handleKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         ev.preventDefault()
-        if (pane !== 'root') {
-          setPane('root')
-        } else {
-          setOpen(false)
-        }
+        setOpen(false)
+        triggerRef.current?.focus()
       }
     }
     document.addEventListener('mousedown', handlePointer)
@@ -494,13 +718,7 @@ function FallbackModelSelector({
       document.removeEventListener('mousedown', handlePointer)
       document.removeEventListener('keydown', handleKey)
     }
-  }, [open, pane])
-
-  useEffect(() => {
-    if (open && pane === 'model') {
-      searchRef.current?.focus()
-    }
-  }, [open, pane])
+  }, [open])
 
   const effectiveSelection = value ?? catalog.default
 
@@ -511,6 +729,14 @@ function FallbackModelSelector({
       ),
     [catalog.groups],
   )
+
+  const showSearch = allModels.length > 4
+
+  useEffect(() => {
+    if (open && showSearch) {
+      searchRef.current?.focus()
+    }
+  }, [open, showSearch])
 
   const currentMatch = useMemo(() => {
     if (!effectiveSelection) return undefined
@@ -548,14 +774,15 @@ function FallbackModelSelector({
       .filter((group) => group.models.length > 0)
   }, [catalog.groups, query])
 
-  const commitSelection = async (next: ModelSelectionChoice) => {
+  const commitSelection = async (next: ModelSelectionChoice, closeMenu = true) => {
     setErrorText(null)
     setSwitching(true)
     try {
       await applySessionModelSafely(next, { modelBridge, sessionId, selectModelOverride })
       await onChange(next)
-      setOpen(false)
-      setPane('root')
+      if (closeMenu) {
+        setOpen(false)
+      }
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : String(err))
     } finally {
@@ -567,7 +794,155 @@ function FallbackModelSelector({
     ?? effectiveSelection?.model
     ?? (loading ? t('modelLoading') : t('modelDefault'))
 
-  const showSearch = allModels.length > 4
+  const dialogHost = rootRef.current?.closest('dialog[open]') ?? null
+  const portalTarget = dialogHost ?? (typeof document !== 'undefined' ? document.body : null)
+  const isPortaled = Boolean(portalTarget)
+  const effectivePlacement = menuPos?.placement ?? menuPlacement
+
+  const menuStyle: React.CSSProperties | undefined = menuPos
+    ? {
+        position: 'fixed',
+        left: `${menuPos.left}px`,
+        right: 'auto',
+        top: menuPos.top !== undefined ? `${menuPos.top}px` : undefined,
+        bottom: menuPos.bottom !== undefined ? `${menuPos.bottom}px` : undefined,
+        width: `${menuPos.width}px`,
+        maxHeight: `${menuPos.maxHeight}px`,
+      }
+    : undefined
+
+  const menuEl = open ? (
+    <div
+      ref={menuRef}
+      className={
+        isPortaled
+          ? 'dsh-app-center-model-menu dsh-app-center-model-menu-portaled'
+          : 'dsh-app-center-model-menu'
+      }
+      data-theme={isPortaled ? inheritedTheme : undefined}
+      data-placement={effectivePlacement}
+      style={menuStyle}
+      role="menu"
+      aria-label={t('modelMenuAria')}
+    >
+      {showSearch && (
+        <div className="dsh-app-center-model-search-row">
+          <input
+            ref={searchRef}
+            type="text"
+            className="dsh-app-center-model-search"
+            value={query}
+            placeholder={t('modelSearchPlaceholder')}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      )}
+      {loading && catalog.groups.length === 0 && (
+        <div className="dsh-app-center-model-status">{t('modelLoading')}</div>
+      )}
+      {errorText && (
+        <div className="dsh-app-center-model-err">
+          <span>{errorText}</span>
+          <button
+            type="button"
+            className="dsh-app-center-model-retry"
+            onClick={() => void loadCatalog()}
+          >
+            {t('retryAction')}
+          </button>
+        </div>
+      )}
+      <div className="dsh-app-center-model-groups">
+        {filteredGroups.map((group) => (
+          <div key={group.id} className="dsh-app-center-model-group">
+            <div className="dsh-app-center-model-group-title">{group.name}</div>
+            {group.models.map((m) => {
+              const isSelected =
+                effectiveSelection?.provider === group.id &&
+                effectiveSelection?.model === m.id
+              return (
+                <button
+                  key={`${group.id}/${m.id}`}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isSelected}
+                  className="dsh-app-center-model-opt"
+                  data-selected={isSelected ? 'true' : undefined}
+                  disabled={switching}
+                  onClick={() => {
+                    const nextEffort = isSelected
+                      ? effectiveSelection?.reasoningEffort ?? m.reasoning?.defaultEffort
+                      : m.reasoning?.defaultEffort
+                    const keepOpenForEffort = Boolean(
+                      m.reasoning && m.reasoning.efforts.length > 0 && !isSelected,
+                    )
+                    void commitSelection(
+                      {
+                        provider: group.id,
+                        model: m.id,
+                        ...(nextEffort ? { reasoningEffort: nextEffort } : {}),
+                      },
+                      !keepOpenForEffort,
+                    )
+                  }}
+                >
+                  <span className="dsh-app-center-model-opt-name" title={m.name}>
+                    {m.name}
+                  </span>
+                  {isSelected && (
+                    <span className="dsh-app-center-model-check">
+                      <CheckIcon size={13} />
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        ))}
+        {!loading && filteredGroups.length === 0 && (
+          <div className="dsh-app-center-model-status">{t('modelEmpty')}</div>
+        )}
+      </div>
+
+      {currentReasoning && currentReasoning.efforts.length > 0 && effectiveSelection && (
+        <div className="dsh-app-center-model-effort-section">
+          <span className="dsh-app-center-model-effort-title">{t('modelEffortLabel')}</span>
+          <div
+            className="dsh-app-center-model-effort-pills"
+            role="group"
+            aria-label={t('modelEffortLabel')}
+          >
+            {currentReasoning.efforts.map((eff) => {
+              const isActive = effectiveEffortId === eff.id
+              return (
+                <button
+                  key={eff.id}
+                  type="button"
+                  className="dsh-app-center-model-effort-pill"
+                  data-active={isActive ? 'true' : undefined}
+                  aria-pressed={isActive}
+                  disabled={switching}
+                  title={eff.description || eff.name}
+                  onClick={() => {
+                    void commitSelection(
+                      {
+                        provider: effectiveSelection.provider,
+                        model: effectiveSelection.model,
+                        reasoningEffort: eff.id,
+                      },
+                      true,
+                    )
+                  }}
+                >
+                  {eff.name}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  ) : null
 
   return (
     <div
@@ -575,6 +950,7 @@ function FallbackModelSelector({
       className={compact ? 'dsh-app-center-model-wrap dsh-app-center-model-wrap-compact' : 'dsh-app-center-model-wrap'}
     >
       <button
+        ref={triggerRef}
         type="button"
         className="dsh-app-center-model-trigger"
         disabled={disabled || switching}
@@ -588,10 +964,9 @@ function FallbackModelSelector({
         onClick={() => {
           if (open) {
             setOpen(false)
-            setPane('root')
           } else {
             setQuery('')
-            setPane(currentReasoning ? 'root' : 'model')
+            updateMenuPosition()
             setOpen(true)
             void loadCatalog()
           }
@@ -622,175 +997,7 @@ function FallbackModelSelector({
         )}
       </button>
 
-      {open && (
-        <div
-          className="dsh-app-center-model-menu"
-          data-placement={menuPlacement}
-          role="menu"
-          aria-label={t('modelMenuAria')}
-        >
-          {pane === 'root' && (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                className="dsh-app-center-model-row"
-                onClick={() => setPane('model')}
-              >
-                <span className="dsh-app-center-model-row-label">{t('modelLabel')}</span>
-                <span className="dsh-app-center-model-row-val">{triggerModelName}</span>
-                <ChevronRightIcon size={12} />
-              </button>
-              {currentReasoning && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="dsh-app-center-model-row"
-                  onClick={() => setPane('effort')}
-                >
-                  <span className="dsh-app-center-model-row-label">{t('modelEffortLabel')}</span>
-                  <span className="dsh-app-center-model-row-val">
-                    {currentEffortLabel ?? t('modelEffortDefault')}
-                  </span>
-                  <ChevronRightIcon size={12} />
-                </button>
-              )}
-            </>
-          )}
-
-          {pane === 'model' && (
-            <>
-              {currentReasoning && (
-                <div className="dsh-app-center-model-pane-head">
-                  <button
-                    type="button"
-                    className="dsh-app-center-model-back"
-                    onClick={() => setPane('root')}
-                  >
-                    ‹ {t('modelLabel')}
-                  </button>
-                </div>
-              )}
-              {showSearch && (
-                <div className="dsh-app-center-model-search-row">
-                  <input
-                    ref={searchRef}
-                    type="text"
-                    className="dsh-app-center-model-search"
-                    value={query}
-                    placeholder={t('modelSearchPlaceholder')}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </div>
-              )}
-              {loading && catalog.groups.length === 0 && (
-                <div className="dsh-app-center-model-status">{t('modelLoading')}</div>
-              )}
-              {errorText && (
-                <div className="dsh-app-center-model-err">
-                  <span>{errorText}</span>
-                  <button
-                    type="button"
-                    className="dsh-app-center-model-retry"
-                    onClick={() => void loadCatalog()}
-                  >
-                    {t('retryAction')}
-                  </button>
-                </div>
-              )}
-              <div className="dsh-app-center-model-groups">
-                {filteredGroups.map((group) => (
-                  <div key={group.id} className="dsh-app-center-model-group">
-                    <div className="dsh-app-center-model-group-title">{group.name}</div>
-                    {group.models.map((m) => {
-                      const isSelected =
-                        effectiveSelection?.provider === group.id &&
-                        effectiveSelection?.model === m.id
-                      return (
-                        <button
-                          key={`${group.id}/${m.id}`}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={isSelected}
-                          className="dsh-app-center-model-opt"
-                          data-selected={isSelected ? 'true' : undefined}
-                          disabled={switching}
-                          onClick={() => {
-                            const nextEffort = isSelected
-                              ? effectiveSelection?.reasoningEffort ?? m.reasoning?.defaultEffort
-                              : m.reasoning?.defaultEffort
-                            void commitSelection({
-                              provider: group.id,
-                              model: m.id,
-                              ...(nextEffort ? { reasoningEffort: nextEffort } : {}),
-                            })
-                          }}
-                        >
-                          <span className="dsh-app-center-model-opt-name" title={m.name}>
-                            {m.name}
-                          </span>
-                          {isSelected && (
-                            <span className="dsh-app-center-model-check">
-                              <CheckIcon size={13} />
-                            </span>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ))}
-                {!loading && filteredGroups.length === 0 && (
-                  <div className="dsh-app-center-model-status">{t('modelEmpty')}</div>
-                )}
-              </div>
-            </>
-          )}
-
-          {pane === 'effort' && currentReasoning && effectiveSelection && (
-            <>
-              <div className="dsh-app-center-model-pane-head">
-                <button
-                  type="button"
-                  className="dsh-app-center-model-back"
-                  onClick={() => setPane('root')}
-                >
-                  ‹ {t('modelEffortLabel')}
-                </button>
-              </div>
-              <div className="dsh-app-center-model-groups">
-                {currentReasoning.efforts.map((eff) => {
-                  const isSelected = effectiveEffortId === eff.id
-                  return (
-                    <button
-                      key={eff.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={isSelected}
-                      className="dsh-app-center-model-opt"
-                      data-selected={isSelected ? 'true' : undefined}
-                      disabled={switching}
-                      onClick={() => {
-                        void commitSelection({
-                          provider: effectiveSelection.provider,
-                          model: effectiveSelection.model,
-                          reasoningEffort: eff.id,
-                        })
-                      }}
-                    >
-                      <span className="dsh-app-center-model-opt-name">{eff.name}</span>
-                      {isSelected && (
-                        <span className="dsh-app-center-model-check">
-                          <CheckIcon size={13} />
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            </>
-          )}
-        </div>
-      )}
+      {menuEl && (portalTarget ? createPortal(menuEl, portalTarget) : menuEl)}
     </div>
   )
 }
@@ -802,17 +1009,23 @@ export function ModelSelector(props: ModelSelectorProps) {
     value,
     disabled = false,
     autoSelectDefault = true,
+    menuPlacement = 'up',
     onChange,
     loadCatalogOverride,
     selectModelOverride,
   } = props
 
-  // Prefer DSH Desktop's native `conversation.input.model` slot whenever available
-  // and not running in standalone override mode (Swift --build-panel).
+  // Prefer DSH Desktop's native `conversation.input.model` slot ONLY for bottom-docked upward
+  // composers (`menuPlacement !== 'down'`). Upper-page triggers (Hero Omnibox, Settings, Empty
+  // Workspace) request `menuPlacement="down"` and MUST use the portaled, viewport-aware,
+  // auto-flipping selector because DSH's native bottom-composer slot hardcodes upward placement
+  // and clips against the 44px topbar / viewport top edge.
   const nativeEntry = useMemo(() => {
-    if (!modelBridge || loadCatalogOverride || selectModelOverride) return null
+    if (!modelBridge || loadCatalogOverride || selectModelOverride || menuPlacement === 'down') {
+      return null
+    }
     return modelBridge.getNativeModelSlotEntry()
-  }, [modelBridge, loadCatalogOverride, selectModelOverride])
+  }, [modelBridge, loadCatalogOverride, selectModelOverride, menuPlacement])
 
   const fallbackEl = <FallbackModelSelector {...props} />
 

@@ -11,6 +11,10 @@ import {
   VolumeX,
 } from 'lucide-react'
 import {
+  UiBadge,
+  UiButton,
+} from 'dsh-app-center-ui'
+import {
   formatTimeMs,
   sourceDisplayLabel,
   type AudioNoteRecord,
@@ -97,69 +101,71 @@ export function WaveformPlayerBar({
 
   if (isThisLive) {
     return (
-      <div className="an-player-bar is-live">
-        <div className="an-live-status">
-          <span className={`an-live-indicator${liveCapture.paused ? ' is-paused' : ''}`} />
-          <span className="an-live-clock an-tabular">{formatTimeMs(liveCapture.durationMs)}</span>
-          <span className="an-live-source-pill">
-            {sourceDisplayLabel(liveCapture.source, liveCapture.sourceAppName)}
-          </span>
-        </div>
+      <div className="an-player-bar is-live" role="region" aria-label="实时录制控制条">
+        <div className="an-live-top-row">
+          <div className="an-live-status">
+            <span className={`an-live-indicator${liveCapture.paused ? ' is-paused' : ''}`} />
+            <span className="an-live-clock an-tabular">{formatTimeMs(liveCapture.durationMs)}</span>
+            <UiBadge tone={liveCapture.paused ? 'warning' : 'danger'} size="sm" className="an-live-source-pill">
+              {sourceDisplayLabel(liveCapture.source, liveCapture.sourceAppName)}
+            </UiBadge>
+          </div>
 
-        <div className="an-dual-meters" aria-label="实时音量电平">
-          {(liveCapture.source === 'mic' || liveCapture.source === 'both') && (
-            <div className="an-meter-item">
-              <span className="an-meter-label">我</span>
-              <div className="an-meter-track">
-                <div className="an-meter-fill" style={{ width: `${micBarPct}%` }} />
+          <div className="an-dual-meters" aria-label="实时音量电平">
+            {(liveCapture.source === 'mic' || liveCapture.source === 'both') && (
+              <div className="an-meter-item">
+                <span className="an-meter-label">我</span>
+                <div className="an-meter-track">
+                  <div className="an-meter-fill" style={{ width: `${micBarPct}%` }} />
+                </div>
               </div>
-            </div>
-          )}
-          {(liveCapture.source === 'system' || liveCapture.source === 'both') && (
-            <div className="an-meter-item">
-              <span className="an-meter-label">系统</span>
-              <div className="an-meter-track">
-                <div className="an-meter-fill is-sys" style={{ width: `${sysBarPct}%` }} />
+            )}
+            {(liveCapture.source === 'system' || liveCapture.source === 'both') && (
+              <div className="an-meter-item">
+                <span className="an-meter-label">系统</span>
+                <div className="an-meter-track">
+                  <div className="an-meter-fill is-sys" style={{ width: `${sysBarPct}%` }} />
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="an-live-controls">
-          <button
-            type="button"
-            className="an-btn an-btn-secondary an-btn-sm"
+          <UiButton
+            variant="secondary"
+            size="sm"
+            icon={<BookmarkPlus size={13.5} />}
             onClick={onAddBookmark}
             title="在当前时间点打重点标记"
           >
-            <BookmarkPlus size={14} />
-            <span>打标记</span>
-          </button>
-          <button
-            type="button"
-            className="an-btn an-btn-secondary an-btn-sm"
+            打标记
+          </UiButton>
+          <UiButton
+            variant="secondary"
+            size="sm"
+            icon={liveCapture.paused ? <Play size={13.5} /> : <Pause size={13.5} />}
             onClick={liveCapture.paused ? onResumeCapture : onPauseCapture}
           >
-            {liveCapture.paused ? <Play size={14} /> : <Pause size={14} />}
-            <span>{liveCapture.paused ? '继续' : '暂停'}</span>
-          </button>
-          <button
-            type="button"
-            className="an-btn an-btn-danger an-btn-sm"
+            {liveCapture.paused ? '继续' : '暂停'}
+          </UiButton>
+          <UiButton
+            variant="danger"
+            size="sm"
+            icon={<Square size={11.5} fill="currentColor" />}
             onClick={onStopCapture}
           >
-            <Square size={12} fill="currentColor" />
-            <span>结束</span>
-          </button>
-          <button
-            type="button"
-            className="an-icon-btn"
+            结束
+          </UiButton>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<ExternalLink size={14} />}
             onClick={onOpenCapsule}
             title="切换迷你悬浮胶囊 (Alt+Shift+T)"
             aria-label="切换迷你悬浮胶囊"
-          >
-            <ExternalLink size={14} />
-          </button>
+          />
         </div>
       </div>
     )

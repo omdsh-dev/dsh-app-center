@@ -482,8 +482,17 @@ export interface DshPluginManagerService {
     list?(): Promise<unknown> | unknown;
     [key: string]: unknown;
 }
+export interface DshWorkspaceRegistryService {
+    readonly archivedSessionIds?: readonly string[];
+    archiveSession?(sessionId: string, options?: {
+        stopActivity?: boolean;
+    }): Promise<void> | void;
+    unarchiveSession?(sessionId: string): Promise<void> | void;
+    [key: string]: unknown;
+}
 export interface DshHostContext {
     pluginManager?: DshPluginManagerService;
+    workspaceRegistry?: DshWorkspaceRegistryService;
     sessionController?: DshSessionController;
     sessionPersistence?: DshSessionPersistence;
     speechController?: DshSpeechController;

@@ -5,7 +5,8 @@
  *   2. `InBoundsWorkspacePicker` — Workspace (`cwd`) selector displaying folder basename
  *      (`📁 dsh-app-center ▾`), listing `recentWorkspaces` + 「选择本地目录…」.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -40,21 +41,45 @@ export function InBoundsModelPicker({
 }: InBoundsModelPickerProps) {
   const [catalog, setCatalog] = useState<DuiModelCatalogPayload | null>(null)
   const [search, setSearch] = useState('')
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const [sheetPos, setSheetPos] = useState<{ bottom: number; maxHeight: number }>({
+    bottom: 44,
+    maxHeight: 224,
+  })
 
   useEffect(() => {
     let alive = true
+    let retryTimer: number | null = null
+    let loaded = false
     const load = async () => {
+      if (loaded) return
       try {
         const raw = await window.DSHApp?.llm?.getModels?.()
         const normalized = normalizeModelCatalogPayload(raw)
-        if (alive && normalized) setCatalog(normalized)
+        if (alive && normalized && countCatalogModels(normalized) > 0) {
+          loaded = true
+          setCatalog(normalized)
+          return
+        }
       } catch {
-        // ignore
+        // retry once if Bridge/catalog wasn't hydrated yet at boot
+      }
+      if (alive && !loaded && retryTimer === null) {
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null
+          void load()
+        }, 1500)
       }
     }
     void load()
+    const onFocus = () => {
+      if (!loaded) void load()
+    }
+    window.addEventListener('focus', onFocus)
     return () => {
       alive = false
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      window.removeEventListener('focus', onFocus)
     }
   }, [])
 
@@ -63,14 +88,33 @@ export function InBoundsModelPicker({
       setSearch('')
       return undefined
     }
+    const updatePos = () => {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      const margin = 8
+      if (!rect) {
+        setSheetPos({
+          bottom: 44,
+          maxHeight: Math.max(120, Math.min(240, window.innerHeight - 60)),
+        })
+        return
+      }
+      const bottom = Math.max(margin, Math.round(window.innerHeight - rect.top + 6))
+      const maxHeight = Math.max(120, Math.min(240, Math.round(rect.top - margin - 6)))
+      setSheetPos({ bottom, maxHeight })
+    }
+    updatePos()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
         onOpenChange(false)
       }
     }
+    window.addEventListener('resize', updatePos)
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('keydown', onKey, true)
+    }
   }, [open, onOpenChange])
 
   const display = useMemo(() => resolveActiveModelDisplay(catalog, value), [catalog, value])
@@ -87,6 +131,7 @@ export function InBoundsModelPicker({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         className={`li-picker-trigger ${open ? 'is-open' : ''}`}
         disabled={disabled}
@@ -100,10 +145,20 @@ export function InBoundsModelPicker({
         <ChevronDownIcon size={10} className="li-picker-caret" />
       </button>
 
-      {open && (
-        <>
-          <div className="li-sheet-backdrop" onClick={() => onOpenChange(false)} />
-          <div className="li-inbounds-sheet" role="dialog" aria-label="选择模型">
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div className="li-sheet-backdrop" onClick={() => onOpenChange(false)} />
+            <div
+              className="li-inbounds-sheet dui-root"
+              role="dialog"
+              aria-label="选择模型"
+              style={{
+                bottom: `${sheetPos.bottom}px`,
+                maxHeight: `${sheetPos.maxHeight}px`,
+              }}
+            >
             <div className="li-sheet-head">
               <span className="li-sheet-title">模型</span>
               {display.supportedEfforts.length > 0 && display.selection && (
@@ -182,8 +237,9 @@ export function InBoundsModelPicker({
               )}
             </div>
           </div>
-        </>
-      )}
+          </>,
+          document.body,
+        )}
     </>
   )
 }
@@ -206,17 +262,41 @@ export function InBoundsWorkspacePicker({
   disabled = false,
 }: InBoundsWorkspacePickerProps) {
   const [picking, setPicking] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const [sheetPos, setSheetPos] = useState<{ bottom: number; maxHeight: number }>({
+    bottom: 44,
+    maxHeight: 224,
+  })
 
   useEffect(() => {
     if (!open) return undefined
+    const updatePos = () => {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      const margin = 8
+      if (!rect) {
+        setSheetPos({
+          bottom: 44,
+          maxHeight: Math.max(120, Math.min(240, window.innerHeight - 60)),
+        })
+        return
+      }
+      const bottom = Math.max(margin, Math.round(window.innerHeight - rect.top + 6))
+      const maxHeight = Math.max(120, Math.min(240, Math.round(rect.top - margin - 6)))
+      setSheetPos({ bottom, maxHeight })
+    }
+    updatePos()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
         onOpenChange(false)
       }
     }
+    window.addEventListener('resize', updatePos)
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('keydown', onKey, true)
+    }
   }, [open, onOpenChange])
 
   const mergedWorkspaces = useMemo<WorkspaceOption[]>(() => {
@@ -264,6 +344,7 @@ export function InBoundsWorkspacePicker({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         className={`li-picker-trigger ${open ? 'is-open' : ''}`}
         disabled={disabled}
@@ -277,10 +358,20 @@ export function InBoundsWorkspacePicker({
         <ChevronDownIcon size={10} className="li-picker-caret" />
       </button>
 
-      {open && (
-        <>
-          <div className="li-sheet-backdrop" onClick={() => onOpenChange(false)} />
-          <div className="li-inbounds-sheet" role="dialog" aria-label="选择工作区目录">
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div className="li-sheet-backdrop" onClick={() => onOpenChange(false)} />
+            <div
+              className="li-inbounds-sheet dui-root"
+              role="dialog"
+              aria-label="选择工作区目录"
+              style={{
+                bottom: `${sheetPos.bottom}px`,
+                maxHeight: `${sheetPos.maxHeight}px`,
+              }}
+            >
             <div className="li-sheet-head">
               <span className="li-sheet-title">工作区目录</span>
             </div>
@@ -328,8 +419,9 @@ export function InBoundsWorkspacePicker({
               </button>
             </div>
           </div>
-        </>
-      )}
+          </>,
+          document.body,
+        )}
     </>
   )
 }

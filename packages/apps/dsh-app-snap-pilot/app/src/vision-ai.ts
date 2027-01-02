@@ -19,6 +19,7 @@ import type { DshDelegatedSession, DshModelSelection } from './env.d.ts'
 import { parseVisionTableResponse } from './table-utils.ts'
 import type {
   EphemeralCapture,
+  EphemeralChatTurn,
   EphemeralResultState,
   ExtractedTable,
   OcrViewMode,
@@ -62,29 +63,143 @@ export async function runAppleVisionOcr(
 }
 
 /**
- * Stage 2 OCR: DeepSeek Official OCR (`rich_layout_recognition`), with clean `role: 'auxiliary'`
- * VLM fallback if the DeepSeek OCR endpoint is unavailable.
+ * Detects degenerate OCR hallucination repetition loops (e.g., layout OCR classifying a
+ * desktop UI screenshot as an image and repeating the macOS menu bar 100 times).
+ * Conservative thresholds avoid false positives on tables, logs, code, or markdown dividers.
+ */
+export function isDegenerateOcrRepetition(text: string): boolean {
+  const trimmed = (text || '').trim()
+  if (trimmed.length < 80) return false
+
+  // 1. Line-level repetition check
+  const rawLines = trimmed.split(/\r?\n/)
+  const normLines: string[] = []
+  let totalChars = 0
+  for (const raw of rawLines) {
+    const norm = raw
+      .trim()
+      .replace(/^[•·\-*>+]+\s*/, '')
+      .replace(/\s+/g, ' ')
+    if (!norm) continue
+    normLines.push(norm)
+    totalChars += norm.length
+  }
+
+  if (normLines.length >= 6 && totalChars > 0) {
+    const counts = new Map<string, number>()
+    for (const line of normLines) {
+      counts.set(line, (counts.get(line) ?? 0) + 1)
+    }
+    let maxCount = 0
+    let maxLine = ''
+    let maxLineChars = 0
+    for (const [line, count] of counts.entries()) {
+      if (line.length >= 6 && count > maxCount) {
+        maxCount = count
+        maxLine = line
+        maxLineChars = count * line.length
+      }
+    }
+    if (
+      maxLine.length >= 8 &&
+      maxCount >= 5 &&
+      (maxLineChars >= totalChars * 0.5 || maxCount >= normLines.length * 0.45)
+    ) {
+      return true
+    }
+    if (normLines.length >= 10 && maxCount >= 4 && counts.size / normLines.length < 0.25) {
+      return true
+    }
+  }
+
+  // 2. Inline consecutive phrase repetition (single-line hallucination loops)
+  if (trimmed.length >= 200) {
+    const inlineMatch = /(.{16,80}?)\1{4,}/.exec(trimmed)
+    if (inlineMatch?.[1]) {
+      const uniqueNonWs = new Set(inlineMatch[1].replace(/\s+/g, ''))
+      if (uniqueNonWs.size > 2) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
+
+/**
+ * Stage 2 OCR: DeepSeek Official OCR (`text_recognition` by default for desktop UI screenshots,
+ * avoiding `rich_layout_recognition` classifying full IDE/browser windows as `<|ref|>image<|/ref|>`
+ * figures or entering menu-bar repetition loops), with repetition-loop guard and clean
+ * `role: 'auxiliary'` VLM fallback if the OCR endpoint is unavailable or returns degenerate output.
  */
 export async function runDeepSeekOcr(
   pngDataUrl: string,
   imagePath?: string,
+  opts?: {
+    width?: number
+    height?: number
+    minExpectedChars?: number
+    purpose?: 'text_recognition' | 'rich_layout_recognition'
+  },
 ): Promise<OcrRunResult> {
   const started = Date.now()
   const ocr = window.DSHApp?.ocr
+  const primaryPurpose = opts?.purpose ?? 'text_recognition'
   if (typeof ocr?.recognize === 'function') {
-    try {
-      const ocrRes = await ocr.recognize({
-        ...(pngDataUrl ? { dataUrl: pngDataUrl } : {}),
-        ...(imagePath ? { filePath: imagePath } : {}),
-        fileName: 'screenshot.png',
-        mimeType: 'image/png',
-        purpose: 'rich_layout_recognition',
-      })
-      const recognized = (
+    const baseReq = {
+      ...(pngDataUrl ? { dataUrl: pngDataUrl } : {}),
+      ...(imagePath ? { filePath: imagePath } : {}),
+      fileName: 'screenshot.png',
+      mimeType: 'image/png',
+    }
+    const extractText = (ocrRes: { fullText?: string; pages?: Array<{ text?: string }> } | null | undefined) =>
+      (
         ocrRes?.fullText ||
         (Array.isArray(ocrRes?.pages) ? ocrRes.pages.map((p) => p?.text || '').join('\n\n') : '')
       ).trim()
-      if (ocrRes?.ok) {
+
+    try {
+      const ocrRes = await ocr.recognize({
+        ...baseReq,
+        purpose: primaryPurpose,
+      })
+      let recognized = extractText(ocrRes)
+
+      // If caller explicitly opted into `rich_layout_recognition`, retry ONCE with
+      // `text_recognition` when the result is suspiciously sparse or a repetition loop.
+      if (ocrRes?.ok && primaryPurpose === 'rich_layout_recognition') {
+        const isHighResShot =
+          typeof opts?.width === 'number' &&
+          typeof opts?.height === 'number' &&
+          opts.width * opts.height >= 400_000
+        const minExpected =
+          typeof opts?.minExpectedChars === 'number' && opts.minExpectedChars >= 80
+            ? opts.minExpectedChars
+            : 0
+        const looksTruncated =
+          (isHighResShot && recognized.length < 140) ||
+          (minExpected > 0 && recognized.length < Math.round(minExpected * 0.35))
+        if (looksTruncated || isDegenerateOcrRepetition(recognized)) {
+          try {
+            const textRes = await ocr.recognize({
+              ...baseReq,
+              purpose: 'text_recognition',
+            })
+            const plainText = extractText(textRes)
+            if (
+              textRes?.ok &&
+              !isDegenerateOcrRepetition(plainText) &&
+              (isDegenerateOcrRepetition(recognized) || plainText.length > recognized.length)
+            ) {
+              recognized = plainText
+            }
+          } catch {
+            // keep initial layout result
+          }
+        }
+      }
+
+      if (ocrRes?.ok && !isDegenerateOcrRepetition(recognized)) {
         return {
           text: recognized,
           durationMs: Math.max(1, Date.now() - started),
@@ -161,10 +276,16 @@ export function applyDeepSeekOcrStage(
   dsRes: OcrRunResult,
 ): EphemeralResultState {
   const dsTrim = (dsRes.text || '').trim()
-  const dsHasMeaningfulText = Boolean(dsTrim && dsTrim !== '未识别到文字内容。')
+  const dsDegenerate = isDegenerateOcrRepetition(dsTrim)
+  const dsHasMeaningfulText = Boolean(dsTrim && dsTrim !== '未识别到文字内容。' && !dsDegenerate)
   const appleTrim = (prev.appleText || '').trim()
   const appleHasMeaningfulText = Boolean(appleTrim && appleTrim !== '未识别到文字内容。')
-  const preferApple = !dsHasMeaningfulText && appleHasMeaningfulText
+  // Do not replace a rich Apple Vision extraction with a sparse/truncated or degenerate DeepSeek pass
+  const dsSuspiciouslySparse =
+    appleHasMeaningfulText &&
+    appleTrim.length >= 120 &&
+    dsTrim.length < Math.round(appleTrim.length * 0.25)
+  const preferApple = (!dsHasMeaningfulText && appleHasMeaningfulText) || dsSuspiciouslySparse
   const resolvedText = preferApple ? (prev.appleText || '') : (dsRes.text || prev.appleText || '')
   return {
     ...prev,
@@ -256,19 +377,177 @@ export async function runVisionTableExtract(
   return { table, rawText: (res.text || '').trim() }
 }
 
-export async function runVisionTranslate(dataUrl: string): Promise<string> {
+export async function runVisionTranslate(
+  dataUrl: string,
+  opts?: { onDelta?: (accumulated: string) => void; signal?: AbortSignal },
+): Promise<string> {
   const llm = window.DSHApp?.llm
-  if (!llm?.complete) throw new Error('DSH 视觉模型服务不可用，请确认 DSH 正在运行。')
+  if (!llm) throw new Error('DSH 视觉模型服务不可用，请确认 DSH 正在运行。')
   const action = getBuiltinQuickAction('translate')
+  const system = '你是专业双语视觉翻译专家，擅长 UI 界面、文档、报错与论文图表的精准译解。'
+
+  if (typeof llm.stream === 'function' && opts?.onDelta) {
+    let acc = ''
+    const res = await llm.stream(
+      {
+        role: 'auxiliary',
+        reasoningEffort: 'low',
+        images: [dataUrl],
+        temperature: 0.2,
+        maxTokens: 4096,
+        system,
+        prompt: action.promptTemplate,
+        signal: opts.signal,
+      },
+      (chunk) => {
+        if (opts.signal?.aborted) return
+        if (chunk.type === 'text-delta') {
+          acc += chunk.delta || chunk.text || ''
+          opts.onDelta?.(acc)
+        } else if (chunk.type === 'done' && chunk.text) {
+          acc = chunk.text
+          opts.onDelta?.(acc)
+        }
+      },
+    )
+    return (res.text || acc).trim()
+  }
+
+  if (!llm.complete) throw new Error('DSH 视觉模型服务不可用，请确认 DSH 正在运行。')
   const res = await llm.complete({
     role: 'auxiliary',
     images: [dataUrl],
     temperature: 0.2,
     maxTokens: 4096,
-    system: '你是专业双语视觉翻译专家，擅长 UI 界面、文档、报错与论文图表的精准译解。',
+    system,
     prompt: action.promptTemplate,
+    signal: opts?.signal,
   })
-  return (res.text || '').trim()
+  const text = (res.text || '').trim()
+  opts?.onDelta?.(text)
+  return text
+}
+
+const ACTION_INTENT_RE =
+  /(飞书|feishu|lark|日历|calendar|邮件|email|发消息|发送给|创建任务|建任务|待办|todo|终端|命令行|shell|bash|执行命令|运行代码|跑一下|改代码|修改文件|写入文件|保存到|存到|随记|智流|论文书架|点击|打开应用|打开网页|操作桌面|桌面操作|cua|mcp|skill|联网搜索|上网查|搜一下)/i
+
+/**
+ * Distinguishes pure visual Q&A ("提取要点", "解释这个报错", "翻译", follow-up questions)
+ * from prompts that require external tools / MCP / Shell / CUA actions.
+ */
+export function isActionRequiringInstruction(instruction: string): boolean {
+  return ACTION_INTENT_RE.test(String(instruction || ''))
+}
+
+/**
+ * Fast Tier-1 Streaming Visual Q&A (`DSHApp.llm.stream`, zero Agent session overhead).
+ * Attaches the screenshot PNG ONLY on the first user turn so follow-up turns reuse
+ * the conversation history cleanly without re-uploading base64 image tokens.
+ */
+export async function runEphemeralVisionChatTurn(params: {
+  capture: EphemeralCapture
+  imageDataUrl: string
+  hasAnnotations: boolean
+  historyTurns: EphemeralChatTurn[]
+  instruction: string
+  signal?: AbortSignal
+  onDelta: (accumulatedText: string) => void
+}): Promise<{ replyText: string }> {
+  const llm = window.DSHApp?.llm
+  if (!llm) {
+    throw new Error('DSH 视觉大模型服务未连接，请确认 DSH Desktop 正在运行。')
+  }
+
+  const boundedInstruction =
+    params.instruction.trim().length > 4000
+      ? `${params.instruction.trim().slice(0, 3950)}\n…[指令过长已截断]`
+      : params.instruction.trim()
+
+  const systemParts = [
+    '你是 macOS「智能截图」的即用即弃视觉 AI 助手。请直接结合用户提供的截图回答问题，回复简洁清晰、结构化、便于直接阅读或复制。',
+    params.capture.ocrText
+      ? `【已提取的截图参考文字】\n${params.capture.ocrText.slice(0, 1400)}`
+      : '',
+  ].filter(Boolean)
+  const system = systemParts.join('\n\n')
+
+  const messages: Array<{
+    role: 'user' | 'assistant'
+    content: string | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>
+  }> = []
+
+  const prior = params.historyTurns.slice(-12)
+  let imageAttached = false
+  for (const t of prior) {
+    if (t.role === 'user' && !imageAttached) {
+      imageAttached = true
+      messages.push({
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: params.imageDataUrl } },
+          { type: 'text', text: t.text },
+        ],
+      })
+    } else {
+      messages.push({ role: t.role, content: t.text })
+    }
+  }
+
+  if (!imageAttached) {
+    messages.push({
+      role: 'user',
+      content: [
+        { type: 'image_url', image_url: { url: params.imageDataUrl } },
+        {
+          type: 'text',
+          text: params.hasAnnotations
+            ? `${boundedInstruction}\n（注：截图含用户画布标注/裁切）`
+            : boundedInstruction,
+        },
+      ],
+    })
+  } else {
+    messages.push({ role: 'user', content: boundedInstruction })
+  }
+
+  if (typeof llm.stream === 'function') {
+    let acc = ''
+    const res = await llm.stream(
+      {
+        role: 'primary',
+        reasoningEffort: 'low',
+        system,
+        messages,
+        temperature: 0.3,
+        maxTokens: 2048,
+        signal: params.signal,
+      },
+      (chunk) => {
+        if (params.signal?.aborted) return
+        if (chunk.type === 'text-delta') {
+          acc += chunk.delta || chunk.text || ''
+          params.onDelta(acc)
+        } else if (chunk.type === 'done' && chunk.text) {
+          acc = chunk.text
+          params.onDelta(acc)
+        }
+      },
+    )
+    if (params.signal?.aborted) return { replyText: acc.trim() }
+    return { replyText: (res.text || acc).trim() }
+  }
+
+  const res = await llm.complete({
+    role: 'primary',
+    system,
+    messages,
+    temperature: 0.3,
+    maxTokens: 2048,
+    signal: params.signal,
+  })
+  const text = (res.text || '').trim()
+  params.onDelta(text)
+  return { replyText: text }
 }
 
 export function buildEphemeralAgentPrompt(params: {
@@ -305,6 +584,12 @@ export async function runEphemeralAgentTurn(params: {
   imagePath: string
   imageDataUrl: string
   hasAnnotations: boolean
+  /**
+   * When true on an existing session (same unchanged screenshot & annotations),
+   * skips re-attaching the base64 PNG image and repeating the OCR/context header
+   * so follow-up turns do not waste vision input tokens.
+   */
+  imageAlreadySent?: boolean
   instruction: string
   role?: 'primary' | 'auxiliary'
   model?: DshModelSelection
@@ -316,6 +601,7 @@ export async function runEphemeralAgentTurn(params: {
     throw new Error('DSH Agent 服务未连接，请确认 DSH Desktop 正在运行。')
   }
 
+  const reusedSession = Boolean(params.existingSessionId)
   let sid = params.existingSessionId
   if (!sid) {
     const created = await agent.createSession({
@@ -357,26 +643,62 @@ export async function runEphemeralAgentTurn(params: {
   )
 
   try {
-    const fullPrompt = buildEphemeralAgentPrompt({
-      instruction: params.instruction,
-      capture: params.capture,
-      imagePath: params.imagePath,
-      hasAnnotations: params.hasAnnotations,
-    })
+    // Await active WS readiness (bounded 600ms) when supported by SDK so early deltas are never dropped
+    const readyPromise = (unsub as { ready?: Promise<boolean> })?.ready
+    if (readyPromise && typeof readyPromise.then === 'function') {
+      await Promise.race([
+        readyPromise.catch(() => false),
+        new Promise((r) => setTimeout(r, 600)),
+      ])
+    }
+    const skipDuplicateImage = reusedSession && params.imageAlreadySent === true
+    const rawInstruction = params.instruction.trim()
+    const boundedInstruction =
+      rawInstruction.length > 4000
+        ? `${rawInstruction.slice(0, 3950)}\n…[指令过长已截断]`
+        : rawInstruction
+
+    const fullPrompt = skipDuplicateImage
+      ? boundedInstruction
+      : buildEphemeralAgentPrompt({
+          instruction: params.instruction,
+          capture: params.capture,
+          imagePath: params.imagePath,
+          hasAnnotations: params.hasAnnotations,
+        })
+
+    // Capture baseline message cursor before prompting so multi-turn follow-ups NEVER read stale prior replies
+    let cursorAfterSeq: number | undefined
+    if (reusedSession && typeof agent.getMessages === 'function') {
+      try {
+        const pre = await agent.getMessages(sid, { maxMessages: 1 })
+        if (typeof pre?.cursor === 'number') cursorAfterSeq = pre.cursor
+      } catch {
+        // Optional cursor fallback
+      }
+    }
 
     await agent.prompt(sid, {
       text: fullPrompt,
-      attachments: [
-        {
-          type: 'image',
-          name: 'screenshot.png',
-          mediaType: 'image/png',
-          dataUrl: params.imageDataUrl,
-        },
-      ],
+      ...(skipDuplicateImage
+        ? {}
+        : {
+            attachments: [
+              {
+                type: 'image',
+                name: 'screenshot.png',
+                mediaType: 'image/png',
+                dataUrl: params.imageDataUrl,
+              },
+            ],
+          }),
     })
 
-    const waited = await agent.wait(sid, { timeoutMs: 180_000, maxMessages: 30 })
+    const waited = await agent.wait(sid, {
+      timeoutMs: 180_000,
+      maxMessages: 30,
+      ...(cursorAfterSeq !== undefined ? { afterSeq: cursorAfterSeq } : {}),
+    })
     const settled = tracker.finalize()
     const replyText = (waited.replyText || settled.message.text || '').trim()
     return { sessionId: sid, replyText }
@@ -395,6 +717,7 @@ export async function saveToDshMainSession(params: {
   promptUsed?: string
   resultText: string
   resultTitle: string
+  turns?: EphemeralChatTurn[]
 }): Promise<DshDelegatedSession> {
   const dsh = window.DSHApp?.dsh
   if (!dsh?.delegateSession) {
@@ -406,15 +729,23 @@ export async function saveToDshMainSession(params: {
     `- 截图本地文件：${params.imagePath}`,
     `- 尺寸：${params.capture.width} × ${params.capture.height}`,
   ]
-  if (params.promptUsed) {
-    lines.push(`- 原始指令：${params.promptUsed}`)
-  }
-  if (params.resultText.trim()) {
-    lines.push(
-      '',
-      '【智能截图已有初步分析】',
-      params.resultText.trim().slice(0, 3000),
-    )
+  if (params.turns && params.turns.length > 2) {
+    const transcript = params.turns
+      .map((t) => `${t.role === 'user' ? '用户' : 'AI'}：${t.text.trim()}`)
+      .join('\n\n')
+      .slice(0, 3500)
+    lines.push('', '【智能截图多轮对话上下文】', transcript)
+  } else {
+    if (params.promptUsed) {
+      lines.push(`- 原始指令：${params.promptUsed}`)
+    }
+    if (params.resultText.trim()) {
+      lines.push(
+        '',
+        '【智能截图已有初步分析】',
+        params.resultText.trim().slice(0, 3000),
+      )
+    }
   }
   lines.push('', '请基于上述截图与上下文继续深入分析或协助我完成后续操作。')
 

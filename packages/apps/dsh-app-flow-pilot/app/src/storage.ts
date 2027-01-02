@@ -33,6 +33,7 @@ function getChannel(): BroadcastChannel | null {
   if (!sharedChannel) {
     try {
       sharedChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME)
+      ;(sharedChannel as unknown as { unref?: () => void }).unref?.()
     } catch {
       return null
     }
@@ -296,10 +297,10 @@ export function readWorkflowsSummarySync(): WorkflowQuickSummary[] {
 
 export function sendFloatingCommand(
   action: FloatingCommandMessage['action'],
-  extra?: { workflowId?: string; note?: string },
-): void {
+  extra?: { id?: string; workflowId?: string; note?: string },
+): FloatingCommandMessage {
   const msg: FloatingCommandMessage = {
-    id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    id: extra?.id || `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     action,
     workflowId: extra?.workflowId,
     note: extra?.note,
@@ -315,6 +316,7 @@ export function sendFloatingCommand(
   } catch {
     // ignore
   }
+  return msg
 }
 
 export function subscribeFloatingCommands(onCommand: (cmd: FloatingCommandMessage) => void): () => void {

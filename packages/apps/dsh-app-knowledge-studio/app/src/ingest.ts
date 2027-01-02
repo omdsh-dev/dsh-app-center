@@ -112,7 +112,21 @@ const PRESET_OCR_EXTENSIONS = new Set([
   'heic',
 ])
 
-const PRESET_AUDIO_EXTENSIONS = new Set(['wav', 'mp3', 'm4a', 'ogg', 'webm', 'flac', 'aac'])
+const PRESET_AUDIO_EXTENSIONS = new Set(['wav', 'mp3', 'm4a', 'ogg', 'webm', 'flac', 'aac', 'opus'])
+const PRESET_VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'm4v'])
+
+export function isAudioExtension(ext: string): boolean {
+  return PRESET_AUDIO_EXTENSIONS.has(ext.toLowerCase())
+}
+
+export function isVideoExtension(ext: string): boolean {
+  return PRESET_VIDEO_EXTENSIONS.has(ext.toLowerCase())
+}
+
+export function isMediaEmbedExtension(ext: string): boolean {
+  const e = ext.toLowerCase()
+  return isImageExtension(e) || isAudioExtension(e) || isVideoExtension(e) || e === 'pdf'
+}
 
 export function getExt(filename: string): string {
   const m = /\.([a-zA-Z0-9]+)$/.exec(filename.trim())
@@ -322,7 +336,7 @@ export function formatSourceToMarkdown(opts: {
   const headerLines: string[] = []
 
   if (opts.attachmentRelPath) {
-    if (isImageExtension(ext)) {
+    if (isMediaEmbedExtension(ext)) {
       headerLines.push(`![[${opts.attachmentRelPath}]]`)
     } else {
       headerLines.push(`> 原始附件：[[${opts.attachmentRelPath}]]`)
@@ -623,41 +637,63 @@ export class IngestPipeline {
     base64?: string
     fileName: string
     mimeType?: string
+    allowEmpty?: boolean
   }): Promise<string> {
     const ocrApi = window.DSHApp?.ocr
     if (!ocrApi?.recognize) {
+      if (opts.allowEmpty) return ''
       throw new Error('当前环境未启用 DeepSeek OCR 接口（DSHApp.ocr.recognize），无法直接解析文档或图片。')
     }
-    const res = await ocrApi.recognize({
-      ...(opts.filePath ? { filePath: opts.filePath } : {}),
-      ...(opts.base64 ? { base64: opts.base64 } : {}),
-      fileName: opts.fileName,
-      mimeType: opts.mimeType,
-      purpose: 'rich_layout_recognition',
-    })
-    const fullText = String(res?.fullText || '').trim()
-    if (!res?.ok || !fullText) {
-      throw new Error(`OCR 未能从「${opts.fileName}」中提取出有效文本内容。`)
+    try {
+      const res = await ocrApi.recognize({
+        ...(opts.filePath ? { filePath: opts.filePath } : {}),
+        ...(opts.base64 ? { base64: opts.base64 } : {}),
+        fileName: opts.fileName,
+        mimeType: opts.mimeType,
+        purpose: 'rich_layout_recognition',
+      })
+      const fullText = String(res?.fullText || '').trim()
+      if (!res?.ok || !fullText) {
+        if (opts.allowEmpty) return ''
+        throw new Error(`OCR 未能从「${opts.fileName}」中提取出有效文本内容。`)
+      }
+      return fullText
+    } catch (err) {
+      if (opts.allowEmpty) return ''
+      throw err
     }
-    return fullText
   }
 
-  private async runAudioTranscribe(ext: string, base64: string, fileName: string): Promise<string> {
+  private async runAudioTranscribe(
+    ext: string,
+    base64: string,
+    fileName: string,
+    allowEmpty = true,
+  ): Promise<string> {
     const stt = window.DSHApp?.stt
     if (!stt?.transcribe) {
+      if (allowEmpty) return ''
       throw new Error('当前环境未启用语音转写服务（DSHApp.stt.transcribe）。')
     }
     if (ext !== 'wav') {
+      // Non-WAV audio formats (.m4a/.mp3/.flac/etc.) still embed natively as playable `![[attachments/...]]`
+      if (allowEmpty) return ''
       throw new Error(
         `音频「${fileName}」（.${ext}）暂不支持直接转写，目前直接入库仅支持 .wav 格式；你也可以在 AI 对话框发送文件路径由单轮 Agent 处理。`,
       )
     }
-    const sttRes = await stt.transcribe({ wavBase64: base64 })
-    const transcript = String(sttRes?.text || sttRes?.transcript || sttRes?.value?.text || '').trim()
-    if (!transcript) {
-      throw new Error(`未能从音频「${fileName}」识别出有效语音内容。`)
+    try {
+      const sttRes = await stt.transcribe({ wavBase64: base64 })
+      const transcript = String(sttRes?.text || sttRes?.transcript || sttRes?.value?.text || '').trim()
+      if (!transcript) {
+        if (allowEmpty) return ''
+        throw new Error(`未能从音频「${fileName}」识别出有效语音内容。`)
+      }
+      return transcript
+    } catch (err) {
+      if (allowEmpty) return ''
+      throw err
     }
-    return transcript
   }
 
   private buildInMemoryProgressItem(opts: {
@@ -1008,12 +1044,14 @@ export class IngestPipeline {
           return { text: raw }
         }
         if (strategy === 'preset-ocr') {
+          const isImg = isImageExtension(ext)
           if (maybeNativePath) {
             return {
               text: await this.runOcrExtract({
                 filePath: maybeNativePath,
                 fileName: file.name,
                 mimeType: guessMimeType(ext, file.type),
+                allowEmpty: isImg,
               }),
             }
           }
@@ -1024,13 +1062,17 @@ export class IngestPipeline {
               base64: b64,
               fileName: file.name,
               mimeType: guessMimeType(ext, file.type),
+              allowEmpty: isImg,
             }),
           }
         }
         if (strategy === 'preset-audio') {
-          const buf = await readBytes()
-          const b64 = this.vault.bytesToBase64(buf)
-          return { text: await this.runAudioTranscribe(ext, b64, file.name) }
+          if (ext === 'wav') {
+            const buf = await readBytes()
+            const b64 = this.vault.bytesToBase64(buf)
+            return { text: await this.runAudioTranscribe(ext, b64, file.name, true) }
+          }
+          return { text: '' }
         }
         throw new Error(
           `暂不支持直接拖拽解析 .${ext || '未知'} 文件，请将文件路径发给随记 AI 对话框，由单轮 Agent 工具解析并入库。`,
@@ -1084,21 +1126,18 @@ export class IngestPipeline {
               filePath,
               fileName,
               mimeType: guessMimeType(ext),
+              allowEmpty: isImageExtension(ext),
             }),
           }
         }
         if (strategy === 'preset-audio') {
-          if (!window.DSHApp?.system?.readFile) {
-            throw new Error('当前环境不支持读取本地音频文件。')
+          if (ext === 'wav' && window.DSHApp?.system?.readFile) {
+            const res = await window.DSHApp.system.readFile({ path: filePath, encoding: 'base64' })
+            if (res?.content) {
+              return { text: await this.runAudioTranscribe(ext, res.content, fileName, true) }
+            }
           }
-          if (ext !== 'wav') {
-            throw new Error(
-              `音频「${fileName}」（.${ext}）暂不支持直接转写，目前直接入库仅支持 .wav 格式；你也可以在 AI 对话框发送文件路径由单轮 Agent 处理。`,
-            )
-          }
-          const res = await window.DSHApp.system.readFile({ path: filePath, encoding: 'base64' })
-          if (!res?.content) throw new Error(`无法读取音频文件：${fileName}`)
-          return { text: await this.runAudioTranscribe(ext, res.content, fileName) }
+          return { text: '' }
         }
         throw new Error(
           `暂不支持直接解析 .${ext || '未知'} 文件，请将路径「${filePath}」发给随记 AI 对话框，由单轮 Agent 工具解析并入库。`,
@@ -1157,13 +1196,19 @@ export class IngestPipeline {
       }
 
       // Step 1: Extract full original content (OCR / STT / HTML->MD / direct text)
+      const isImg = isImageExtension(ext)
+      const isMediaAllowEmpty = isMediaEmbedExtension(ext)
       stepCursor += 1
       reporter.emit(
         'extracting',
         opts.strategy === 'preset-ocr'
-          ? `正在识别文档并转为 Markdown…`
+          ? isImg
+            ? `正在识别图片文字与版面…`
+            : `正在识别文档并转为 Markdown…`
           : opts.sourceType === 'audio'
-            ? `正在转写音频内容…`
+            ? ext === 'wav'
+              ? `正在转写音频并准备内嵌播放器…`
+              : `正在准备内嵌音频播放器…`
             : isMd
               ? `正在读取 Markdown 原文…`
               : `正在转换为 Markdown…`,
@@ -1171,7 +1216,7 @@ export class IngestPipeline {
       )
       const extracted = await opts.extractContent()
       const rawText = (extracted.text || '').trim()
-      if (!rawText) {
+      if (!rawText && !isMediaAllowEmpty) {
         throw new Error(`未能从「${opts.fileName}」提取出有效文本。`)
       }
 
@@ -1183,12 +1228,15 @@ export class IngestPipeline {
         const savedAtt = await opts.saveOriginalAttachment().catch(() => null)
         if (savedAtt) attachmentRelPath = savedAtt
       }
+      if (!rawText && !attachmentRelPath) {
+        throw new Error(`未能保存附件或提取文本：${opts.fileName}`)
+      }
 
-      // Handle native Markdown frontmatter preservation + 0-cost skip when tags already exist
+      // Handle native Markdown frontmatter preservation + 0-cost skip when tags already exist or media has no text
       const parsedMd = isMd ? parseFrontmatter(rawText) : null
       const bodyRaw = parsedMd?.hasFrontmatter ? parsedMd.body.trim() : rawText
       const hasExistingMdTags = Boolean(parsedMd?.hasFrontmatter && parsedMd.obsidian.tags.length > 0)
-      const skipLlm = !this.autoTag || hasExistingMdTags
+      const skipLlm = !this.autoTag || hasExistingMdTags || (isMediaAllowEmpty && !bodyRaw)
 
       // Step 3: Lightweight capped metadata extraction (<= 3,000 chars, maxTokens: 300)
       if (!skipLlm) {
@@ -1199,18 +1247,19 @@ export class IngestPipeline {
       }
 
       const fallbackTitle = parsedMd?.obsidian.title || extracted.detectedTitle || cleanTitle
+      const mediaDefaultTag = isImg ? '图片' : isAudioExtension(ext) ? '音频' : isVideoExtension(ext) ? '视频' : extUpper
       const meta = await this.extractMetadataWithCap({
         sourceKind:
           opts.strategy === 'preset-ocr'
             ? `文档/图片 OCR 识别 (${extUpper})`
             : opts.sourceType === 'audio'
-              ? `音频转写 (${extUpper})`
+              ? `音频附件 (${extUpper})`
               : `本地文件 (${extUpper})`,
         sourceLabel: opts.fileName,
-        rawContent: bodyRaw,
+        rawContent: bodyRaw || `媒体附件：${opts.fileName}`,
         fallbackTitle,
         defaultTopic,
-        defaultTags: isMd ? ['随记'] : [extUpper],
+        defaultTags: isMd ? ['随记'] : mediaDefaultTag !== extUpper ? [mediaDefaultTag, extUpper] : [extUpper],
         skipLlm,
       })
 

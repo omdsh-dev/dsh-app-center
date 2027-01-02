@@ -57,5 +57,5 @@ jobs:
       - name: Test standalone APP packages
         run: pnpm run test:apps
 
-      - name: Dry-run npm pack (root, dsh-app-center-ui, and all 6 APPs)
+      - name: Dry-run npm pack (root, dsh-app-center-ui, and all 7 APPs)
         run: pnpm run pack:all

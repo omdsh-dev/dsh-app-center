@@ -9,6 +9,7 @@
  *   4. Collapsible Bottom-Left Link Map (`MiniLinkGraph`) + minimal footer (`新建笔记`, `文件夹`).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Check,
   ChevronDown,
@@ -34,6 +35,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { UiButton } from 'dsh-app-center-ui'
 import type {
   ActiveCenterView,
   BacklinkIndex,
@@ -137,6 +139,12 @@ export function VaultSidebar({
   onCollapseLeft,
 }: VaultSidebarProps) {
   const [vaultMenuOpen, setVaultMenuOpen] = useState(false)
+  const [vaultMenuPos, setVaultMenuPos] = useState<{
+    top: number
+    left: number
+    width: number
+    maxHeight: number
+  } | null>(null)
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({})
   const [creatingFolderParent, setCreatingFolderParent] = useState<string | null>(null)
   const [newFolderName, setNewFolderName] = useState('')
@@ -148,20 +156,60 @@ export function VaultSidebar({
   const [ctxMenu, setCtxMenu] = useState<SidebarMenuState | null>(null)
   const draggingNoteIdRef = useRef<string | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const vaultPopoverRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!vaultMenuOpen) return
-    const onDocDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setVaultMenuOpen(false)
+    if (!vaultMenuOpen) {
+      setVaultMenuPos(null)
+      return
+    }
+    const updatePos = () => {
+      const rect = menuRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const margin = 8
+      const topSafe = 52
+      const width = Math.min(Math.max(rect.width - 16, 224), window.innerWidth - margin * 2)
+      const left = Math.max(margin, Math.min(rect.left + 8, window.innerWidth - width - margin))
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 4
+      const spaceAbove = rect.top - topSafe - 4
+      const estH = 240
+      let top = rect.bottom + 4
+      let maxHeight = Math.max(120, spaceBelow)
+      if (spaceBelow < 160 && spaceAbove > spaceBelow) {
+        top = Math.max(topSafe, rect.top - Math.min(estH, spaceAbove) - 4)
+        maxHeight = Math.max(120, spaceAbove)
       }
+      setVaultMenuPos({
+        top: Math.round(top),
+        left: Math.round(left),
+        width: Math.round(width),
+        maxHeight: Math.round(maxHeight),
+      })
+    }
+    updatePos()
+    const onDocDown = (e: MouseEvent) => {
+      const target = e.target as Node | null
+      if (!target) return
+      if (menuRef.current?.contains(target)) return
+      if (vaultPopoverRef.current?.contains(target)) return
+      setVaultMenuOpen(false)
     }
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setVaultMenuOpen(false)
     }
+    const onScroll = (e: Event) => {
+      if (vaultPopoverRef.current && e.target instanceof Node && vaultPopoverRef.current.contains(e.target)) {
+        return
+      }
+      updatePos()
+    }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', onScroll, true)
     document.addEventListener('mousedown', onDocDown)
     document.addEventListener('keydown', onEsc)
     return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', onScroll, true)
       document.removeEventListener('mousedown', onDocDown)
       document.removeEventListener('keydown', onEsc)
     }
@@ -650,78 +698,92 @@ export function VaultSidebar({
           <ChevronDown size={13} strokeWidth={1.7} className="sj-vault-caret" aria-hidden="true" />
         </button>
 
-        {vaultMenuOpen && (
-          <div className="sj-vault-popover" role="menu">
-            <button
-              type="button"
-              className="sj-vault-menu-item"
-              onClick={() => {
-                setVaultMenuOpen(false)
-                onOpenObsidianFolder()
+        {vaultMenuOpen &&
+          vaultMenuPos &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              ref={vaultPopoverRef}
+              className="sj-vault-popover dui-root"
+              role="menu"
+              style={{
+                top: `${vaultMenuPos.top}px`,
+                left: `${vaultMenuPos.left}px`,
+                width: `${vaultMenuPos.width}px`,
+                maxHeight: `${vaultMenuPos.maxHeight}px`,
               }}
             >
-              <span>打开 Obsidian 仓库…</span>
-            </button>
+              <button
+                type="button"
+                className="sj-vault-menu-item"
+                onClick={() => {
+                  setVaultMenuOpen(false)
+                  onOpenObsidianFolder()
+                }}
+              >
+                <span>打开 Obsidian 仓库…</span>
+              </button>
 
-            <button
-              type="button"
-              className={`sj-vault-menu-item ${activeVault.isDefault ? 'is-active' : ''}`}
-              onClick={() => {
-                setVaultMenuOpen(false)
-                onSwitchDefaultVault()
-              }}
-            >
-              <span>随记默认工作区</span>
-              {activeVault.isDefault && (
-                <span className="sj-menu-check" aria-hidden="true">
-                  <Check size={12} strokeWidth={2} />
-                </span>
+              <button
+                type="button"
+                className={`sj-vault-menu-item ${activeVault.isDefault ? 'is-active' : ''}`}
+                onClick={() => {
+                  setVaultMenuOpen(false)
+                  onSwitchDefaultVault()
+                }}
+              >
+                <span>随记默认工作区</span>
+                {activeVault.isDefault && (
+                  <span className="sj-menu-check" aria-hidden="true">
+                    <Check size={12} strokeWidth={2} />
+                  </span>
+                )}
+              </button>
+
+              {recentVaults.length > 0 && (
+                <>
+                  <div className="sj-vault-menu-sep" />
+                  <div className="sj-vault-menu-label">最近打开的 Obsidian 仓库</div>
+                  {recentVaults.map((rv) => {
+                    const isCur = !activeVault.isDefault && rv.path === activeVault.path
+                    return (
+                      <button
+                        key={rv.path}
+                        type="button"
+                        className={`sj-vault-menu-item ${isCur ? 'is-active' : ''}`}
+                        title={rv.path}
+                        onClick={() => {
+                          setVaultMenuOpen(false)
+                          onSwitchVault(rv.path)
+                        }}
+                      >
+                        <span className="sj-menu-ellipsis">{rv.name}</span>
+                        {isCur && (
+                          <span className="sj-menu-check" aria-hidden="true">
+                            <Check size={12} strokeWidth={2} />
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </>
               )}
-            </button>
 
-            {recentVaults.length > 0 && (
-              <>
-                <div className="sj-vault-menu-sep" />
-                <div className="sj-vault-menu-label">最近打开的 Obsidian 仓库</div>
-                {recentVaults.map((rv) => {
-                  const isCur = !activeVault.isDefault && rv.path === activeVault.path
-                  return (
-                    <button
-                      key={rv.path}
-                      type="button"
-                      className={`sj-vault-menu-item ${isCur ? 'is-active' : ''}`}
-                      title={rv.path}
-                      onClick={() => {
-                        setVaultMenuOpen(false)
-                        onSwitchVault(rv.path)
-                      }}
-                    >
-                      <span className="sj-menu-ellipsis">{rv.name}</span>
-                      {isCur && (
-                        <span className="sj-menu-check" aria-hidden="true">
-                          <Check size={12} strokeWidth={2} />
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </>
-            )}
-
-            <div className="sj-vault-menu-sep" />
-            <button
-              type="button"
-              className="sj-vault-menu-item"
-              onClick={() => {
-                setVaultMenuOpen(false)
-                onToggleCapsule()
-              }}
-            >
-              <span>呼出随记悬浮胶囊</span>
-              <kbd className="sj-kbd">⌥Space</kbd>
-            </button>
-          </div>
-        )}
+              <div className="sj-vault-menu-sep" />
+              <button
+                type="button"
+                className="sj-vault-menu-item"
+                onClick={() => {
+                  setVaultMenuOpen(false)
+                  onToggleCapsule()
+                }}
+              >
+                <span>呼出随记悬浮胶囊</span>
+                <kbd className="sj-kbd">⌥Space</kbd>
+              </button>
+            </div>,
+            document.body,
+          )}
       </div>
 
       {/* 2. Two Crisp Top Nav Items: 主页 & 关系图谱 */}
@@ -869,16 +931,26 @@ export function VaultSidebar({
         />
       )}
 
-      {/* 6. Minimal Footer */}
+      {/* 6. Minimal Restrained Footer */}
       <div className="sj-rail-footer">
-        <button type="button" className="sj-footer-btn" onClick={() => onCreateNote()}>
-          <Plus size={13} strokeWidth={1.75} />
-          <span>新建笔记</span>
-        </button>
-        <button type="button" className="sj-footer-btn" onClick={() => startCreateSubfolder('')}>
-          <FolderPlus size={13} strokeWidth={1.7} aria-hidden="true" />
-          <span>文件夹</span>
-        </button>
+        <UiButton
+          variant="secondary"
+          size="sm"
+          fullWidth
+          icon={<Plus size={13.5} strokeWidth={1.9} />}
+          onClick={() => onCreateNote()}
+        >
+          新建笔记
+        </UiButton>
+        <UiButton
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon={<FolderPlus size={14} strokeWidth={1.7} aria-hidden="true" />}
+          onClick={() => startCreateSubfolder('')}
+          title="新建文件夹"
+          aria-label="新建文件夹"
+        />
       </div>
 
       <ContextMenu

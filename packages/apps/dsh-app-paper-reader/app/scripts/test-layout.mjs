@@ -30,9 +30,16 @@ const {
   buildGlobalBookshelfPrompt,
   buildPaperQaPrompt,
   expandPaperSlashCommand,
+  extractMentionedPages,
   findMatchingPaper,
   selectSessionPreset,
 } = await import(join(ROOT, 'src', 'qa-prompt.ts'))
+const {
+  buildFallbackBookshelfRecommendations,
+  buildFallbackInPaperRecommendations,
+  parseBookshelfRecommendationsResponse,
+  parseInPaperRecommendationsResponse,
+} = await import(join(ROOT, 'src', 'recommendations.ts'))
 const {
   CURRENT_LAYOUT_VERSION,
   analyzePageLayout,
@@ -1871,17 +1878,23 @@ test('Composer triggers (# / @ / /) build grouped tags, paper refs, reader quick
   assert.ok(slashItems.some((it) => it.id === 'cmd-delegate-dsh'))
 
   const delegateItem = slashItems.find((it) => it.id === 'cmd-delegate-dsh')
-  assert.equal(readerTriggers[2].onSelect?.(delegateItem), 'consume')
-  assert.equal(invokedAction, 'open-delegate')
+  assert.equal(delegateItem?.insertText, '/复现 ')
+  assert.equal(readerTriggers[2].onSelect?.(delegateItem), 'insert')
+  assert.equal(invokedAction, null)
 })
 
 test('Fast on-demand Q&A preset routing, delta turn-1-only prompt builder, slash expansion, and paper matcher', () => {
-  // Preset selection: single-paper Q&A -> 'standard'; global or /hf or /找论文 -> 'ptc'
-  assert.equal(selectSessionPreset('paper', '解释这个公式'), 'standard')
-  assert.equal(selectSessionPreset('paper', '/公式'), 'standard')
+  // Preset selection: single-paper Q&A -> 'minimal' (ultra-fast, retains self-runtime tools); global or /hf or /找论文 -> 'ptc'
+  assert.equal(selectSessionPreset('paper', '解释这个公式'), 'minimal')
+  assert.equal(selectSessionPreset('paper', '/公式'), 'minimal')
   assert.equal(selectSessionPreset('paper', '/hf Agent'), 'ptc')
   assert.equal(selectSessionPreset('paper', '/找论文 diffusion'), 'ptc')
   assert.equal(selectSessionPreset('global', '对比这两篇论文'), 'ptc')
+
+  // Page reference extractor detects Chinese & English page references
+  assert.deepEqual(extractMentionedPages('第 5 页和 p.8 讲了什么？', 15, 1), [5, 8])
+  assert.deepEqual(extractMentionedPages('看看第3-4页', 15, 1), [3, 4])
+  assert.deepEqual(extractMentionedPages('第 99 页', 15, 1), [])
 
   const paper = {
     id: 'p-test',
@@ -1890,6 +1903,7 @@ test('Fast on-demand Q&A preset routing, delta turn-1-only prompt builder, slash
     authors: ['Ashish Vaswani'],
     abstract: 'A'.repeat(900),
     summary: 'Transformer 架构奠基论文',
+    highlights: ['自注意力替代 RNN/CNN'],
     arxivId: '1706.03762',
     source: 'arxiv',
     pdfRelPath: 'library/p-test/paper.pdf',
@@ -1899,7 +1913,7 @@ test('Fast on-demand Q&A preset routing, delta turn-1-only prompt builder, slash
     lastPage: 3,
   }
 
-  // Turn 1: injects concise anti-bloat rules + short abstract (<=600 chars) + page text (<=3200), ZERO 本地 PDF 路径
+  // Turn 1: injects concise anti-bloat rules + authors + summary + short abstract (<=600 chars) + page 1 excerpt + page text (<=3200), ZERO 本地 PDF 路径
   const t1 = buildPaperQaPrompt({
     paper,
     currentPage: 3,
@@ -1907,10 +1921,14 @@ test('Fast on-demand Q&A preset routing, delta turn-1-only prompt builder, slash
     lastInjectedPage: null,
     question: '多头注意力为什么除以 sqrt(d_k)？',
     pageText: 'B'.repeat(5000),
+    firstPageText: 'Attention Is All You Need — Ashish Vaswani, Noam Shazeer',
   })
   assert.equal(t1.injectedPage, 3)
   assert.ok(t1.prompt.includes('不要**调用 Python/Shell 工具'))
   assert.ok(t1.prompt.includes('仅当**用户明确要求画图/导读/可视化'))
+  assert.ok(t1.prompt.includes('作者：Ashish Vaswani'))
+  assert.ok(t1.prompt.includes('核心摘要：Transformer 架构奠基论文'))
+  assert.ok(t1.prompt.includes('【第 1 页首页信息摘录】'))
   assert.ok(!t1.prompt.includes('本地 PDF 路径'), 'normal Q&A must NOT inject local PDF path')
   assert.ok(!t1.prompt.includes('A'.repeat(650)), 'abstract must be capped at <= 600 chars')
   assert.ok(!t1.prompt.includes('B'.repeat(3300)), 'page text must be capped at <= 3200 chars')
@@ -1963,11 +1981,66 @@ test('Fast on-demand Q&A preset routing, delta turn-1-only prompt builder, slash
   assert.ok(globalP.includes('paper_reader_add_paper'))
   assert.ok(globalP.includes('1706.03762'))
 
-  // Slash command expansion & paper lookup
+  // Slash command expansion & paper lookup (Agentic /复现 & /交给DSH)
   assert.equal(expandPaperSlashCommand('/导入', { mode: 'bookshelf' }).importPdf, true)
-  assert.equal(expandPaperSlashCommand('/交给DSH 复现实验', { mode: 'reader' }).openDelegate, true)
+  const reproExpanded = expandPaperSlashCommand('/交给DSH 复现实验', { mode: 'reader' })
+  assert.ok(reproExpanded.text.includes('delegate_to_dsh'))
+  assert.ok(reproExpanded.text.includes('确认'))
+  const reproShort = expandPaperSlashCommand('/复现', { mode: 'reader' })
+  assert.ok(reproShort.text.includes('delegate_to_dsh'))
   assert.equal(expandPaperSlashCommand('/导读', { mode: 'reader' }).includeOutline, true)
   assert.ok(expandPaperSlashCommand('/hf Agent', { mode: 'global' }).text.includes('paper_reader_discover_papers'))
+
+  // Ensure manual non-agentic delegation button & drawer are completely removed from VisualQaSidebar
+  const qaSidebarSrc = readFileSync(join(ROOT, 'src/VisualQaSidebar.tsx'), 'utf8')
+  assert.equal(qaSidebarSrc.includes('pr-delegate-sheet'), false, 'Manual delegation modal must be removed')
+  assert.equal(qaSidebarSrc.includes('交给 DSH 复现/研究'), false, 'Manual delegation composer button must be removed')
+  assert.equal(qaSidebarSrc.includes('开启 DSH 研究会话'), false, 'Manual delegation form submit must be removed')
+
+  // Verify real LLM recommendation engine (`recommendations.ts`) parsing, fallbacks & zero-session contract
+  const parsedInPaper = parseInPaperRecommendationsResponse(
+    {
+      recommendations: [
+        {
+          category: '核心原理',
+          icon: 'sparkles',
+          title: '多头自注意力机制拆解',
+          description: '讲透缩放点积注意力的梯度稳定机制',
+          prompt: '请拆解多头自注意力公式与缩放因子意义',
+          actionKind: 'qa',
+        },
+        {
+          category: '代码复现',
+          icon: 'code',
+          title: '复现最小 Transformer Block',
+          description: '确认复现范围与工作目录后委派 DSH 实现',
+          prompt: '/复现 实现最小可运行 Transformer Block',
+          actionKind: 'delegate',
+        },
+      ],
+    },
+    'p-test',
+  )
+  assert.equal(parsedInPaper.length, 2)
+  assert.equal(parsedInPaper[1].actionKind, 'delegate')
+
+  const parsedShelf = parseBookshelfRecommendationsResponse({
+    recommendations: [
+      {
+        topic: '架构演进',
+        title: 'Mamba: Linear-Time Sequence Modeling',
+        zhTitle: 'Mamba：选择性状态空间线性建模',
+        arxivId: '2312.00752',
+        year: '2023',
+        rationale: '与书架中的 Transformer 形成线性复杂度架构对比。',
+        tags: ['SSM', 'Efficiency'],
+      },
+    ],
+  })
+  assert.equal(parsedShelf.length, 1)
+  assert.equal(parsedShelf[0].arxivId, '2312.00752')
+  assert.ok(buildFallbackInPaperRecommendations(paper, 3).some((r) => r.actionKind === 'delegate'))
+  assert.ok(buildFallbackBookshelfRecommendations([paper]).length >= 3)
 
   assert.equal(findMatchingPaper([paper], { arxivId: 'https://huggingface.co/papers/1706.03762' })?.id, 'p-test')
   assert.equal(findMatchingPaper([paper], { title: '注意力就是你所需要的一切' })?.id, 'p-test')

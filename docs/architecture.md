@@ -9,13 +9,13 @@ DSH Desktop (macOS)
 ├─ packages/ (子模块、共享 UI 积木包与独立 npm 应用插件)
 │  ├─ dsh-better-ptc          Git Submodule：BetterPtc extends TypertRemoteService (betterPtc/*) + 运行时动态作用域过滤
 │  ├─ dsh-better-ask-user     Git Submodule：BetterAskUserService extends TypertRemoteService (betterAskUser/*) + 'better-ask-user.embedded-panel' + watchTimeout
-│  ├─ dsh-app-center-ui              独立 UI NPM 包（`dsh-app-center-ui`）：ChatComposer / AgentOutputView / CompactChatDock / QuickEditOverlay / ResizablePanel / UiSelect·UiSwitch·UiInput·UiNumberInput / WorkflowDagCanvas & runWorkflowDag / createBridgeStreamTracker / createVersionedAppStore & scopedStorageKey / initUnifiedTopbar / VoiceButton / MarkdownRich / TimelineView
+│  ├─ dsh-app-center-ui       独立 UI NPM 包（`dsh-app-center-ui`）：AppTopbar / AppSidebar / SidebarListItem / UiButton / UiBadge / UiSegmented / UiTabs / UiEmptyState / UiSectionHeader / UiRecommendationGrid·UiRecommendationCard (`list` | `card`) / ChatComposer / AgentOutputView (`resolveImageUrl`) / CompactChatDock / QuickEditOverlay / ResizablePanel / UiSelect·UiSwitch·UiInput·UiNumberInput / WorkflowDagCanvas (`fitKey` 拖拽平移与缩放) & runWorkflowDag / createBridgeStreamTracker / createVersionedAppStore & scopedStorageKey / initUnifiedTopbar / VoiceButton / MarkdownRich / TimelineView + 全局 6px 透明无框细滚动条与克制动效令牌
 │  └─ apps/dsh-app-*          7 款旗舰应用的唯一源码真源与独立可发布 npm 插件包（cordis.patch.yml 仅声明自身单行 app-<id>，零底座重复 insert，依赖 dsh-app-center 基建 + Git 双层 upstream 3-Way AI 平滑升级；主包仅打包其源码样本供 Agent 参考，不含 ui/dist）
-│     ├─ dsh-app-knowledge-studio  「随记」v2.5.0：Obsidian Vault + TipTap（静默防抖保存）+ 保原文入库（attachments/ + 3,000 字/300 tok 打标护栏 + IngestQueueCard 分步进度）+ OCR/headless extractSource·saveNote + 悬浮胶囊
-│     ├─ dsh-app-paper-reader      「论文阅读」v2.6.2：书架 + 纯直连翻译 + OCR + 增量上下文 Q&A + DSH 委派研究
+│     ├─ dsh-app-knowledge-studio  「随记」v2.5.0：Obsidian Vault（图片/音视频/PDF 多媒体内联 + `/v1/system/file` Range 流式）+ TipTap（静默防抖保存）+ 单行筛选 `GraphView` + 保原文入库（attachments/ + 3,000 字/300 tok 打标护栏 + IngestQueueCard 分步进度）+ OCR/headless extractSource·saveNote + 悬浮胶囊
+│     ├─ dsh-app-paper-reader      「论文阅读」v2.6.2：书架 + LLM 智能推荐（`UiRecommendationGrid` `list`/`card`）+ 纯直连翻译 + OCR + `minimal`+`reasoningEffort: 'low'` 极速增量上下文 Q&A + Agentic `delegate_to_dsh` 委派研究
 │     ├─ dsh-app-live-island       「执行悬浮窗」v1.2.2 (floating)：三态灵动悬浮窗 + 多会话 Timeline + DSH 快捷指令栏
 │     ├─ dsh-app-snap-pilot        「智能截图」v1.3.2 (floating, cuaPolicy: allow_always)：preCapture 零闪屏区域锚定截屏 + 标注多贴图 + Apple→DeepSeek 两阶段 OCR + 开放动作栏
-│     ├─ dsh-app-flow-pilot        「智流」v1.2.2 (cuaPolicy: allow_always)：WorkflowDagCanvas 并行编排 + 定时巡检 + 隔离批处理 + 悬浮接管条
+│     ├─ dsh-app-flow-pilot        「智流」v1.2.2 (cuaPolicy: allow_always)：交互式 WorkflowDagCanvas（`fitKey` 居中/拖拽平移/光标缩放）并行编排 + 定时巡检 + 隔离批处理 + 悬浮接管条
 │     ├─ dsh-app-rehearsal-coach   「实战演练」v1.2.2 (cuaPolicy: allow_always)：向导式项目 + Auto-VAD 连续语音对话 + TTS 轮转 + GenUI 评分卡 + 悬浮提词条
 │     └─ dsh-app-audio-notes       「听记」v1.0.0：音视频拖入 + 麦克风 / macOS 系统内录（CoreAudio Process Tap 含单应用锁定）/ 组合双轨实时转写 + 多场景要点/待办 + 保原文精修 + SQLite FTS5 跨录音检索与溯源提问 + 悬浮胶囊
 ├─ @changfenhuang/dsh-genui   官方 GenUI 依赖包（cordis.patch.yml 以命名空间回退行 id: app-center-genui + disabled: !!js 自动退让守卫挂载；Bridge /sdk/genui-assets/:file 离线代理懒加载资源）
@@ -44,7 +44,7 @@ DSH Desktop (macOS)
 1. **包导出与动态发现（`package.json` + `src/shared/typert.ts`）**：
    - `./typert` → `./typert.host.js`（导出 `TYPERT` 并注册至 `ctx.typert`）；`./remote` → `./typert.remote-client.js`（Client 经 `ctx.remote.$mount(TYPERT_REMOTE)` 挂载）；`./app-plugin` 与 `./app-plugin-client` 支撑独立 npm 应用插件共享宿主运行时；所有写操作远程调用强制校验 `owner` 主体。
 2. **5 个领域 `TypertRemoteService`（`src/host/services.ts`）**：
-   - **`appCenterApps`**：应用生命周期、元数据/能力编辑、声明式设置读写（`getAppSettings`/`updateAppSettings`）、双层 `upstream` 3-Way AI 平滑升级（`startUpgradeApp`/`resetAppToUpstream`/`dismissPendingUpgrade`）、多源安装与官方 6 款旗舰应用三层一键安装（`pluginManager` → npm tarball → 本地回退）。
+   - **`appCenterApps`**：应用生命周期、元数据/能力编辑、声明式设置读写（`getAppSettings`/`updateAppSettings`）、双层 `upstream` 3-Way AI 平滑升级（`startUpgradeApp`/`resetAppToUpstream`/`dismissPendingUpgrade`）、多源安装与官方 7 款旗舰应用三层一键安装（`pluginManager` → npm tarball → 本地回退）。
    - **`appCenterBuilds`**：APP 中心中枢可见会话（`startHubChat` / `listHubSessions` / `updateHubSession` / `deleteHubSession`，`hidden: false`）、创建/迭代会话、视觉 Ask 本地 HTML 原型安全读取、模型目录与 `listHiddenSessionIds`。
    - **`appCenterHelper`**：Helper 安装与状态、两层全局快捷键、AI 一步快捷键编排（`planHotkeyWorkflow`）与悬浮窗控制。
    - **`appCenterSettings`**：模式、Onboarding v4、子模块动态作用域、双层模型/并发上限、默认 CUA 策略、审批、排障与 `@Remote({ mode: 'stream' }) watchEvents` 实时推送流。
@@ -85,7 +85,7 @@ DSH Desktop (macOS)
 ## 前端 UI 组合架构与统一 `44px` 融合顶栏
 
 - **单行 `44px` 融合顶栏**：`EmbeddedAppView` 与应用内 `initUnifiedTopbar()` 通过 `?embedded=1&unifiedTopbar=1&topbarHeight=44&hostRightInset=<px>` + `postMessage({ type: 'dsh-topbar-ready', height: 44 })` 双向握手，彻底消除双层叠顶栏；独立 `.app` `hiddenInset` 模式下由 SDK 注入 `--dsh-safe-top-left: 78px` 与 `--dsh-safe-top-right: 48px`。
-- **原生 Agent 化主页与全宽中枢工作区**：主页顶部常驻居中 Hero Omnibox（`ChatComposer variant="hero"`，支持 `@` 已安装 APP 芯片与 `/` 分组快捷指令），下方切换「已安装」与「发现」（6 款官方旗舰三层一键安装 + 二创入口 + 创意积木起点 + 外部导入）；发消息即进入全宽中枢工作区（左侧可折叠 `SessionHistoryPanel`，会话 `hidden: false` 与 DSH 主侧栏双向同步），中枢运行结束（`running: true → false`）或返回主页时自动刷新状态，Host 侧 `AppCapabilitiesManager.reconcileDiscoveredApps()` 即时发现新落盘 APP（如 `init-app.mjs` React/TSX 零等待脚手架生成）并同步能力 Skill、热键与侧栏槽位。
+- **原生 Agent 化主页与全宽中枢工作区**：主页顶部常驻居中 Hero Omnibox（`ChatComposer variant="hero"`，支持 `@` 已安装 APP 芯片与 `/` 分组快捷指令），下方切换「已安装」与「发现」（7 款官方旗舰三层一键安装 + 二创入口 + 创意积木起点 + 外部导入）；发消息即进入全宽中枢工作区（左侧可折叠 `SessionHistoryPanel`，会话 `hidden: false` 与 DSH 主侧栏双向同步），中枢运行结束（`running: true → false`）或返回主页时自动刷新状态，Host 侧 `AppCapabilitiesManager.reconcileDiscoveredApps()` 即时发现新落盘 APP（如 `init-app.mjs` React/TSX 零等待脚手架生成）并同步能力 Skill、热键与侧栏槽位。
 - **响应式存储、开放插槽、Portal 桥接与图标统一**：`src/client/store.ts`（`dsh-client-store`）+ `watchEvents` 流驱动视图，开放 8 个 `app-center.*` 子槽位、`plugins.row.config` / `plugins.bundle.config` 与 `'app-center.embedded-app'` `SlotFactory`；全部 `dsh-app-center-ui` Portal 弹层（`dui-trigger-popover-portaled` / `dui-history-drawer-portaled` / `dui-ui-select-menu-portaled` / `dui-model-popover-portaled`）统一桥接至 DSH `--dsw-alias-*` 令牌；全部 UI 图标迁移至 `lucide-react`，表单全面采用自定义 `UiSelect` / `UiSwitch` / `UiInput`。
 
 ## 本地 Bridge 核心路由（`src/host/bridge.ts`）
@@ -101,14 +101,15 @@ DSH Desktop (macOS)
 | `/v1/stt/auto-listen/{start,pause,resume,stop}` | `POST` | `stt` | Helper 原生自适应 VAD 连续语音监听控制（事件经 `/ws` `stt:auto-listen` 推送） |
 | `/v1/audio/{sources,capture/*,upload,import-transcribe,stream}` | `GET/POST` | `stt` | 多轨录音（麦克风 / CoreAudio Tap 系统内录 / 组合双轨实时转写）、`AVAssetReader` 音视频抽音轨切片转写与 HTTP 206 Range 流式播控（事件经 `/ws` `audio:capture` / `audio:import` 推送） |
 | `/v1/stt/record/{start,level,stop,cancel}` / `/v1/stt/{catalog,transcribe}` / `/v1/tts/synthesize` | `GET` / `POST` | `stt` / `tts` | 零 TCC Helper 手动录音、远程语音转写与合成 |
-| `/v1/llm/models` / `/v1/llm/complete` / `/v1/llm/stream` | `GET` / `POST` | `agent` | 双层模型目录与队列状态 / 全局 FIFO 并发队列直连 LLM（零会话 + JSON 3 次纠偏） |
-| `/v1/agent/sessions` 及 `:id/*` | `GET`/`POST`/`PATCH`/`DELETE` | `agent` | 隐藏标签会话 CRUD、消息历史、提问（`steer`/`queue`）、取消与模型切换 |
+| `/v1/llm/models` / `/v1/llm/complete` / `/v1/llm/stream` | `GET` / `POST` | `agent` | 双层模型目录与队列状态 / 全局 FIFO 并发队列直连 LLM（零会话 + JSON 3 次纠偏 + 独立 `reasoningEffort` 覆盖） |
+| `/v1/agent/sessions` 及 `:id/*` | `GET`/`POST`/`PATCH`/`DELETE` | `agent` | 隐藏标签会话 CRUD（支持 `preset: 'minimal' \| 'standard' \| 'ptc'` 与独立 `reasoningEffort` 覆盖）、消息历史、提问（`steer`/`queue`）、取消与模型切换 |
 | `/v1/capabilities` / `/v1/capabilities/:appId/:action` | `GET` / `POST` | 鉴权 + 策略校验 | 按跨 APP 白名单过滤的能力列表与调用（自调用豁免，拒绝返回 `403 CAPABILITY_FORBIDDEN`） |
 | `/v1/dsh/{delegate-session,open-session,delegated-sessions,live-sessions,prompt-session}` | `GET` / `POST` | 鉴权 / 策略 | 可见 DSH 主会话委派跳转、实时多会话 Timeline 聚合与跨会话指令发送 |
 | `/v1/capture/{screen,clipboard}` / `/v1/screenshot-actions/*` | `GET` / `POST` | 鉴权 + 策略 | Helper 截屏（返回选区坐标 `region` 并围栏落盘 `data/captures/` + `latest.meta.json`）、剪贴板与开放截图快捷动作协议 |
 | `/v1/floating/{open,toggle,resize,close,hide,show,set-position}` / `/v1/hotkey-runner/*` / `/v1/internal/helper/event` | `GET` / `POST` | 鉴权 / Helper | Helper 多实例悬浮窗控制（按 `windowId` 隔离、`x/y` 选区精确锚定与 `closeAll`）、一体化 Spotlight Hotkey Runner 与内部事件回调 |
 | `/v1/cua/{status,run}` / `/v1/schedule/*` / `/v1/skills/list` / `/v1/mcp/list` | `GET`/`POST`/`PATCH`/`DELETE` | 对应能力 | CUA 高风险分级审批、定时任务、Skills 与 MCP |
-| `/v1/system/{pick-file,save-file,read-file,write-file,list-dir,delete-file,rename-file,mkdir,reveal-in-finder,open-external}` | `POST` | 鉴权 | 作用域安全文件系统（50 MiB 读取上限、过滤点目录、防根目录删除） |
+| `/v1/system/file` | `GET` / `HEAD` | 路径/query token 或鉴权 | 本地多媒体文件直出与流式传输（白名单图片/音频/视频/PDF，最高 **512 MiB**，支持 RFC 7233 `Range` → `206 Partial Content` 拖动定位、敏感路径拦截与 CSP 沙箱；SDK 提供 `DSHApp.system.getFileUrlSync`/`getFileUrl`） |
+| `/v1/system/{pick-file,save-file,read-file,write-file,list-dir,delete-file,rename-file,mkdir,reveal-in-finder,open-external}` | `POST` | 鉴权 | 作用域安全文件系统（50 MiB 内存读写上限、过滤点目录、防根目录删除） |
 | `/v1/net/fetch` / `/sdk/genui-assets/:file` | `POST` / `GET` | 鉴权 / 路径 token | 免 CORS 网络代理（拦截私网/元数据 IP）/ GenUI 离线资源代理 |
 | `/ws` | `WS` | 鉴权 + 归属 | 实时订阅会话事件、`stt:auto-listen`、`dsh:timeline-update`、Helper 广播与 `capability:invoke`/`result` 帧 |
 

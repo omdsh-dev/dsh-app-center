@@ -69,10 +69,17 @@ export declare class DeepSeekApiError extends Error {
  */
 export declare function resolveDeepSeekConfig(ctx: DshHostContext): Promise<DeepSeekResolvedConfig>;
 /**
- * Strips DeepSeek OCR `rich_layout_recognition` grounding markup such as
+ * Strips DeepSeek OCR grounding markup such as
  * `<｜ref｜>title<｜/ref｜><｜box｜>[[61,256,567,361]]<｜/box｜>` (both full-width
  * `｜` U+FF5C and ASCII `|`, plus `<|det|>...</|det|>` variants) while preserving
  * Markdown headings, tables, lists, indentation, and LaTeX formulas.
+ *
+ * Safety guarantees:
+ * - Never matches across newlines (`[^\n]*?`) so an unclosed grounding tag can NEVER
+ *   swallow subsequent multi-line page content.
+ * - Only drops `<｜ref｜>label<｜/ref｜>` inner text when `label` is a known layout
+ *   category token (`title`, `text`, `table`, `image`, etc.); if `<｜ref｜>` wraps
+ *   real recognized text content, the wrapper tags are stripped and the text is kept.
  */
 export declare function stripDeepSeekOcrGroundingTags(text: string): string;
 export declare function runDeepSeekOcr(ctx: DshHostContext, appDir: string, body: DeepSeekOcrRequestBody, options?: {

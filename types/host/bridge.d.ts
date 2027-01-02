@@ -116,6 +116,7 @@ export interface BridgeCapabilitiesProvider {
 export interface DirectLlmRequestOptions {
     role?: AppModelRole;
     model?: ModelSelectionChoice;
+    reasoningEffort?: string;
     system?: string;
     prompt?: string;
     messages?: Array<Record<string, unknown>>;

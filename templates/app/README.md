@@ -17,7 +17,7 @@ npm run build   # 编译 src/*.{ts,tsx} -> ui/dist/*.js
 ## 目录说明
 
 - `app.json` — 应用清单、展示模式（`displayMode`）、声明式 `settings`、窗口/悬浮胶囊/快捷键配置与能力声明
-- `src/main.ts` / `src/floating.ts` / `src/types.d.ts` — 严格 TypeScript 业务逻辑、版本化 `data/` 持久层（小体量 `*.json`；大数据量优先 `node:sqlite` `data/*.db` + WAL）与 SDK 类型
-- `ui/index.html` / `ui/floating.html` / `ui/styles.css` — 主视图与悬浮窗壳（统一 `44px` 顶栏 + 双态明暗主题）
+- `src/App.tsx` / `src/main.ts` / `src/floating.ts` / `src/types.d.ts` — 严格 TypeScript + React + `dsh-app-center-ui` 统一原语（`AppTopbar`/`UiButton`/`ChatComposer`/`MarkdownRich`）、版本化 `data/` 持久层（小体量 `*.json`；大数据量优先 `node:sqlite` `data/*.db` + WAL）与 SDK 类型
+- `ui/index.html` / `ui/floating.html` / `ui/styles.css` — 主视图与悬浮窗壳（统一 `44px` 顶栏 + `--dui-*` 令牌 + 全局无框细滚动条 + 双态明暗主题）
 - `docs/README.md` — 产品、交互与权限说明
 - `AGENTS.md` — 给维护者与 Agent 的工程指令

@@ -16,9 +16,9 @@
 ## 1. 基础动作与表单控件
 
 ### ActionButton / IconButton
-- 变体：`primary`（实心 `--ui-accent-solid`，一屏 ≤2）/ `default`（`1px solid var(--ui-line-2)` + `--ui-shadow-xs`）/ `ghost` / `danger` / `danger-ghost`。
-- 尺寸：默认 `32px`；紧凑 `sm` `26px`；官网/登录主 CTA `lg` `40px`。
-- 动效：`110ms ease` 切背景与边色，**不做弹性缩放**；文案动词开头、≤4 字，禁用「确定/提交」。
+- 变体：`primary`（实心 `--ui-accent-solid`，一屏 ≤1–2）/ `secondary`（轻量中性面 + 细边，窄侧栏底部主操作首选，避免满宽亮蓝条喧宾夺主）/ `ghost` / `danger` / `danger-ghost`。
+- 尺寸：默认 `32px`；紧凑 `sm` `26–28px` / `xs` `24px`；官网/登录主 CTA `lg` `40px`。
+- 动效：`140ms cubic-bezier(0.2, 0, 0, 1)` 切背景与边色，按压极轻反馈 `scale(0.985)`，**不做弹性过冲**；文案动词开头、≤4 字，禁用「确定/提交」。
 - 加载态：保持按钮原宽不抖动，置入极静加载器并置 `aria-busy="true"` 阻止重复点击。
 - **IconButton**：`32×32`（紧凑 `26×26`），必须提供 `aria-label` 与 `title`。
 
@@ -30,7 +30,7 @@
 ### Checkbox / ToggleSwitch / SegmentedControl
 - **Checkbox**：`14×14`，命中区扩至 ≥32px（移动端 ≥44px）。
 - **ToggleSwitch**：`32×18`，滑块 `14px`，位移动画 `180ms cubic-bezier(0.22, 1, 0.36, 1)`（**无回弹**）。
-- **SegmentedControl**：`--ui-bg-subtle` 轨道（`padding: 2px`）+ 选中 `--ui-bg-base` 块（`--ui-shadow-xs`），用于 2~4 个高频切换。
+- **SegmentedControl**：`--ui-bg-subtle` 凹陷轨道（`padding: 2px`，细发丝外框）+ 选中 `--ui-bg-base` 抬升胶囊（`--ui-shadow-xs`），**严禁出现不协调的粗黑边或裸露按钮边框**，用于 2~4 个高频切换。
 
 ---
 
@@ -52,8 +52,12 @@
 ```
 折叠不销毁子树；头部 `<button aria-expanded>` 与右侧操作按钮为兄弟节点，禁止按钮嵌套。
 
-### Surface Card & 双层托盘卡片（Tray Card）
+### Surface Card、推荐列表（List vs Card）与双层托盘卡片（Tray Card）
 - 普通卡片：`--ui-bg-base` + `10–12px` 圆角 + `--ui-shadow-card`。
+- **推荐/提示项双形态纪律**：
+  - **窄侧栏（≤420px）**：采用无框透明列表态（`UiRecommendationGrid variant="list"`），用发丝分割线隔开，左侧柔和色调圆点/微图标 + 单行中等字重标题 + 可选轻柔行内分类 + 1–2 行次级描述 + 悬停淡显单箭头 `→`；**严禁在列表上方放冗长灰框说明盒，严禁堆叠「分类胶囊 + `↗` + 底部 CTA」三重冗余装饰**。
+  - **宽画布网格**：采用编辑卡片态（`variant="card"`），悬停轻柔提亮（`150ms`），最多 1 个轻柔分类标签；已有底部 `actionLabel` 时不再重复显示右上角 `↗` 箭头。
+  - **单行区块头**：推荐区块标题行严格 `flex-wrap: nowrap`，左侧标题截断省略，右侧 ghost `换一批` 按钮绝不折行到第二行。
 - 重点分组/审批/输入盒托盘卡：外层 `--ui-bg-subtle` + `padding: 4px` + 同心外圆角（`内圆角 + 4px`）；内层 `--ui-bg-base` + `--ui-shadow-card`。
 
 ---

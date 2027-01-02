@@ -1126,6 +1126,30 @@ export interface DismissPendingUpgradeResult {
     ok: true;
     appId: string;
 }
+export type SmartRecommendationCategory = 'compose' | 'modify' | 'build';
+export type SmartRecommendationIconKind = 'layers' | 'zap' | 'pencil' | 'inbox' | 'mic' | 'compass' | 'book' | 'timer' | 'folder' | 'sparkles';
+export interface SmartRecommendationDto {
+    id: string;
+    category: SmartRecommendationCategory;
+    iconKind: SmartRecommendationIconKind;
+    title: string;
+    description: string;
+    badge: string;
+    actionLabel?: string;
+    prompt: string;
+    appIds: string[];
+}
+export interface GenerateSmartRecommendationsRequest {
+    locale?: 'zh' | 'en';
+    refresh?: boolean;
+    recentHint?: string;
+    excludeTitles?: string[];
+}
+export interface GenerateSmartRecommendationsResult {
+    items: SmartRecommendationDto[];
+    usedAi: boolean;
+    generatedAt: string;
+}
 export interface ListCapabilityCatalogRequest {
     includeDisabled?: boolean;
 }

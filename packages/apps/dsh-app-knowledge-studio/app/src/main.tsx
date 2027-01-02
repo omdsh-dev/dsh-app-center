@@ -53,6 +53,11 @@ import { IngestQueueCard } from './components/IngestQueueCard'
 import { NoteEditorPane } from './components/NoteEditorPane'
 import { RightAgentPane } from './components/RightAgentPane'
 import { SUIJI_DRAG_MIME, type SuijiDragPayload, VaultSidebar } from './components/VaultSidebar'
+import {
+  resolveVaultImageSrc,
+  resolveVaultMarkdownImageUrl,
+  resolveVaultMediaSrc,
+} from './image-resolver'
 import { IngestPipeline, isLikelyUrl } from './ingest'
 import { generateDocx, generatePptx, wordSpecToMarkdown } from './ooxml'
 import { SuijiSessionManager } from './session-chat'
@@ -161,6 +166,7 @@ function SuijiApp() {
   // Track running sessions across polls & active live stream subscriptions
   const prevRunningIdsRef = useRef<Set<string>>(new Set())
   const localRunningSessionsRef = useRef<Set<string>>(new Set())
+  const inFlightIngestKeysRef = useRef<Set<string>>(new Set())
   const attachAbortRef = useRef<AbortController | null>(null)
   const attachingSessionIdRef = useRef<string | null>(null)
 
@@ -678,10 +684,12 @@ function SuijiApp() {
     const item = vault.getItemById(id)
     if (!item) return
     setActiveExportId(null)
+    activeNoteIdRef.current = id
     setActiveNoteId(id)
     setHighlightQuery(highlight && highlight.trim() ? highlight.trim() : null)
     setActiveView('note')
     const md = await vault.getNoteContent(item)
+    if (activeNoteIdRef.current !== id) return
     setActiveNoteMd(md)
   }, [])
 
@@ -754,14 +762,17 @@ function SuijiApp() {
 
   const handleOpenWikilink = useCallback(
     async (targetName: string) => {
-      const cleanTarget = targetName.trim().replace(/^\/+/, '')
+      const [rawTargetPart, rawSubPart] = targetName.split('#')
+      const cleanTarget = (rawTargetPart || '').trim().replace(/^\/+/, '')
+      const subHeading = (rawSubPart || '').replace(/^\^/, '').trim()
       const isAttachmentRef =
         cleanTarget.startsWith('attachments/') ||
-        /\.(pdf|docx|pptx|png|jpe?g|webp|gif|bmp|tiff?|heic|wav|mp3|m4a|ogg|flac|aac|html?|txt|csv|json|zip|xlsx)$/i.test(
+        /\.(pdf|docx|pptx|png|jpe?g|webp|gif|bmp|tiff?|heic|avif|svg|wav|mp3|m4a|ogg|flac|aac|mp4|mov|webm|m4v|html?|txt|csv|json|zip|xlsx)$/i.test(
           cleanTarget,
         )
       if (isAttachmentRef) {
-        const absPath = vault.resolvePath(cleanTarget)
+        const indexedRel = vault.resolveVaultMediaRelPath(cleanTarget)
+        const absPath = vault.resolvePath(indexedRel || cleanTarget)
         if (window.DSHApp?.system?.openExternal) {
           await window.DSHApp.system.openExternal(absPath).catch(() => {
             if (window.DSHApp?.system?.revealInFinder) {
@@ -773,9 +784,12 @@ function SuijiApp() {
         }
         return
       }
-      const existing = vault.findItemByTitle(targetName)
+      const existing = vault.findItemByTitle(cleanTarget || targetName)
       if (existing) {
         await handleSelectNote(existing.id)
+        if (subHeading) {
+          setHighlightQuery(subHeading)
+        }
         return
       }
       const { item, markdown } = await vault.createNote({
@@ -938,11 +952,16 @@ function SuijiApp() {
     [bumpVault],
   )
 
-  const runIngestTask = useCallback(async (task: () => Promise<KnowledgeItem>) => {
+  const runIngestTask = useCallback(async (task: () => Promise<KnowledgeItem>, dedupKey?: string) => {
+    if (dedupKey) {
+      if (inFlightIngestKeysRef.current.has(dedupKey)) return
+      inFlightIngestKeysRef.current.add(dedupKey)
+    }
     setIngestingCount((c) => c + 1)
     try {
       await task()
     } finally {
+      if (dedupKey) inFlightIngestKeysRef.current.delete(dedupKey)
       setIngestingCount((c) => Math.max(0, c - 1))
     }
   }, [])
@@ -1008,7 +1027,8 @@ function SuijiApp() {
           ? vault.getItemById(activeNoteIdRef.current || '')?.topic || ''
           : ''
       for (const f of files) {
-        void runIngestTask(() => ingest.ingestBrowserFile(f, targetFolder, makeIngestCallbacks()))
+        const key = `file:${f.name}:${f.size}:${f.lastModified}`
+        void runIngestTask(() => ingest.ingestBrowserFile(f, targetFolder, makeIngestCallbacks()), key)
       }
     },
     [makeIngestCallbacks, runIngestTask],
@@ -1026,7 +1046,7 @@ function SuijiApp() {
         })
         if (!res || res.canceled || !res.paths?.length) return
         for (const p of res.paths) {
-          void runIngestTask(() => ingest.ingestFilePath(p, targetFolder, makeIngestCallbacks()))
+          void runIngestTask(() => ingest.ingestFilePath(p, targetFolder, makeIngestCallbacks()), `path:${p}`)
         }
         return
       } catch {
@@ -1805,7 +1825,7 @@ function SuijiApp() {
       const trimmed = rawText.trim()
       if (!trimmed) return
       if (isLikelyUrl(trimmed)) {
-        void runIngestTask(() => ingest.ingestUrl(trimmed, '', makeIngestCallbacks()))
+        void runIngestTask(() => ingest.ingestUrl(trimmed, '', makeIngestCallbacks()), `url:${trimmed}`)
         return
       }
       const saveCmdMatch = /^\/记为笔记(?:\s+([\s\S]+))?$/.exec(trimmed)
@@ -1918,14 +1938,20 @@ function SuijiApp() {
       const files = Array.from(dt.files || [])
       if (files.length > 0) {
         for (const f of files) {
-          void runIngestTask(() => ingest.ingestBrowserFile(f, targetFolder, makeIngestCallbacks()))
+          const dedupKey = `file:${f.name}:${f.size}:${f.lastModified}`
+          void runIngestTask(
+            () => ingest.ingestBrowserFile(f, targetFolder, makeIngestCallbacks()),
+            dedupKey,
+          )
         }
         return
       }
       const droppedText = dt.getData('text/uri-list') || dt.getData('text/plain')
       if (droppedText && droppedText.trim()) {
-        void runIngestTask(() =>
-          ingest.ingestQuickInput(droppedText.trim(), targetFolder, makeIngestCallbacks()),
+        const clean = droppedText.trim()
+        void runIngestTask(
+          () => ingest.ingestQuickInput(clean, targetFolder, makeIngestCallbacks()),
+          `drop:${clean.slice(0, 120)}`,
         )
       }
     }
@@ -1946,7 +1972,132 @@ function SuijiApp() {
     }
   }, [makeIngestCallbacks, runIngestTask])
 
+  const handleInsertMediaFilesToNote = useCallback(async (files: File[]): Promise<string[]> => {
+    const savedPaths: string[] = []
+    for (let i = 0; i < files.length; i += 1) {
+      const f = files[i]
+      if (!f) continue
+      const nativePath = (f as File & { path?: string }).path
+      let fileName = (f.name || '').trim()
+      if (!fileName) {
+        const ext = f.type.startsWith('image/')
+          ? f.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png'
+          : f.type.startsWith('audio/')
+            ? f.type.split('/')[1] || 'm4a'
+            : f.type.startsWith('video/')
+              ? f.type.split('/')[1] || 'mp4'
+              : 'bin'
+        fileName = `paste-${Date.now().toString(36)}-${i + 1}.${ext}`
+      }
+      try {
+        let relPath: string | null = null
+        if (nativePath) {
+          relPath = await vault.copyLocalFileToAttachments(nativePath, fileName)
+        }
+        if (!relPath) {
+          const bytes = new Uint8Array(await f.arrayBuffer())
+          if (bytes.length > 0) {
+            relPath = await vault.saveAttachmentBytes(fileName, bytes)
+          }
+        }
+        if (relPath) savedPaths.push(relPath)
+      } catch (err) {
+        toast(`保存媒体失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+      }
+    }
+    if (savedPaths.length > 0) {
+      toast(
+        savedPaths.length === 1
+          ? `已嵌入 ${savedPaths[0].replace(/^attachments\//, '')}`
+          : `已嵌入 ${savedPaths.length} 个媒体文件`,
+        'success',
+      )
+    }
+    return savedPaths
+  }, [])
+
+  const handlePickInsertMediaForNote = useCallback(async (): Promise<string[]> => {
+    if (window.DSHApp?.system?.pickFile) {
+      try {
+        const picked = await window.DSHApp.system.pickFile({
+          title: '选择要嵌入当前笔记的图片、音视频或 PDF',
+          buttonLabel: '插入',
+          multiple: true,
+          files: true,
+          directories: false,
+          allowedExtensions: [
+            'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'heic',
+            'm4a', 'mp3', 'wav', 'ogg', 'aac', 'flac',
+            'mp4', 'mov', 'webm', 'm4v',
+            'pdf', 'docx', 'pptx',
+          ],
+        })
+        if (!picked || picked.canceled || !picked.paths?.length) return []
+        const savedPaths: string[] = []
+        for (const p of picked.paths) {
+          try {
+            const rel = await vault.copyLocalFileToAttachments(p)
+            if (rel) savedPaths.push(rel)
+          } catch (err) {
+            toast(`嵌入失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+          }
+        }
+        if (savedPaths.length > 0) {
+          toast(
+            savedPaths.length === 1
+              ? `已嵌入 ${savedPaths[0].replace(/^attachments\//, '')}`
+              : `已嵌入 ${savedPaths.length} 个媒体文件`,
+            'success',
+          )
+        }
+        return savedPaths
+      } catch (err) {
+        toast(`选择媒体失败：${err instanceof Error ? err.message : String(err)}`, 'error')
+        return []
+      }
+    }
+    // Browser fallback file picker
+    return await new Promise<string[]>((resolve) => {
+      const inp = document.createElement('input')
+      inp.type = 'file'
+      inp.multiple = true
+      inp.accept = 'image/*,audio/*,video/*,.pdf,.docx,.pptx'
+      inp.onchange = () => {
+        const pickedFiles = Array.from(inp.files || [])
+        if (pickedFiles.length === 0) {
+          resolve([])
+          return
+        }
+        void handleInsertMediaFilesToNote(pickedFiles).then(resolve)
+      }
+      inp.click()
+    })
+  }, [handleInsertMediaFilesToNote])
+
+  const handleResolveNoteContent = useCallback(async (targetName: string) => {
+    const clean = targetName.split('#')[0].trim()
+    if (!clean) return null
+    const found = vault.findItemByTitle(clean)
+    if (!found) return null
+    const body = await vault.getNoteContent(found)
+    return { item: found, body }
+  }, [])
+
+  const activeNoteFrontmatter = useMemo(
+    () => (activeNote ? vault.getNoteFrontmatter(activeNote.id) : null),
+    [activeNote?.id, activeNote?.updatedAt, vaultVersion],
+  )
+
   const heroContextChips = useMemo(() => attachmentsToContextChips(attachments), [attachments])
+  const activeNoteFolder = useMemo(() => {
+    const np = activeNote?.notePath || ''
+    const idx = np.lastIndexOf('/')
+    return idx > 0 ? np.slice(0, idx) : ''
+  }, [activeNote?.notePath])
+  const resolveChatImageUrl = useCallback(
+    (src: string) => resolveVaultMarkdownImageUrl(src, vault, activeNoteFolder),
+    [activeNoteFolder],
+  )
 
   return (
     <div className="sj-app">
@@ -2080,11 +2231,13 @@ function SuijiApp() {
               }}
               onRevealFile={(p) => void handleRevealFile(p)}
               onOpenExternal={(p) => void handleOpenExternal(p)}
+              resolveImageUrl={resolveChatImageUrl}
             />
           ) : activeView === 'note' && activeNote ? (
             <NoteEditorPane
               item={activeNote}
               markdown={activeNoteMd}
+              frontmatter={activeNoteFrontmatter}
               allItems={allItems}
               allTags={allTags}
               folders={folders}
@@ -2103,6 +2256,17 @@ function SuijiApp() {
               onDeleteNote={(id) => void handleDeleteNote(id)}
               onRetryIngest={handleRetryIngest}
               onOpenSource={handleOpenSource}
+              onOpenExternal={(p) => void handleOpenExternal(p)}
+              resolveImage={(rawSrc, noteFolder) => resolveVaultImageSrc(rawSrc, vault, noteFolder)}
+              resolveMedia={(rawSrc, noteFolder) => resolveVaultMediaSrc(rawSrc, vault, noteFolder)}
+              resolveNoteContent={handleResolveNoteContent}
+              onInsertMediaFiles={handleInsertMediaFilesToNote}
+              onPickInsertMedia={handlePickInsertMediaForNote}
+              onClickTag={(tag) => {
+                setLeftOpen(true)
+                setSearchQuery(tag)
+                toast(`已按标签 #${tag} 筛选左侧目录`, 'info')
+              }}
               onRevealNote={(notePath) => void handleRevealFile(vault.resolvePath(notePath))}
               onCopyText={handleCopyText}
               onOpenWikilink={(target) => void handleOpenWikilink(target)}
@@ -2202,6 +2366,7 @@ function SuijiApp() {
                 void handleOpenWikilink(cit.noteRef)
               }
             }}
+            resolveImageUrl={resolveChatImageUrl}
             onSaveReplyAsNote={(text) => void handleSaveReplyAsNote(text)}
             onExportReplyAs={(text, fmt) =>
               void handleCompileArtifact({

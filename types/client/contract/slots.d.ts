@@ -58,6 +58,7 @@ export interface AppCenterApi {
     startUpgradeApp: (input: import('../types').StartUpgradeAppRequest) => Promise<import('../types').StartUpgradeAppResult>;
     resetAppToUpstream: (appId: string) => Promise<import('../types').ResetAppToUpstreamResult>;
     dismissPendingUpgrade: (appId: string) => Promise<import('../types').DismissPendingUpgradeResult>;
+    generateSmartRecommendations: (input?: import('../types').GenerateSmartRecommendationsRequest) => Promise<import('../types').GenerateSmartRecommendationsResult>;
     listCapabilityCatalog: (input?: import('../types').ListCapabilityCatalogRequest) => Promise<import('../types').ListCapabilityCatalogResult>;
     listCapabilities: (input?: import('../types').ListCapabilitiesRequest) => Promise<import('../types').ListCapabilitiesResult>;
     getCapabilitySchema: (appId: string, action: string) => Promise<import('../types').GetCapabilitySchemaResult>;

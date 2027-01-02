@@ -198,6 +198,12 @@ export interface LiveIslandDSHApp {
       directories?: boolean
       files?: boolean
     }) => Promise<{ canceled: boolean; paths: string[] }>
+    writeFile?: (opts: {
+      path: string
+      content: string
+      encoding?: 'utf8' | 'base64'
+    }) => Promise<{ ok: boolean; path: string; bytes: number }>
+    mkdir?: (opts: string | { path: string; recursive?: boolean }) => Promise<{ ok: boolean; path: string }>
   }
   floating?: {
     open?: (opts?: Record<string, unknown>) => Promise<{ ok: boolean; visible?: boolean }>

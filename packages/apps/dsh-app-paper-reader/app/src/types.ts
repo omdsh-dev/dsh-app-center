@@ -335,6 +335,8 @@ export interface QaMessage {
 export type PageTranslateStatus = 'idle' | 'queued' | 'translating' | 'done' | 'error'
 
 export interface GeneratedPaperMetadata {
+  enTitle?: string
+  authors?: string[]
   zhTitle: string
   summary: string
   highlights: string[]

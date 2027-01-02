@@ -304,20 +304,31 @@ export async function savePersistedStrategies(strategies: RehearsalStrategy[]): 
   }
 }
 
+let sharedBroadcastChannel: BroadcastChannel | null = null
+
+function getSharedBroadcastChannel(): BroadcastChannel | null {
+  if (typeof BroadcastChannel === 'undefined') return null
+  if (!sharedBroadcastChannel) {
+    try {
+      sharedBroadcastChannel = new BroadcastChannel(CHANNEL_NAME)
+      ;(sharedBroadcastChannel as unknown as { unref?: () => void }).unref?.()
+    } catch {
+      return null
+    }
+  }
+  return sharedBroadcastChannel
+}
+
 export function publishFloatingSyncState(state: FloatingSyncState): void {
   try {
     localStorage.setItem(LS_FLOATING_STATE_KEY, JSON.stringify(state))
   } catch {
     // ignore
   }
-  if (typeof BroadcastChannel !== 'undefined') {
-    try {
-      const ch = new BroadcastChannel(CHANNEL_NAME)
-      ch.postMessage({ kind: 'state', state })
-      ch.close()
-    } catch {
-      // ignore
-    }
+  try {
+    getSharedBroadcastChannel()?.postMessage({ kind: 'state', state })
+  } catch {
+    // ignore
   }
 }
 
@@ -337,14 +348,10 @@ export function sendFloatingCommand(cmd: FloatingCommandMessage): void {
   } catch {
     // ignore
   }
-  if (typeof BroadcastChannel !== 'undefined') {
-    try {
-      const ch = new BroadcastChannel(CHANNEL_NAME)
-      ch.postMessage({ kind: 'command', cmd })
-      ch.close()
-    } catch {
-      // ignore
-    }
+  try {
+    getSharedBroadcastChannel()?.postMessage({ kind: 'command', cmd })
+  } catch {
+    // ignore
   }
 }
 

@@ -58,9 +58,12 @@ import {
   buildEphemeralAgentPrompt,
   createInitialOcrResult,
   getActiveOcrText,
+  isActionRequiringInstruction,
+  isDegenerateOcrRepetition,
   runAppleVisionOcr,
   runDeepSeekOcr,
   runEphemeralAgentTurn,
+  runEphemeralVisionChatTurn,
   runVisionOcr,
   runVisionTableExtract,
   runVisionTranslate,
@@ -73,8 +76,8 @@ test('app.json v2 manifest (v1.3.0) is floating-only with dual hotkeys, ocrStrat
   const manifest = JSON.parse(readFileSync(join(APP_ROOT, 'app.json'), 'utf8'))
   const pkg = JSON.parse(readFileSync(join(APP_ROOT, 'package.json'), 'utf8'))
   assert.equal(manifest.schemaVersion, 2)
-  assert.equal(manifest.version, '1.3.2')
-  assert.equal(pkg.version, '1.3.2')
+  assert.equal(manifest.version, '1.4.0')
+  assert.equal(pkg.version, '1.4.0')
   assert.equal(manifest.id, 'snap-pilot')
   assert.equal(manifest.name, '智能截图')
   assert.equal(manifest.displayMode, 'floating')
@@ -596,7 +599,7 @@ test('vision-ai: uses DeepSeek Official OCR first with auxiliary fallback, auxil
 
     const ocrText = await runVisionOcr('data:image/png;base64,AAAA', '/tmp/shot.png')
     assert.equal(ocrText, 'DeepSeek OCR 识别结果')
-    assert.equal(ocrOpts.purpose, 'rich_layout_recognition')
+    assert.equal(ocrOpts.purpose, 'text_recognition')
     assert.equal(ocrOpts.dataUrl, 'data:image/png;base64,AAAA')
     assert.equal(ocrOpts.filePath, '/tmp/shot.png')
     assert.equal(llmCalls.length, 0, 'must NOT call llm.complete when OCR succeeds')
@@ -734,11 +737,11 @@ test('vision-ai: two-stage Apple Vision (~100ms) -> DeepSeek OCR refinement & of
     assert.equal(localOpts.filePath, '/tmp/latest.png')
     assert.equal(localOpts.dataUrl, undefined)
 
-    // Stage 2: DeepSeek OCR refinement
+    // Stage 2: DeepSeek OCR refinement (defaults to text_recognition for UI screenshots)
     const dsRes = await runDeepSeekOcr('data:image/png;base64,AAAA', '/tmp/latest.png')
     assert.equal(dsRes.engine, 'deepseek-ocr')
     assert.equal(dsRes.text, '# DeepSeek 精校结果\n\n排版更准确')
-    assert.equal(deepseekOpts.purpose, 'rich_layout_recognition')
+    assert.equal(deepseekOpts.purpose, 'text_recognition')
 
     // Pure two-stage state transitions: initial -> apple ready & refining -> deepseek done -> switch tab
     let st = createInitialOcrResult('vis_1', '提取文字')
@@ -1012,4 +1015,286 @@ test('parallel two-stage OCR: warm path (Apple first -> DeepSeek second), fast D
   })
   assert.ok(previewWithAttachment.includes('截图/demo.md'))
   assert.ok(previewWithAttachment.includes('attachments/latest.png'))
+})
+
+test('vision-ai: follow-up turn in existing ephemeral session skips duplicate base64 image & OCR boilerplate when imageAlreadySent is true', async () => {
+  const prevWindow = globalThis.window
+  try {
+    const prompts = []
+    globalThis.window = {
+      DSHApp: {
+        agent: {
+          async createSession() {
+            return { ok: true, sessionId: 'ephem-reuse-1' }
+          },
+          subscribe() {
+            return () => {}
+          },
+          async prompt(_sid, opts) {
+            prompts.push(opts)
+            return { ok: true }
+          },
+          async wait() {
+            return { ok: true, replyText: '收到追问' }
+          },
+        },
+      },
+    }
+
+    const cap = {
+      ...makeEphemeralCapture({
+        dataUrl: 'data:image/png;base64,HUGE_IMAGE',
+        width: 1200,
+        height: 800,
+        source: 'region',
+      }),
+      ocrText: '很长的 OCR 文本内容',
+    }
+
+    // Turn 2 with unchanged image -> MUST omit duplicate image attachment and OCR context block
+    await runEphemeralAgentTurn({
+      existingSessionId: 'ephem-reuse-1',
+      capture: cap,
+      imagePath: '/tmp/latest.png',
+      imageDataUrl: 'data:image/png;base64,HUGE_IMAGE',
+      hasAnnotations: false,
+      imageAlreadySent: true,
+      instruction: '再把第二条翻译成英文',
+      onSessionCreated() {},
+      onDelta() {},
+    })
+    assert.equal(prompts.length, 1)
+    assert.equal(prompts[0].text, '再把第二条翻译成英文')
+    assert.equal(prompts[0].attachments, undefined, 'follow-up turn must NOT re-upload unchanged PNG')
+
+    // Turn 3 after user adds annotations (`imageAlreadySent: false`) -> MUST re-send updated image
+    await runEphemeralAgentTurn({
+      existingSessionId: 'ephem-reuse-1',
+      capture: cap,
+      imagePath: '/tmp/latest.png',
+      imageDataUrl: 'data:image/png;base64,ANNOTATED_IMAGE',
+      hasAnnotations: true,
+      imageAlreadySent: false,
+      instruction: '解释我刚圈出来的红框区域',
+      onSessionCreated() {},
+      onDelta() {},
+    })
+    assert.equal(prompts.length, 2)
+    assert.equal(prompts[1].attachments?.length, 1)
+    assert.equal(prompts[1].attachments[0].dataUrl, 'data:image/png;base64,ANNOTATED_IMAGE')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+})
+
+test('vision-ai: defaults to text_recognition (single call), detects degenerate repetition loops, and preserves clean Apple text', async () => {
+  const prevWindow = globalThis.window
+  try {
+    // 1. Default runDeepSeekOcr uses text_recognition directly in a single call
+    const defaultPurposes = []
+    globalThis.window = {
+      DSHApp: {
+        ocr: {
+          async recognize(opts) {
+            defaultPurposes.push(opts.purpose)
+            return {
+              ok: true,
+              purpose: opts.purpose,
+              fullText: '公开反馈与官方回复：完整页面正文内容……' + 'A'.repeat(200),
+              pages: [{ index: 0, text: '公开反馈与官方回复：完整页面正文内容……' + 'A'.repeat(200) }],
+            }
+          },
+        },
+      },
+    }
+
+    const res = await runDeepSeekOcr('data:image/png;base64,AAAA', '/tmp/full.png', {
+      width: 2560,
+      height: 1600,
+    })
+    assert.deepEqual(defaultPurposes, ['text_recognition'])
+    assert.ok(res.text.includes('公开反馈与官方回复'))
+
+    // 2. Explicit rich_layout_recognition retries text_recognition on sparse or degenerate output
+    const explicitPurposes = []
+    const menuBarLoop = Array.from(
+      { length: 40 },
+      () => '• 2 已接单 12:50送达 Sensor 10W 1月1日 周五 上午11:55',
+    ).join('\n')
+    globalThis.window.DSHApp.ocr = {
+      async recognize(opts) {
+        explicitPurposes.push(opts.purpose)
+        if (opts.purpose === 'rich_layout_recognition') {
+          return {
+            ok: true,
+            purpose: 'rich_layout_recognition',
+            fullText: menuBarLoop,
+          }
+        }
+        return {
+          ok: true,
+          purpose: 'text_recognition',
+          fullText: '恢复后的完整桌面界面正文内容',
+        }
+      },
+    }
+    const recovered = await runDeepSeekOcr('data:image/png;base64,AAAA', '/tmp/full.png', {
+      width: 2560,
+      height: 1600,
+      purpose: 'rich_layout_recognition',
+    })
+    assert.deepEqual(explicitPurposes, ['rich_layout_recognition', 'text_recognition'])
+    assert.equal(recovered.text, '恢复后的完整桌面界面正文内容')
+
+    // 3. Repetition-loop detector catches line & inline loops with zero false positives on normal UI/tables
+    assert.equal(isDegenerateOcrRepetition(menuBarLoop), true)
+    assert.equal(
+      isDegenerateOcrRepetition('2 已接单 12:50送达 Sensor 10W '.repeat(12)),
+      true,
+    )
+    assert.equal(
+      isDegenerateOcrRepetition(
+        [
+          '项目名称 | 状态 | 负责人',
+          '----------------|------|--------',
+          '智能截图 | 已完成 | Alice',
+          '执行悬浮窗 | 已完成 | Bob',
+          '智流编排 | 进行中 | Carol',
+          '实战演练 | 已完成 | Dave',
+          '随记工作台 | 已完成 | Eve',
+          '论文阅读 | 已完成 | Frank',
+        ].join('\n'),
+      ),
+      false,
+    )
+    assert.equal(isDegenerateOcrRepetition('='.repeat(240)), false)
+
+    // 4. applyDeepSeekOcrStage preserves rich Apple text when DeepSeek is sparse OR degenerate
+    const withRichApple = applyAppleOcrStage(
+      createInitialOcrResult('vis_sparse_guard'),
+      { text: '完整 Apple 识别内容 '.repeat(25), durationMs: 110, engine: 'apple-vision' },
+      true,
+    )
+    const afterSparseDs = applyDeepSeekOcrStage(withRichApple, {
+      text: 'Antigravity File Edit',
+      durationMs: 2200,
+      engine: 'deepseek-ocr',
+    })
+    assert.equal(afterSparseDs.activeOcrView, 'apple')
+    assert.ok(afterSparseDs.text.includes('完整 Apple 识别内容'))
+    assert.equal(afterSparseDs.deepseekText, 'Antigravity File Edit')
+
+    const afterDegenerateDs = applyDeepSeekOcrStage(withRichApple, {
+      text: menuBarLoop,
+      durationMs: 6600,
+      engine: 'deepseek-ocr',
+    })
+    assert.equal(afterDegenerateDs.activeOcrView, 'apple')
+    assert.ok(afterDegenerateDs.text.includes('完整 Apple 识别内容'))
+
+    // 5. applyParallelAppleOcrStage recovers cleanly if degenerate DeepSeek arrived before Apple
+    const dsFirstDegenerate = applyDeepSeekOcrStage(createInitialOcrResult('vis_ds_first_deg'), {
+      text: menuBarLoop,
+      durationMs: 6600,
+      engine: 'deepseek-ocr',
+    })
+    const recoveredByApple = applyParallelAppleOcrStage(
+      dsFirstDegenerate,
+      { text: '清晰完整的 Apple 本地识别结果', durationMs: 900, engine: 'apple-vision' },
+      { autoRefine: false },
+    )
+    assert.equal(recoveredByApple.activeOcrView, 'apple')
+    assert.equal(recoveredByApple.text, '清晰完整的 Apple 本地识别结果')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+})
+
+test('vision-ai: fast Tier-1 streaming visual Q&A, action router & afterSeq follow-up safety', async () => {
+  assert.equal(isActionRequiringInstruction('提取这张图的核心要点'), false)
+  assert.equal(isActionRequiringInstruction('解释一下这个报错原因'), false)
+  assert.equal(isActionRequiringInstruction('帮我把这些待办创建成飞书任务'), true)
+  assert.equal(isActionRequiringInstruction('打开终端跑一下测试'), true)
+
+  const prevWindow = globalThis.window
+  try {
+    const streamCalls = []
+    const deltas = []
+    globalThis.window = {
+      DSHApp: {
+        llm: {
+          async stream(opts, onChunk) {
+            streamCalls.push(opts)
+            onChunk?.({ type: 'text-delta', text: '要点一：' })
+            onChunk?.({ type: 'text-delta', text: '结构清晰' })
+            return { ok: true, text: '要点一：结构清晰' }
+          },
+          async complete() {
+            throw new Error('should prefer stream')
+          },
+        },
+        agent: {
+          async getMessages() {
+            return { ok: true, messages: [], cursor: 42 }
+          },
+          subscribe() {
+            const fn = () => {}
+            fn.ready = Promise.resolve(true)
+            return fn
+          },
+          async prompt() {
+            return { ok: true }
+          },
+          async wait(_sid, opts) {
+            assert.equal(opts.afterSeq, 42, 'follow-up turn must pass afterSeq cursor to avoid stale replies')
+            return { ok: true, replyText: '新回合结果', messages: [] }
+          },
+        },
+      },
+    }
+
+    const cap = makeEphemeralCapture({
+      dataUrl: 'data:image/png;base64,FAST',
+      width: 800,
+      height: 600,
+      source: 'region',
+    })
+    const fast = await runEphemeralVisionChatTurn({
+      capture: cap,
+      imageDataUrl: cap.dataUrl,
+      hasAnnotations: false,
+      historyTurns: [
+        { id: 'q1', role: 'user', text: '总结要点' },
+        { id: 'a1', role: 'assistant', text: '第一轮结论' },
+      ],
+      instruction: '第 1 点展开说说',
+      onDelta: (acc) => deltas.push(acc),
+    })
+    assert.equal(fast.replyText, '要点一：结构清晰')
+    assert.equal(streamCalls.length, 1)
+    assert.equal(streamCalls[0].reasoningEffort, 'low')
+    // Image attached ONLY on first user message, NOT duplicated on follow-up
+    assert.ok(Array.isArray(streamCalls[0].messages[0].content))
+    assert.equal(streamCalls[0].messages[2].content, '第 1 点展开说说')
+    assert.equal(deltas[deltas.length - 1], '要点一：结构清晰')
+
+    // Verify follow-up agent turn passes `afterSeq: 42`
+    const agTurn = await runEphemeralAgentTurn({
+      existingSessionId: 'sess-existing',
+      capture: cap,
+      imagePath: '/tmp/latest.png',
+      imageDataUrl: cap.dataUrl,
+      hasAnnotations: false,
+      imageAlreadySent: true,
+      instruction: '创建飞书任务',
+      onSessionCreated() {},
+      onDelta() {},
+    })
+    assert.equal(agTurn.replyText, '新回合结果')
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
 })

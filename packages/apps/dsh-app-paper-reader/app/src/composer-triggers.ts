@@ -17,7 +17,7 @@ import type { PaperRecord } from './types.ts'
 
 export const PAPER_DRAG_MIME = 'application/x-dsh-paper-reader-paper'
 
-export type PaperSlashActionId = 'import-pdf' | 'open-delegate'
+export type PaperSlashActionId = 'import-pdf'
 
 export interface PaperSlashCommandDef {
   id: string
@@ -105,14 +105,13 @@ export const PAPER_SLASH_COMMANDS: readonly PaperSlashCommandDef[] = [
   },
   {
     id: 'cmd-delegate-dsh',
-    command: '/交给DSH',
-    label: '交给 DSH 复现/研究',
-    secondaryLabel: 'dsh',
+    command: '/复现',
+    label: '复现 / DSH 深度研究',
+    secondaryLabel: 'repro',
     group: '精读与可视化',
-    description: '在指定工作目录开启 DSH 主对话复现实验或深入研究',
-    insertText: '',
+    description: '由 AI 先确认复现范围与工作目录，再自动调用 delegate_to_dsh 委派',
+    insertText: '/复现 ',
     contexts: ['reader'],
-    actionId: 'open-delegate',
   },
 ] as const
 

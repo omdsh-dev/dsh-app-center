@@ -12,6 +12,8 @@
  *   - Validation: must provide/import material OR load built-in starter sample
  */
 import React, { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { UiButton, UiSegmented, UiSwitch } from 'dsh-app-center-ui'
 import { parseSlideOutline } from '../analytics.ts'
 import type { SuijiNoteSearchItem } from '../coach-engine.ts'
 import {
@@ -43,6 +45,7 @@ import type {
 
 export interface ParsedImportedDocument {
   fileName: string
+  filePath?: string
   text: string
   slides?: SlideCard[]
 }
@@ -93,6 +96,7 @@ export function NewProjectWizardModal({
   const [role, setRole] = useState('')
   const [stakeholder, setStakeholder] = useState('')
   const [materialTitle, setMaterialTitle] = useState('')
+  const [materialFilePath, setMaterialFilePath] = useState('')
   const [materialText, setMaterialText] = useState('')
   const [materialSource, setMaterialSource] = useState<ProjectMaterialSource>('paste')
   const [slides, setSlides] = useState<SlideCard[]>([])
@@ -118,6 +122,7 @@ export function NewProjectWizardModal({
     setRole('')
     setStakeholder('')
     setMaterialTitle('')
+    setMaterialFilePath('')
     setMaterialText('')
     setMaterialSource('paste')
     setSlides([])
@@ -153,7 +158,7 @@ export function NewProjectWizardModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  if (!open) return null
+  if (!open || typeof document === 'undefined') return null
 
   const meta = MODE_META[mode]
 
@@ -164,6 +169,7 @@ export function NewProjectWizardModal({
     if (materialSource === 'demo') {
       setMaterialText('')
       setMaterialTitle('')
+      setMaterialFilePath('')
       setSlides([])
       setMaterialSource('paste')
     }
@@ -182,6 +188,7 @@ export function NewProjectWizardModal({
     const parsed = await onPickLocalDocument(mode)
     if (!parsed) return
     setMaterialTitle(parsed.fileName)
+    setMaterialFilePath(parsed.filePath || '')
     setMaterialText(parsed.text)
     setMaterialSource('file')
     setSlides(parsed.slides || (mode === 'presentation' ? parseSlideOutline(parsed.text) : []))
@@ -196,6 +203,7 @@ export function NewProjectWizardModal({
     const parsed = await onParseDroppedFile(file, mode)
     if (!parsed) return
     setMaterialTitle(parsed.fileName)
+    setMaterialFilePath(parsed.filePath || '')
     setMaterialText(parsed.text)
     setMaterialSource('file')
     setSlides(parsed.slides || (mode === 'presentation' ? parseSlideOutline(parsed.text) : []))
@@ -204,6 +212,7 @@ export function NewProjectWizardModal({
   const handleUseBuiltInSample = () => {
     const sample = STARTER_MATERIAL_BY_MODE[mode]
     setMaterialTitle(sample.materialTitle)
+    setMaterialFilePath('')
     setMaterialText(sample.materialText)
     setMaterialSource('demo')
     if (mode === 'presentation') {
@@ -286,6 +295,7 @@ export function NewProjectWizardModal({
       strategyId: strictness,
       language,
       materialTitle: materialTitle.trim() || meta.defaultMaterialTitle,
+      materialFilePath: materialFilePath.trim() || undefined,
       materialSource,
       materialText: materialText.trim(),
       slides: mode === 'presentation' ? (slides.length > 0 ? slides : parseSlideOutline(materialText)) : [],
@@ -297,8 +307,8 @@ export function NewProjectWizardModal({
 
   const parsedSlideCount = mode === 'presentation' ? parseSlideOutline(materialText).length : 0
 
-  return (
-    <div className="rc-modal-backdrop" onClick={onClose}>
+  return createPortal(
+    <div className="rc-modal-backdrop dui-root" onClick={onClose}>
       <div
         className="rc-modal-dialog"
         role="dialog"
@@ -377,55 +387,42 @@ export function NewProjectWizardModal({
             <div className="rc-wizard-pref-row">
               <div className="rc-form-field">
                 <span className="rc-form-label">演练强度（可选）</span>
-                <div className="rc-segmented" role="radiogroup" aria-label="演练强度">
-                  {DIFFICULTY_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={strictness === opt.value}
-                      className={`rc-seg-btn ${strictness === opt.value ? 'is-active' : ''}`}
-                      onClick={() => setStrictness(opt.value)}
-                      title={opt.hint}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                <UiSegmented
+                  size="sm"
+                  ariaLabel="演练强度"
+                  value={strictness}
+                  onChange={(val) => setStrictness(val as StrictnessLevel)}
+                  items={DIFFICULTY_OPTIONS.map((opt) => ({
+                    id: opt.value,
+                    label: opt.label,
+                    title: opt.hint,
+                  }))}
+                />
               </div>
 
               <div className="rc-form-field">
                 <span className="rc-form-label">演练语言</span>
-                <div className="rc-segmented" role="radiogroup" aria-label="演练语言">
-                  {(
-                    [
-                      ['zh', '中文'],
-                      ['en', 'English'],
-                      ['bilingual', '中英双语'],
-                    ] as const
-                  ).map(([val, lbl]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      role="radio"
-                      aria-checked={language === val}
-                      className={`rc-seg-btn ${language === val ? 'is-active' : ''}`}
-                      onClick={() => setLanguage(val)}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
+                <UiSegmented
+                  size="sm"
+                  ariaLabel="演练语言"
+                  value={language}
+                  onChange={(val) => setLanguage(val as RehearsalLanguage)}
+                  items={[
+                    { id: 'zh', label: '中文' },
+                    { id: 'en', label: 'English' },
+                    { id: 'bilingual', label: '中英双语' },
+                  ]}
+                />
               </div>
             </div>
 
             <div className="rc-modal-footer">
-              <button type="button" className="rc-btn" onClick={onClose}>
+              <UiButton variant="secondary" size="md" onClick={onClose}>
                 取消
-              </button>
-              <button type="submit" className="rc-btn rc-btn-primary">
+              </UiButton>
+              <UiButton type="submit" variant="primary" size="md">
                 下一步：导入演练材料
-              </button>
+              </UiButton>
             </div>
           </form>
         ) : (
@@ -492,14 +489,16 @@ export function NewProjectWizardModal({
             )}
 
             {mode === 'presentation' && (
-              <label className={`rc-live-follow-card ${slideSyncDefault ? 'is-enabled' : ''}`}>
-                <input
-                  type="checkbox"
-                  className="rc-toggle-checkbox"
+              <div className={`rc-live-follow-card ${slideSyncDefault ? 'is-enabled' : ''}`}>
+                <UiSwitch
                   checked={slideSyncDefault}
-                  onChange={(e) => setSlideSyncDefault(e.target.checked)}
+                  ariaLabel="演练时自动跟随桌面正在播放的 Keynote / PowerPoint"
+                  onChange={setSlideSyncDefault}
                 />
-                <div className="rc-live-follow-copy">
+                <div
+                  className="rc-live-follow-copy"
+                  onClick={() => setSlideSyncDefault((v) => !v)}
+                >
                   <div className="rc-live-follow-title">
                     <ScreenSyncIcon size={14} />
                     <span>演练时自动跟随桌面正在播放的 Keynote / PowerPoint</span>
@@ -508,7 +507,7 @@ export function NewProjectWizardModal({
                     开启后，当你全屏放映幻灯片时，AI 会自动识别当前讲到哪一页、统计每页用时，并针对该页画面提问。
                   </div>
                 </div>
-              </label>
+              </div>
             )}
 
             {/* Tailored Material Upload Dropzone */}
@@ -659,6 +658,7 @@ export function NewProjectWizardModal({
                       onClick={() => {
                         setMaterialText('')
                         setMaterialTitle('')
+                        setMaterialFilePath('')
                         setSlides([])
                         setMaterialSource('paste')
                       }}
@@ -709,24 +709,25 @@ export function NewProjectWizardModal({
             )}
 
             <div className="rc-modal-footer">
-              <button
-                type="button"
-                className="rc-btn rc-btn-ghost"
+              <UiButton
+                variant="ghost"
+                size="md"
+                icon={<ArrowLeftIcon size={13} />}
                 onClick={() => {
                   setValidationError('')
                   setStep(1)
                 }}
               >
-                <ArrowLeftIcon size={13} />
-                <span>上一步</span>
-              </button>
-              <button type="submit" className="rc-btn rc-btn-primary">
+                上一步
+              </UiButton>
+              <UiButton type="submit" variant="primary" size="md">
                 创建并进入演练
-              </button>
+              </UiButton>
             </div>
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

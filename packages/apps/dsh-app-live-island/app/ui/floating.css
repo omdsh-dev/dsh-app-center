@@ -52,7 +52,7 @@ body,
   justify-content: center;
   cursor: grab;
   padding: 0;
-  transition: color 120ms var(--dui-ease), background 120ms var(--dui-ease);
+  transition: color var(--dui-dur-fast, 140ms) var(--dui-ease), background-color var(--dui-dur-fast, 140ms) var(--dui-ease);
 }
 
 .li-grip:hover {
@@ -91,7 +91,7 @@ body,
   cursor: pointer;
   font: inherit;
   text-align: left;
-  transition: background 110ms var(--dui-ease);
+  transition: background-color var(--dui-dur-fast, 140ms) var(--dui-ease);
 }
 
 .li-compact-btn:hover {
@@ -219,7 +219,7 @@ body,
   cursor: pointer;
   padding: 0;
   opacity: 0.48;
-  transition: opacity 110ms var(--dui-ease), background 110ms var(--dui-ease), color 110ms var(--dui-ease);
+  transition: opacity var(--dui-dur-fast, 140ms) var(--dui-ease), background-color var(--dui-dur-fast, 140ms) var(--dui-ease), color var(--dui-dur-fast, 140ms) var(--dui-ease);
 }
 
 .li-close-btn-xs {
@@ -597,7 +597,7 @@ body,
 /* ---------- Flat Hairline-Divided Session Rows (NO card-in-card!) ---------- */
 .li-row {
   border-bottom: 1px solid var(--dui-line-hairline);
-  transition: background 110ms var(--dui-ease);
+  transition: background-color var(--dui-dur-fast, 140ms) var(--dui-ease);
 }
 
 .li-row:last-child {
@@ -615,7 +615,7 @@ body,
   padding: 8px 8px 8px 10px;
   min-height: 46px;
   cursor: pointer;
-  transition: background 110ms var(--dui-ease);
+  transition: background-color var(--dui-dur-fast, 140ms) var(--dui-ease);
 }
 
 .li-row-main:hover {
@@ -983,7 +983,7 @@ body,
   background: var(--dui-bg-base);
   border-radius: 10px;
   border: 1px solid var(--dui-line-1);
-  transition: border-color 120ms var(--dui-ease), box-shadow 120ms var(--dui-ease);
+  transition: border-color var(--dui-dur-fast, 140ms) var(--dui-ease), box-shadow var(--dui-dur-fast, 140ms) var(--dui-ease);
 }
 
 .li-input-wrap:focus-within {
@@ -1051,17 +1051,17 @@ body,
   appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  flex: 0 1 120px;
+  gap: 3px;
+  flex: 1 1 0;
   height: 24px;
-  max-width: 120px;
-  padding: 0 7px;
+  max-width: 156px;
+  padding: 0 5px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--dui-ink-2);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   min-width: 0;
@@ -1069,8 +1069,48 @@ body,
 }
 
 .li-picker-trigger:only-child {
-  flex: 0 1 180px;
-  max-width: 180px;
+  flex: 0 1 210px;
+  max-width: 210px;
+}
+
+.li-attach-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+@keyframes li-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.li-attach-menu {
+  position: fixed;
+  right: 8px;
+  bottom: 44px;
+  width: 164px;
+  max-width: calc(100vw - 16px);
+  z-index: 9999;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--dui-bg-base);
+  border: 1px solid var(--dui-line-1);
+  box-shadow: var(--dui-shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: li-sheet-in var(--dui-dur-fast, 140ms) var(--dui-ease);
+}
+
+.li-attach-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .li-picker-trigger:hover:not(:disabled),
@@ -1103,7 +1143,7 @@ body,
 .li-sheet-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 199;
+  z-index: 9998;
   background: transparent;
 }
 
@@ -1113,14 +1153,15 @@ body,
   right: 8px;
   bottom: 44px;
   max-height: 224px;
-  z-index: 200;
+  z-index: 9999;
   display: flex;
   flex-direction: column;
   background: var(--dui-bg-base);
-  border: 1px solid var(--dui-line-2);
+  border: 1px solid var(--dui-line-1);
   border-radius: 10px;
   box-shadow: var(--dui-shadow-popover);
   overflow: hidden;
+  animation: li-sheet-in var(--dui-dur-fast, 140ms) var(--dui-ease);
 }
 
 .li-sheet-head {
@@ -1150,7 +1191,7 @@ body,
 .li-effort-pill {
   appearance: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--dui-bg-subtle);
   color: var(--dui-ink-3);
   font: inherit;
@@ -1159,6 +1200,12 @@ body,
   height: 18px;
   padding: 0 6px;
   cursor: pointer;
+  transition: background-color var(--dui-dur-fast, 140ms) var(--dui-ease), color var(--dui-dur-fast, 140ms) var(--dui-ease);
+}
+
+.li-effort-pill:hover:not(.is-active) {
+  background: var(--dui-bg-hover);
+  color: var(--dui-ink-1);
 }
 
 .li-effort-pill.is-active {
@@ -1237,7 +1284,7 @@ body,
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  transition: background 100ms var(--dui-ease);
+  transition: background-color var(--dui-dur-fast, 140ms) var(--dui-ease);
 }
 
 .li-sheet-item:hover {
@@ -1327,6 +1374,12 @@ body,
 }
 
 /* ---------- Shared Controls ---------- */
+.li-exp-segmented .dui-segmented-item {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
 .li-seg {
   display: inline-flex;
   align-items: center;
@@ -1367,7 +1420,7 @@ body,
   appearance: none;
   flex: none;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--dui-ink-3);
   display: inline-flex;
@@ -1375,7 +1428,12 @@ body,
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background 110ms var(--dui-ease), color 110ms var(--dui-ease);
+  transition: background-color var(--dui-dur-fast, 140ms) var(--dui-ease), color var(--dui-dur-fast, 140ms) var(--dui-ease), transform var(--dui-dur-fast, 140ms) var(--dui-ease);
+}
+
+.li-icon-sm:active:not(:disabled),
+.li-icon-xs:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .li-icon-sm {
@@ -1411,7 +1469,11 @@ body,
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 110ms var(--dui-ease), color 110ms var(--dui-ease), border-color 110ms var(--dui-ease);
+  transition: background-color var(--dui-dur-fast, 140ms) var(--dui-ease), color var(--dui-dur-fast, 140ms) var(--dui-ease), border-color var(--dui-dur-fast, 140ms) var(--dui-ease), transform var(--dui-dur-fast, 140ms) var(--dui-ease);
+}
+
+.li-send-btn:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 :root[data-theme='dark'] .li-send-btn:not(:disabled),
@@ -1515,7 +1577,9 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .li-ring.is-indeterminate .li-ring-svg,
-  .li-spin {
+  .li-spin,
+  .li-attach-menu,
+  .li-inbounds-sheet {
     animation: none;
   }
 }

@@ -1053,6 +1053,41 @@ var DismissPendingUpgradeResultSchema = z.object({
   ok: z.literal(true),
   appId: z.string()
 });
+var SmartRecommendationCategorySchema = z.enum(["compose", "modify", "build"]);
+var SmartRecommendationIconKindSchema = z.enum([
+  "layers",
+  "zap",
+  "pencil",
+  "inbox",
+  "mic",
+  "compass",
+  "book",
+  "timer",
+  "folder",
+  "sparkles"
+]);
+var SmartRecommendationDtoSchema = z.object({
+  id: z.string(),
+  category: SmartRecommendationCategorySchema,
+  iconKind: SmartRecommendationIconKindSchema,
+  title: z.string(),
+  description: z.string(),
+  badge: z.string(),
+  actionLabel: z.string().optional(),
+  prompt: z.string(),
+  appIds: z.array(z.string())
+});
+var GenerateSmartRecommendationsRequestSchema = z.object({
+  locale: z.enum(["zh", "en"]).optional(),
+  refresh: z.boolean().optional(),
+  recentHint: z.string().optional(),
+  excludeTitles: z.array(z.string()).optional()
+});
+var GenerateSmartRecommendationsResultSchema = z.object({
+  items: z.array(SmartRecommendationDtoSchema),
+  usedAi: z.boolean(),
+  generatedAt: z.string()
+});
 var ListCapabilityCatalogRequestSchema = z.object({
   includeDisabled: z.boolean().optional().describe("Owner-only: include capabilities where allowPlugins is false.")
 });
@@ -1529,6 +1564,14 @@ var APP_CENTER_REMOTE_SPEC = {
       "Dismiss/snooze the pending upstream upgrade banner for an app.",
       DismissPendingUpgradeRequestSchema,
       DismissPendingUpgradeResultSchema
+    ),
+    "appCenterApps/generateSmartRecommendations": unaryWithRequest(
+      "appCenterApps",
+      "generateSmartRecommendations",
+      "Generate personalized AI-powered smart recommendation cards tailored to installed apps and recent hub context.",
+      GenerateSmartRecommendationsRequestSchema,
+      GenerateSmartRecommendationsResultSchema,
+      { acceptsUndefined: true }
     ),
     // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
     "appCenterCapabilities/listCatalog": unaryWithRequest(
@@ -4371,6 +4414,7 @@ import { createHash as createHash3, randomBytes as randomBytes3, randomUUID, tim
 import {
   chmodSync as chmodSync4,
   copyFileSync as copyFileSync3,
+  createReadStream as createReadStream2,
   createWriteStream,
   existsSync as existsSync9,
   mkdirSync as mkdirSync6,
@@ -4410,6 +4454,7 @@ import { basename as basename2, dirname, extname as extname2, isAbsolute as isAb
 import { promisify } from "node:util";
 var execFileAsync = promisify(execFile);
 var MAX_SYSTEM_FILE_BYTES = 50 * 1024 * 1024;
+var MAX_SYSTEM_MEDIA_FILE_BYTES = 512 * 1024 * 1024;
 var MAX_NET_FETCH_BYTES = 50 * 1024 * 1024;
 var MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -4426,6 +4471,12 @@ var MIME_TYPES = {
   ".webp": "image/webp",
   ".gif": "image/gif",
   ".ico": "image/x-icon",
+  ".bmp": "image/bmp",
+  ".avif": "image/avif",
+  ".tif": "image/tiff",
+  ".tiff": "image/tiff",
+  ".heic": "image/heic",
+  ".heif": "image/heif",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
@@ -4546,6 +4597,175 @@ function isBlockedSensitivePath(targetPath) {
     }
   }
   return false;
+}
+var SAFE_SERVABLE_IMAGE_EXTS = /* @__PURE__ */ new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".gif",
+  ".svg",
+  ".ico",
+  ".bmp",
+  ".avif",
+  ".tif",
+  ".tiff",
+  ".heic",
+  ".heif"
+]);
+var SAFE_SERVABLE_AUDIO_EXTS = /* @__PURE__ */ new Set([
+  ".m4a",
+  ".mp3",
+  ".wav",
+  ".ogg",
+  ".aac",
+  ".flac",
+  ".webm",
+  ".opus",
+  ".caf",
+  ".aiff",
+  ".aif"
+]);
+var SAFE_SERVABLE_VIDEO_EXTS = /* @__PURE__ */ new Set([
+  ".mp4",
+  ".mov",
+  ".webm",
+  ".m4v"
+]);
+var SAFE_SERVABLE_DOCUMENT_EXTS = /* @__PURE__ */ new Set([
+  ".pdf"
+]);
+var SAFE_SERVABLE_MEDIA_EXTS = /* @__PURE__ */ new Set([
+  ...SAFE_SERVABLE_IMAGE_EXTS,
+  ...SAFE_SERVABLE_AUDIO_EXTS,
+  ...SAFE_SERVABLE_VIDEO_EXTS,
+  ...SAFE_SERVABLE_DOCUMENT_EXTS
+]);
+function parseByteRange(rangeHeader, totalSize) {
+  if (!rangeHeader || typeof rangeHeader !== "string") return { kind: "none" };
+  const trimmed = rangeHeader.trim();
+  if (!trimmed) return { kind: "none" };
+  if (!trimmed.toLowerCase().startsWith("bytes=")) return { kind: "unsatisfied" };
+  if (!Number.isFinite(totalSize) || totalSize <= 0) return { kind: "unsatisfied" };
+  const spec = trimmed.slice(6).split(",")[0]?.trim() ?? "";
+  const dashIdx = spec.indexOf("-");
+  if (dashIdx < 0) return { kind: "unsatisfied" };
+  const startRaw = spec.slice(0, dashIdx).trim();
+  const endRaw = spec.slice(dashIdx + 1).trim();
+  if (!startRaw && !endRaw) return { kind: "unsatisfied" };
+  let start;
+  let end;
+  if (!startRaw) {
+    if (!/^\d+$/.test(endRaw)) return { kind: "unsatisfied" };
+    const suffixLen = Number.parseInt(endRaw, 10);
+    if (!Number.isFinite(suffixLen) || suffixLen <= 0) return { kind: "unsatisfied" };
+    start = Math.max(0, totalSize - suffixLen);
+    end = totalSize - 1;
+  } else {
+    if (!/^\d+$/.test(startRaw)) return { kind: "unsatisfied" };
+    start = Number.parseInt(startRaw, 10);
+    if (!Number.isFinite(start) || start < 0 || start >= totalSize) {
+      return { kind: "unsatisfied" };
+    }
+    if (!endRaw) {
+      end = totalSize - 1;
+    } else {
+      if (!/^\d+$/.test(endRaw)) return { kind: "unsatisfied" };
+      end = Math.min(totalSize - 1, Number.parseInt(endRaw, 10));
+      if (!Number.isFinite(end) || end < start) return { kind: "unsatisfied" };
+    }
+  }
+  return { kind: "partial", start, end };
+}
+var SystemFileResolveError = class extends Error {
+  status;
+  code;
+  constructor(status, code, message) {
+    super(message);
+    this.name = "SystemFileResolveError";
+    this.status = status;
+    this.code = code;
+  }
+};
+function normalizeImageInputPath(rawInput) {
+  let raw = String(rawInput ?? "").trim();
+  if (!raw) return "";
+  if (/^file:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw);
+      raw = decodeURIComponent(parsed.pathname);
+    } catch {
+      raw = raw.replace(/^file:\/\//i, "");
+      try {
+        raw = decodeURIComponent(raw);
+      } catch {
+      }
+    }
+  }
+  return raw.trim();
+}
+function resolveAppMediaFile(appDir, inputPath, allowedExts = SAFE_SERVABLE_MEDIA_EXTS) {
+  const normalized = normalizeImageInputPath(inputPath);
+  if (!normalized || normalized.includes("\0")) {
+    throw new SystemFileResolveError(400, "INVALID_PATH", "A valid file path is required.");
+  }
+  const stripQueryHash = (p) => p.replace(/[?#][\s\S]*$/, "");
+  const variants = normalized === stripQueryHash(normalized) ? [normalized] : [normalized, stripQueryHash(normalized)];
+  let resolvedExisting = null;
+  for (const variant of variants) {
+    if (!variant) continue;
+    const isRel = !isAbsolute3(variant) && !variant.startsWith("~/");
+    const candidates = isRel ? [variant, join3("data", variant), join3("ui", variant)] : [variant];
+    for (const candidate of candidates) {
+      let abs;
+      try {
+        abs = resolveAppSystemPath(appDir, candidate);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new SystemFileResolveError(403, "ACCESS_DENIED", msg);
+      }
+      if (!existsSync3(abs)) continue;
+      const real = realpathSync2(abs);
+      if (isBlockedSensitivePath(real)) {
+        throw new SystemFileResolveError(
+          403,
+          "ACCESS_DENIED",
+          `Access denied to protected system path: ${real}`
+        );
+      }
+      const st2 = statSync3(real);
+      if (st2.isFile()) {
+        resolvedExisting = real;
+        break;
+      }
+    }
+    if (resolvedExisting) break;
+  }
+  if (!resolvedExisting) {
+    throw new SystemFileResolveError(404, "NOT_FOUND", `Media file not found: ${normalized}`);
+  }
+  const ext = extname2(resolvedExisting).toLowerCase();
+  if (!allowedExts.has(ext)) {
+    throw new SystemFileResolveError(
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      `Unsupported file extension for /v1/system/file: ${ext || "(none)"}`
+    );
+  }
+  const st = statSync3(resolvedExisting);
+  if (st.size > MAX_SYSTEM_MEDIA_FILE_BYTES) {
+    throw new SystemFileResolveError(
+      413,
+      "FILE_TOO_LARGE",
+      `Media file size (${st.size} bytes) exceeds limit (${MAX_SYSTEM_MEDIA_FILE_BYTES} bytes).`
+    );
+  }
+  return {
+    path: resolvedExisting,
+    mimeType: getMimeType(resolvedExisting),
+    size: st.size,
+    ext
+  };
 }
 function resolveAppSystemPath(appDir, inputPath, opts) {
   const raw = typeof inputPath === "string" ? inputPath.trim() : "";
@@ -5191,15 +5411,50 @@ function createCombinedTimeoutSignal(timeoutMs, parentSignal) {
   };
 }
 var OCR_GROUNDING_DETECT_RE = /<[｜|]\/?(?:ref|box|det)[｜|]>/i;
-var OCR_GROUNDING_LINE_START_RE = /^[ \t]*(?:<[｜|](?:ref|box|det)[｜|]>[\s\S]*?<[｜|]\/(?:ref|box|det)[｜|]>[ \t]*)+/gim;
-var OCR_GROUNDING_INLINE_RE = /<[｜|](?:ref|box|det)[｜|]>[\s\S]*?<[｜|]\/(?:ref|box|det)[｜|]>/gi;
+var OCR_LAYOUT_LABEL_SET = /* @__PURE__ */ new Set([
+  "text",
+  "title",
+  "sub_title",
+  "subtitle",
+  "heading",
+  "section",
+  "paragraph",
+  "table",
+  "table_caption",
+  "table_footnote",
+  "image",
+  "image_caption",
+  "figure",
+  "figure_caption",
+  "caption",
+  "equation",
+  "interline_equation",
+  "formula",
+  "header",
+  "footer",
+  "page_number",
+  "footnote",
+  "list",
+  "code",
+  "reference",
+  "abstract",
+  "author"
+]);
+var OCR_BOX_DET_RE = /<[｜|](?:box|det)[｜|]>[^\n]{0,240}?<[｜|]\/(?:box|det)[｜|]>[ \t]*/gi;
+var OCR_REF_PAIR_RE = /<[｜|]ref[｜|]>([^\n]*?)<[｜|]\/ref[｜|]>[ \t]*/gi;
 var OCR_GROUNDING_STRAY_RE = /<[｜|]\/?(?:ref|box|det)[｜|]>/gi;
 function stripDeepSeekOcrGroundingTags(text) {
   const input = String(text ?? "");
   if (!input || !OCR_GROUNDING_DETECT_RE.test(input)) {
     return input;
   }
-  return input.replace(/\r\n/g, "\n").replace(OCR_GROUNDING_LINE_START_RE, "").replace(OCR_GROUNDING_INLINE_RE, "").replace(OCR_GROUNDING_STRAY_RE, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return input.replace(/\r\n/g, "\n").replace(OCR_BOX_DET_RE, "").replace(OCR_REF_PAIR_RE, (_full, inner) => {
+    const normalized = String(inner ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (!normalized || OCR_LAYOUT_LABEL_SET.has(normalized)) {
+      return "";
+    }
+    return inner;
+  }).replace(OCR_GROUNDING_STRAY_RE, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 async function runDeepSeekOcr(ctx, appDir, body, options) {
   const rawPurpose = body.purpose ?? "rich_layout_recognition";
@@ -5271,7 +5526,7 @@ async function runDeepSeekOcr(ctx, appDir, body, options) {
         `DeepSeek OCR returned invalid JSON: ${err instanceof Error ? err.message : String(err)}`
       );
     }
-    const rawPages = Array.isArray(parsed.pages) ? parsed.pages : [];
+    const rawPages = Array.isArray(parsed.pages) ? parsed.pages : typeof parsed.text === "string" ? [{ index: 0, text: parsed.text, finish_reason: "stop" }] : typeof parsed.content === "string" ? [{ index: 0, text: parsed.content, finish_reason: "stop" }] : [];
     const pages = rawPages.map((p, idx) => {
       const rec = p && typeof p === "object" ? p : {};
       const finishReason = typeof rec.finish_reason === "string" ? rec.finish_reason : typeof rec.finishReason === "string" ? rec.finishReason : "stop";
@@ -9148,12 +9403,28 @@ prototypes/
     const seen = /* @__PURE__ */ new Set();
     const build = [];
     const runtime = [];
+    const candidates = [];
     for (const entry of hostSessions) {
       if (isChildSessionEntry(entry)) continue;
       const sid = entry.id ?? entry.sessionId;
       if (!sid || seen.has(sid)) continue;
       const tag = tags[sid];
-      const cwd = await this.resolveSessionCwd(entry, persistence);
+      if (tag && tag.appId !== appId) continue;
+      const rawCwd = entry.cwd ?? entry.header?.cwd;
+      const directCwd = typeof rawCwd === "string" && rawCwd.trim() ? rawCwd : void 0;
+      if (!tag && directCwd && !pathMatchesAppDir(directCwd, appDirReal)) continue;
+      seen.add(sid);
+      candidates.push({ entry, sid, tag, directCwd });
+    }
+    const resolvedCwds = await Promise.all(
+      candidates.map(
+        ({ entry, directCwd }) => directCwd ? Promise.resolve(directCwd) : this.resolveSessionCwd(entry, persistence)
+      )
+    );
+    seen.clear();
+    for (let i = 0; i < candidates.length; i += 1) {
+      const { entry, sid, tag } = candidates[i];
+      const cwd = resolvedCwds[i];
       const matchesApp = tag?.appId === appId || pathMatchesAppDir(cwd, appDirReal);
       if (!matchesApp) continue;
       seen.add(sid);
@@ -11489,11 +11760,9 @@ async function materializePromptContentParts(ctx, parts) {
   return out;
 }
 function appendStrongJsonSystemPrompt(existingSystem, jsonSchema) {
-  const parts = [];
-  if (existingSystem && existingSystem.trim()) {
-    parts.push(existingSystem.trim());
-  }
-  if (jsonSchema) {
+  const existing = existingSystem ? existingSystem.trim() : "";
+  const parts = existing ? [existing] : [];
+  if (jsonSchema && !existing.includes("Required JSON schema:")) {
     parts.push(`Required JSON schema:
 ${JSON.stringify(jsonSchema)}`);
   }
@@ -14376,13 +14645,18 @@ ${transcript}`);
   }
   async completeLlmDirect(options) {
     const llm = getHostService(this.ctx, "llm");
-    if (typeof llm?.stream !== "function") {
+    const streamFn = llm?.stream;
+    if (typeof streamFn !== "function") {
       throw new Error("DSH direct llm.stream service is not available.");
     }
     const role = options.role === "auxiliary" ? "auxiliary" : "primary";
-    const resolvedModel = parseModelSelection(options.model) ?? (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ?? void 0;
+    const effortOverride = typeof options.reasoningEffort === "string" && options.reasoningEffort.trim() ? options.reasoningEffort.trim() : void 0;
+    let resolvedModel = parseModelSelection(options.model) ?? (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ?? void 0;
     if (!resolvedModel) {
       throw new Error("No LLM model is configured or available in DSH.");
+    }
+    if (effortOverride && !options.model?.reasoningEffort) {
+      resolvedModel = { ...resolvedModel, reasoningEffort: effortOverride };
     }
     const body = options;
     const structuredSpec = resolveStructuredJsonSpec(body);
@@ -14391,44 +14665,162 @@ ${transcript}`);
     const release = await this.llmQueue.acquire(effectiveSignal);
     try {
       genOpts = await materializeLlmImageParts(this.ctx, genOpts);
-      let text = "";
-      let reasoning = "";
-      let finishReason = "stop";
-      let usage;
-      for await (const chunk of llm.stream(genOpts)) {
-        if (effectiveSignal.aborted) throw new Error("LLM request aborted");
-        if (!chunk || typeof chunk !== "object") continue;
-        if (chunk.type === "text-delta" && typeof chunk.text === "string") text += chunk.text;
-        else if (chunk.type === "reasoning-delta" && typeof chunk.text === "string") reasoning += chunk.text;
-        else if (chunk.type === "usage" && chunk.usage) usage = chunk.usage;
-        else if (chunk.type === "finish" && chunk.reason) {
-          finishReason = typeof chunk.reason.kind === "string" ? chunk.reason.kind : "stop";
+      const runStreamOnce = async (callOpts) => {
+        let text = "";
+        let reasoning = "";
+        let finishReason = "stop";
+        let usage;
+        try {
+          for await (const chunk of streamFn.call(llm, callOpts)) {
+            if (effectiveSignal.aborted) {
+              return { ok: false, text, reasoning, finishReason: "aborted", errorMessage: "LLM request aborted" };
+            }
+            if (!chunk || typeof chunk !== "object") continue;
+            if (chunk.type === "text-delta" && typeof chunk.text === "string") text += chunk.text;
+            else if (chunk.type === "reasoning-delta" && typeof chunk.text === "string") reasoning += chunk.text;
+            else if (chunk.type === "usage" && chunk.usage) usage = chunk.usage;
+            else if (chunk.type === "finish" && chunk.reason) {
+              finishReason = typeof chunk.reason.kind === "string" ? chunk.reason.kind : "stop";
+              if (finishReason === "error" || finishReason === "aborted") {
+                const fail = chunk.reason.failure;
+                return {
+                  ok: false,
+                  text,
+                  reasoning,
+                  finishReason,
+                  usage,
+                  errorMessage: fail?.message || `LLM finished with ${finishReason}`,
+                  errorCode: fail?.code || (finishReason === "aborted" ? "ABORTED" : "LLM_ERROR"),
+                  errorStatus: fail?.status
+                };
+              }
+            } else if (chunk.type === "error") {
+              const errObj = chunk.error ?? chunk;
+              const msg = typeof errObj?.message === "string" ? errObj.message : typeof chunk.message === "string" ? chunk.message : "LLM stream error";
+              const code = typeof errObj?.code === "string" ? errObj.code : void 0;
+              const status = typeof errObj?.status === "number" ? errObj.status : void 0;
+              return { ok: false, text, reasoning, finishReason: "error", errorMessage: msg, errorCode: code, errorStatus: status };
+            }
+          }
+          return { ok: true, text, reasoning, finishReason, usage };
+        } catch (err) {
+          const rec = err && typeof err === "object" ? err : {};
+          const msg = err instanceof Error ? err.message : String(err);
+          const code = typeof rec.code === "string" ? rec.code : void 0;
+          const status = typeof rec.status === "number" ? rec.status : void 0;
+          return { ok: false, text, reasoning, finishReason: "error", errorMessage: msg, errorCode: code, errorStatus: status };
         }
-      }
-      const parsedOut = structuredSpec ? parseStrictJsonOutput(text) : void 0;
-      const parsedJson = parsedOut?.ok ? parsedOut.value : void 0;
-      return {
-        ok: true,
-        text,
-        ...parsedJson !== void 0 ? { parsedJson, jsonMode: "native", jsonRetries: 0 } : {},
-        ...reasoning ? { reasoning } : {},
-        finishReason,
-        ...usage ? { usage } : {},
-        model: resolvedModel
       };
+      if (!structuredSpec.requested) {
+        const attempt = await runStreamOnce(genOpts);
+        if (!attempt.ok) {
+          throw new Error(attempt.errorMessage || "LLM request failed");
+        }
+        return {
+          ok: true,
+          text: attempt.text,
+          ...attempt.reasoning ? { reasoning: attempt.reasoning } : {},
+          finishReason: attempt.finishReason,
+          ...attempt.usage ? { usage: attempt.usage } : {},
+          model: resolvedModel
+        };
+      }
+      let jsonMode = genOpts.responseFormat ? "native" : "prompt-fallback";
+      let currentOpts = {
+        ...genOpts,
+        messages: [...genOpts.messages]
+      };
+      let jsonRetries = 0;
+      let lastAttempt = await runStreamOnce(currentOpts);
+      while (true) {
+        if (!effectiveSignal.aborted && jsonMode === "native" && currentOpts.responseFormat && (!lastAttempt.ok && shouldSilentFallbackFromNativeJson(
+          lastAttempt.errorMessage || "",
+          lastAttempt.errorCode,
+          lastAttempt.errorStatus
+        ) || lastAttempt.ok && !lastAttempt.text.trim())) {
+          jsonMode = "prompt-fallback";
+          const { responseFormat: _stripped, ...restOpts } = currentOpts;
+          currentOpts = {
+            ...restOpts,
+            system: appendStrongJsonSystemPrompt(restOpts.system, structuredSpec.jsonSchema)
+          };
+          lastAttempt = await runStreamOnce(currentOpts);
+        }
+        if (!lastAttempt.ok) {
+          throw new Error(lastAttempt.errorMessage || "LLM request failed");
+        }
+        const parsedOut = parseStrictJsonOutput(lastAttempt.text);
+        if (parsedOut.ok) {
+          return {
+            ok: true,
+            text: parsedOut.normalizedText,
+            parsedJson: parsedOut.value,
+            jsonMode,
+            jsonRetries,
+            ...lastAttempt.reasoning ? { reasoning: lastAttempt.reasoning } : {},
+            finishReason: lastAttempt.finishReason,
+            ...lastAttempt.usage ? { usage: lastAttempt.usage } : {},
+            model: resolvedModel
+          };
+        }
+        if (effectiveSignal.aborted || jsonRetries >= structuredSpec.maxRetries) {
+          return {
+            ok: true,
+            text: lastAttempt.text,
+            jsonMode,
+            jsonRetries,
+            ...lastAttempt.reasoning ? { reasoning: lastAttempt.reasoning } : {},
+            finishReason: lastAttempt.finishReason,
+            ...lastAttempt.usage ? { usage: lastAttempt.usage } : {},
+            model: resolvedModel
+          };
+        }
+        jsonRetries += 1;
+        const maxEchoChars = 1200;
+        const rawAttemptText = lastAttempt.text || "(empty response)";
+        const compactAttemptText = rawAttemptText.length > maxEchoChars ? `${rawAttemptText.slice(0, maxEchoChars)}\u2026[truncated ${rawAttemptText.length - maxEchoChars} chars]` : rawAttemptText;
+        const nextMaxTokens = lastAttempt.finishReason === "length" && typeof currentOpts.maxTokens === "number" ? Math.min(8192, Math.round(currentOpts.maxTokens * 1.5)) : currentOpts.maxTokens;
+        currentOpts = {
+          ...currentOpts,
+          ...nextMaxTokens !== void 0 ? { maxTokens: nextMaxTokens } : {},
+          system: appendStrongJsonSystemPrompt(currentOpts.system, structuredSpec.jsonSchema),
+          messages: [
+            ...currentOpts.messages,
+            {
+              role: "assistant",
+              content: [{ type: "text", text: compactAttemptText }]
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: `\u4E0A\u4E00\u6B21\u8F93\u51FA\u4E0D\u662F\u5408\u6CD5\u5B8C\u6574\u7684 JSON\uFF08${parsedOut.error}\uFF09\u3002\u8BF7\u53EA\u8F93\u51FA\u4E00\u4E2A\u5B8C\u6574\u3001\u5408\u6CD5\u7684 JSON \u5BF9\u8C61\uFF0C\u4E0D\u8981\u5305\u542B Markdown \u4EE3\u7801\u5757\u6216\u4EFB\u4F55\u89E3\u91CA\u6587\u5B57\u3002`
+                }
+              ]
+            }
+          ]
+        };
+        lastAttempt = await runStreamOnce(currentOpts);
+      }
     } finally {
       release();
     }
   }
   async streamLlmDirect(options, onChunk) {
     const llm = getHostService(this.ctx, "llm");
-    if (typeof llm?.stream !== "function") {
+    const streamFn = llm?.stream;
+    if (typeof streamFn !== "function") {
       throw new Error("DSH direct llm.stream service is not available.");
     }
     const role = options.role === "auxiliary" ? "auxiliary" : "primary";
-    const resolvedModel = parseModelSelection(options.model) ?? (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ?? void 0;
+    const effortOverride = typeof options.reasoningEffort === "string" && options.reasoningEffort.trim() ? options.reasoningEffort.trim() : void 0;
+    let resolvedModel = parseModelSelection(options.model) ?? (await resolveAppModelsState(this.ctx, this.registry)).state.effective[role] ?? void 0;
     if (!resolvedModel) {
       throw new Error("No LLM model is configured or available in DSH.");
+    }
+    if (effortOverride && !options.model?.reasoningEffort) {
+      resolvedModel = { ...resolvedModel, reasoningEffort: effortOverride };
     }
     const body = options;
     const structuredSpec = resolveStructuredJsonSpec(body);
@@ -14441,7 +14833,7 @@ ${transcript}`);
       let reasoning = "";
       let finishReason = "stop";
       let usage;
-      for await (const chunk of llm.stream(genOpts)) {
+      for await (const chunk of streamFn.call(llm, genOpts)) {
         if (effectiveSignal.aborted) throw new Error("LLM stream aborted");
         if (!chunk || typeof chunk !== "object") continue;
         if (chunk.type === "text-delta" && typeof chunk.text === "string") {
@@ -16883,10 +17275,14 @@ ${transcript}`);
         if (typeof controller.selectModel === "function") {
           try {
             let targetModel = parseModelSelection(body.model);
+            const explicitEffort = typeof body.reasoningEffort === "string" && body.reasoningEffort.trim() ? body.reasoningEffort.trim() : void 0;
             if (!targetModel) {
               const role = body.role === "auxiliary" ? "auxiliary" : "primary";
               const { state: appModelsState } = await resolveAppModelsState(this.ctx, this.registry);
               targetModel = appModelsState.effective[role] ?? void 0;
+            }
+            if (targetModel && explicitEffort && !parseModelSelection(body.model)?.reasoningEffort) {
+              targetModel = { ...targetModel, reasoningEffort: explicitEffort };
             }
             if (targetModel) {
               await controller.selectModel({
@@ -17020,15 +17416,34 @@ ${transcript}`);
           this.sendJson(res, 200, { ok: true, sessionId, session: updated });
           return;
         }
+        const prevTag = this.registry.getSessionTag(sessionId);
         this.registry.deleteSessionTag(sessionId);
+        if (prevTag?.hidden !== false) {
+          this.onHiddenSessionsChanged?.(this.registry.listHiddenSessionIds());
+        }
+        let hardDeleted = false;
         if (controller) {
           try {
             if (typeof controller.delete === "function") {
               await controller.delete({ sessionId });
+              hardDeleted = true;
             } else if (typeof controller.archive === "function") {
               await controller.archive({ sessionId });
+              hardDeleted = true;
             }
           } catch {
+          }
+        }
+        if (!hardDeleted) {
+          const workspaceRegistry = getHostService(
+            this.ctx,
+            "workspaceRegistry"
+          );
+          if (typeof workspaceRegistry?.archiveSession === "function") {
+            try {
+              await workspaceRegistry.archiveSession(sessionId, { stopActivity: true });
+            } catch {
+            }
           }
         }
         this.sendJson(res, 200, { ok: true, sessionId, deleted: true });
@@ -17100,6 +17515,16 @@ ${transcript}`);
           }
           const requestId = typeof body.requestId === "string" && body.requestId.trim() ? body.requestId.trim() : randomUUID();
           const mode = body.mode === "steer" ? "steer" : "queue";
+          const workspaceRegistry = getHostService(
+            this.ctx,
+            "workspaceRegistry"
+          );
+          if (workspaceRegistry && typeof workspaceRegistry.unarchiveSession === "function" && Array.isArray(workspaceRegistry.archivedSessionIds) && workspaceRegistry.archivedSessionIds.includes(sessionId)) {
+            try {
+              await workspaceRegistry.unarchiveSession(sessionId);
+            } catch {
+            }
+          }
           const result = await controller.prompt(
             {
               sessionId,
@@ -17146,38 +17571,48 @@ ${transcript}`);
           const maxMessagesParam = url.searchParams.get("maxMessages");
           const throughSeqParam = url.searchParams.get("throughSeq");
           const beforeSeqParam = url.searchParams.get("beforeSeq");
+          const cursorOnlyParam = (url.searchParams.get("cursorOnly") ?? "").trim().toLowerCase();
+          const cursorOnly = cursorOnlyParam === "1" || cursorOnlyParam === "true";
           const maxMessages = maxMessagesParam ? Number(maxMessagesParam) : 50;
           const throughSeq = throughSeqParam ? Number(throughSeqParam) : void 0;
           const beforeSeq = beforeSeqParam ? Number(beforeSeqParam) : void 0;
-          const page = await readSessionPage({
-            maxMessages: Number.isFinite(maxMessages) && maxMessages > 0 ? maxMessages : 50,
-            throughSeq: Number.isFinite(throughSeq) ? throughSeq : void 0,
-            beforeSeq: Number.isFinite(beforeSeq) ? beforeSeq : void 0
-          });
+          if (cursorOnly) {
+            const page2 = await readSessionPage({
+              maxMessages: 1,
+              throughSeq: Number.isFinite(throughSeq) ? throughSeq : void 0,
+              beforeSeq: Number.isFinite(beforeSeq) ? beforeSeq : void 0
+            });
+            this.sendJson(res, 200, {
+              ok: true,
+              sessionId,
+              cursor: page2.cursor ?? 0,
+              hasMore: Boolean(page2.hasMore),
+              messages: [],
+              lastAssistantText: ""
+            });
+            return;
+          }
+          const [page, projResult, stateResult] = await Promise.all([
+            readSessionPage({
+              maxMessages: Number.isFinite(maxMessages) && maxMessages > 0 ? maxMessages : 50,
+              throughSeq: Number.isFinite(throughSeq) ? throughSeq : void 0,
+              beforeSeq: Number.isFinite(beforeSeq) ? beforeSeq : void 0
+            }),
+            typeof controller.projections === "function" ? Promise.resolve(controller.projections({ sessionId }, signal)).catch(() => null) : Promise.resolve(null),
+            typeof controller.state === "function" ? Promise.resolve(controller.state({ sessionId }, signal)).catch(() => null) : Promise.resolve(null)
+          ]);
           const records = Array.isArray(page.records) ? page.records : [];
           const { messages, lastAssistantText } = extractMessagesFromRecords(records);
           let timeline = null;
-          if (typeof controller.projections === "function") {
-            try {
-              const proj = await controller.projections({ sessionId }, signal);
-              const projValues = proj?.values ?? proj;
-              const rawTl = proj?.timeline ?? projValues?.timeline;
-              if (rawTl && Array.isArray(rawTl.trees)) {
-                timeline = rawTl;
-              }
-            } catch {
+          if (projResult && typeof projResult === "object") {
+            const proj = projResult;
+            const projValues = proj.values ?? proj;
+            const rawTl = proj.timeline ?? projValues?.timeline;
+            if (rawTl && Array.isArray(rawTl.trees)) {
+              timeline = rawTl;
             }
           }
-          let st = null;
-          if (typeof controller.state === "function") {
-            try {
-              const rawState = await controller.state({ sessionId }, signal);
-              if (rawState && typeof rawState === "object") {
-                st = rawState;
-              }
-            } catch {
-            }
-          }
+          const st = stateResult && typeof stateResult === "object" ? stateResult : null;
           const running = Boolean(st?.running ?? st?.busy ?? st?.active);
           const tag = this.registry.getSessionTag(sessionId);
           this.sendJson(res, 200, {
@@ -17203,6 +17638,22 @@ ${transcript}`);
           const timeoutMs = typeof body.timeoutMs === "number" && Number.isFinite(body.timeoutMs) && body.timeoutMs > 0 ? body.timeoutMs : 12e4;
           const afterSeq = typeof body.afterSeq === "number" && Number.isFinite(body.afterSeq) ? body.afterSeq : void 0;
           const maxMessages = typeof body.maxMessages === "number" && Number.isFinite(body.maxMessages) && body.maxMessages > 0 ? body.maxMessages : 50;
+          const inspectLastTurnEnd = (recs) => {
+            for (let i = recs.length - 1; i >= 0; i -= 1) {
+              const unwrapped = unwrapSessionEvent(recs[i]);
+              if (!unwrapped) continue;
+              const evType = typeof unwrapped.type === "string" ? unwrapped.type.toLowerCase() : "";
+              if (evType === "turn/end" || evType === "turn/ended" || evType === "turn/completed" || evType === "turn.end" || evType === "turn.completed" || evType === "turn/finished") {
+                const data = unwrapped.data && typeof unwrapped.data === "object" ? unwrapped.data : unwrapped;
+                const reasonObj = data.reason && typeof data.reason === "object" ? data.reason : null;
+                const kind = typeof reasonObj?.kind === "string" ? reasonObj.kind : typeof data.reason === "string" ? data.reason : void 0;
+                const errObj = reasonObj?.error && typeof reasonObj.error === "object" ? reasonObj.error : null;
+                const errMsg = typeof errObj?.message === "string" ? errObj.message : typeof reasonObj?.message === "string" ? reasonObj.message : void 0;
+                return { ...kind ? { kind } : {}, ...errMsg ? { error: errMsg } : {} };
+              }
+            }
+            return null;
+          };
           if (typeof controller.wait === "function") {
             const waited = await controller.wait(
               { sessionId, timeoutMs, afterSeq, maxMessages },
@@ -17210,7 +17661,9 @@ ${transcript}`);
             );
             let records2 = Array.isArray(waited?.output?.records) ? waited.output.records : [];
             let { messages: messages2, lastAssistantText: lastAssistantText2 } = extractMessagesFromRecords(records2);
-            if (!lastAssistantText2) {
+            const turnEnd = inspectLastTurnEnd(records2);
+            const turnFailed = turnEnd?.kind === "blocked" || turnEnd?.kind === "error";
+            if (!lastAssistantText2 && !turnFailed) {
               try {
                 const page2 = await readSessionPage({ maxMessages });
                 const fallbackRecords = Array.isArray(page2.records) ? page2.records : [];
@@ -17225,10 +17678,14 @@ ${transcript}`);
               } catch {
               }
             }
+            const turnError = turnFailed && !lastAssistantText2 ? turnEnd?.error || (turnEnd?.kind === "blocked" ? "\u672C\u8F6E\u8BF7\u6C42\u88AB\u4F1A\u8BDD\u95E8\u7981\u62E6\u622A\uFF08blocked\uFF09\uFF0C\u8BF7\u91CD\u8BD5\u6216\u65B0\u5EFA\u5BF9\u8BDD\u3002" : "\u672C\u8F6E\u5BF9\u8BDD\u6267\u884C\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002") : void 0;
             this.sendJson(res, 200, {
               ok: true,
               sessionId,
               reason: waited?.reason ?? "idle",
+              ...turnEnd?.kind ? { turnEndReason: turnEnd.kind } : {},
+              ...turnEnd?.kind === "blocked" ? { blocked: true } : {},
+              ...turnError ? { error: turnError } : {},
               state: waited?.state ?? null,
               replyText: lastAssistantText2,
               messages: messages2,
@@ -17342,7 +17799,9 @@ ${transcript}`);
         const body = await this.readJsonBody(req, MAX_LLM_BODY_BYTES);
         const role = body.role === "auxiliary" ? "auxiliary" : "primary";
         const allowImageFallback = body.allowImageFallback === true;
-        let resolvedModel = parseModelSelection(body.model);
+        const explicitModel = parseModelSelection(body.model);
+        const explicitEffort = typeof body.reasoningEffort === "string" && body.reasoningEffort.trim() ? body.reasoningEffort.trim() : void 0;
+        let resolvedModel = explicitModel;
         if (!resolvedModel) {
           const { state: appModelsState } = await resolveAppModelsState(this.ctx, this.registry);
           resolvedModel = appModelsState.effective[role] ?? void 0;
@@ -17353,6 +17812,9 @@ ${transcript}`);
             error: "No LLM model is configured or available in DSH."
           });
           return;
+        }
+        if (explicitEffort && !explicitModel?.reasoningEffort) {
+          resolvedModel = { ...resolvedModel, reasoningEffort: explicitEffort };
         }
         const structuredSpec = resolveStructuredJsonSpec(body);
         let genOpts;
@@ -17520,6 +17982,9 @@ ${transcript}`);
                 return;
               }
               jsonRetries += 1;
+              const maxEchoChars = 1200;
+              const rawAttemptText = attempt.text || "(empty response)";
+              const compactAttemptText = rawAttemptText.length > maxEchoChars ? `${rawAttemptText.slice(0, maxEchoChars)}\u2026[truncated ${rawAttemptText.length - maxEchoChars} chars]` : rawAttemptText;
               currentOpts = {
                 ...currentOpts,
                 system: appendStrongJsonSystemPrompt(currentOpts.system, structuredSpec.jsonSchema),
@@ -17528,7 +17993,7 @@ ${transcript}`);
                   {
                     role: "assistant",
                     id: randomUUID(),
-                    content: [{ type: "text", text: attempt.text || "(empty response)" }],
+                    content: [{ type: "text", text: compactAttemptText }],
                     source: {
                       kind: "model",
                       provider: resolvedModel.provider,
@@ -18850,6 +19315,82 @@ ${transcript}`);
         }
         return;
       }
+      if (pathname === "/v1/system/file" && (method === "GET" || method === "HEAD")) {
+        const rawPath = (url.searchParams.get("path") ?? url.searchParams.get("file") ?? "").trim();
+        const appDir = this.registry.getAppDir(appId);
+        try {
+          const resolved = resolveAppMediaFile(appDir, rawPath);
+          const isPdf = resolved.mimeType === "application/pdf";
+          const csp = isPdf ? "default-src 'none'; object-src 'self'; frame-ancestors 'self' http://127.0.0.1:*" : "default-src 'none'; img-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'; sandbox";
+          const baseHeaders = {
+            "Content-Type": resolved.mimeType,
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": csp
+          };
+          this.setCorsHeaders(res);
+          const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : void 0;
+          const rangeParsed = parseByteRange(rangeHeader, resolved.size);
+          if (rangeParsed.kind === "unsatisfied") {
+            res.writeHead(416, {
+              ...baseHeaders,
+              "Content-Range": `bytes */${resolved.size}`,
+              "Content-Length": 0
+            });
+            res.end();
+            return;
+          }
+          if (rangeParsed.kind === "partial") {
+            const chunkSize = rangeParsed.end - rangeParsed.start + 1;
+            res.writeHead(206, {
+              ...baseHeaders,
+              "Content-Range": `bytes ${rangeParsed.start}-${rangeParsed.end}/${resolved.size}`,
+              "Content-Length": chunkSize
+            });
+            if (method === "HEAD") {
+              res.end();
+              return;
+            }
+            const stream2 = createReadStream2(resolved.path, {
+              start: rangeParsed.start,
+              end: rangeParsed.end
+            });
+            stream2.on("error", () => {
+              if (!res.headersSent) {
+                res.writeHead(500);
+              }
+              res.end();
+            });
+            stream2.pipe(res);
+            return;
+          }
+          res.writeHead(200, {
+            ...baseHeaders,
+            "Content-Length": resolved.size
+          });
+          if (method === "HEAD") {
+            res.end();
+            return;
+          }
+          const stream = createReadStream2(resolved.path);
+          stream.on("error", () => {
+            if (!res.headersSent) {
+              res.writeHead(500);
+            }
+            res.end();
+          });
+          stream.pipe(res);
+        } catch (err) {
+          if (err instanceof SystemFileResolveError) {
+            this.sendJson(res, err.status, { ok: false, code: err.code, error: err.message });
+          } else {
+            const msg = err instanceof Error ? err.message : String(err);
+            this.sendJson(res, 400, { ok: false, error: msg });
+          }
+        }
+        return;
+      }
       if (pathname === "/v1/system/open-external" && method === "POST") {
         const body = await this.readJsonBody(req);
         const appDir = this.registry.getAppDir(appId);
@@ -18922,6 +19463,8 @@ ${transcript}`);
       return;
     }
     const accept = createHash3("sha1").update(wsKey + WS_MAGIC_GUID).digest("base64");
+    const tcpSocket = socket;
+    tcpSocket.setNoDelay?.(true);
     socket.write(
       [
         "HTTP/1.1 101 Switching Protocols",
@@ -19160,7 +19703,6 @@ ${transcript}`);
           }
         }
       };
-      await pushState();
       if (typeof controller.follow === "function") {
         void (async () => {
           try {
@@ -19184,6 +19726,7 @@ ${transcript}`);
                   records,
                   projections: frame.projections,
                   state: frame.state,
+                  ...frame.assistantStream !== void 0 ? { assistantStream: frame.assistantStream } : {},
                   messages,
                   lastAssistantText
                 });
@@ -19213,7 +19756,9 @@ ${transcript}`);
             }
           }
         })();
+        void pushState();
       } else {
+        await pushState();
         let attachedStream = false;
         if (typeof controller.observeEvent === "function") {
           attachedStream = true;
@@ -22010,8 +22555,8 @@ async function reconcileDiskAppsAndNotify(deps) {
   }
   return true;
 }
-var _dismissPendingUpgrade_dec, _resetAppToUpstream_dec, _startUpgradeApp_dec, _updateAppSettings_dec, _getAppSettings_dec, _pickLocalInstallPath_dec, _installBuiltinApp_dec, _listBuiltinApps_dec, _updateInstalledApp_dec, _checkAppUpdate_dec, _cancelInstallStaging_dec, _confirmInstallApp_dec, _inspectInstallSource_dec, _updateCapabilities_dec, _updateAppMeta_dec, _deleteApp_dec, _repackApp_dec, _quitApp_dec, _launchApp_dec, _getApp_dec, _listApps_dec, _a, _init;
-var AppCenterAppsService = class extends (_a = TypertRemoteService, _listApps_dec = [Remote], _getApp_dec = [Remote], _launchApp_dec = [Remote], _quitApp_dec = [Remote], _repackApp_dec = [Remote], _deleteApp_dec = [Remote], _updateAppMeta_dec = [Remote], _updateCapabilities_dec = [Remote], _inspectInstallSource_dec = [Remote], _confirmInstallApp_dec = [Remote], _cancelInstallStaging_dec = [Remote], _checkAppUpdate_dec = [Remote], _updateInstalledApp_dec = [Remote], _listBuiltinApps_dec = [Remote], _installBuiltinApp_dec = [Remote], _pickLocalInstallPath_dec = [Remote], _getAppSettings_dec = [Remote], _updateAppSettings_dec = [Remote], _startUpgradeApp_dec = [Remote], _resetAppToUpstream_dec = [Remote], _dismissPendingUpgrade_dec = [Remote], _a) {
+var _generateSmartRecommendations_dec, _dismissPendingUpgrade_dec, _resetAppToUpstream_dec, _startUpgradeApp_dec, _updateAppSettings_dec, _getAppSettings_dec, _pickLocalInstallPath_dec, _installBuiltinApp_dec, _listBuiltinApps_dec, _updateInstalledApp_dec, _checkAppUpdate_dec, _cancelInstallStaging_dec, _confirmInstallApp_dec, _inspectInstallSource_dec, _updateCapabilities_dec, _updateAppMeta_dec, _deleteApp_dec, _repackApp_dec, _quitApp_dec, _launchApp_dec, _getApp_dec, _listApps_dec, _a, _init;
+var AppCenterAppsService = class extends (_a = TypertRemoteService, _listApps_dec = [Remote], _getApp_dec = [Remote], _launchApp_dec = [Remote], _quitApp_dec = [Remote], _repackApp_dec = [Remote], _deleteApp_dec = [Remote], _updateAppMeta_dec = [Remote], _updateCapabilities_dec = [Remote], _inspectInstallSource_dec = [Remote], _confirmInstallApp_dec = [Remote], _cancelInstallStaging_dec = [Remote], _checkAppUpdate_dec = [Remote], _updateInstalledApp_dec = [Remote], _listBuiltinApps_dec = [Remote], _installBuiltinApp_dec = [Remote], _pickLocalInstallPath_dec = [Remote], _getAppSettings_dec = [Remote], _updateAppSettings_dec = [Remote], _startUpgradeApp_dec = [Remote], _resetAppToUpstream_dec = [Remote], _dismissPendingUpgrade_dec = [Remote], _generateSmartRecommendations_dec = [Remote], _a) {
   constructor(ctx, deps) {
     super(ctx, "appCenterApps", { namespace: "appCenterApps" });
     __runInitializers(_init, 5, this);
@@ -22634,6 +23179,156 @@ var AppCenterAppsService = class extends (_a = TypertRemoteService, _listApps_de
     this.emitAppsChanged(appId, "dismiss-upgrade");
     return { ok: true, appId };
   }
+  async generateSmartRecommendations(request, signal) {
+    const locale = request?.locale === "en" ? "en" : "zh";
+    const refresh = request?.refresh === true;
+    const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const installedApps = this.deps.registry.listAppIds().map((id) => this.deps.registry.readManifest(id)).filter((m) => Boolean(m)).map((m) => ({
+      id: m.id,
+      name: m.name,
+      description: (m.description || "").slice(0, 120),
+      displayMode: m.displayMode ?? (m.runtime?.floating?.enabled ? "floating" : "sidebar"),
+      actions: (m.provides?.actions ?? []).slice(0, 4).map((a) => ({
+        name: a.name,
+        title: a.title || a.name,
+        description: (a.description || "").slice(0, 80)
+      }))
+    }));
+    const installedIdSet = new Set(installedApps.map((a) => a.id));
+    const installedNameMap = new Map(installedApps.map((a) => [a.id, a.name]));
+    const hubSessionsList = await this.deps.registry.listHubSessions(void 0, []).catch(() => []);
+    const recentSessions = hubSessionsList.slice(0, 4).map((s) => (s.title || "").trim()).filter(Boolean);
+    const excludeTitles = Array.isArray(request?.excludeTitles) ? request.excludeTitles.filter((x) => typeof x === "string" && x.trim().length > 0).slice(0, 12) : [];
+    const VALID_CATEGORIES = /* @__PURE__ */ new Set(["compose", "modify", "build"]);
+    const VALID_ICONS = /* @__PURE__ */ new Set([
+      "layers",
+      "zap",
+      "pencil",
+      "inbox",
+      "mic",
+      "compass",
+      "book",
+      "timer",
+      "folder",
+      "sparkles"
+    ]);
+    const hasInstalled = installedApps.length > 0;
+    const compactAppsList = installedApps.slice(0, 12).map((a) => {
+      const actNames = a.actions.slice(0, 3).map((act) => act.title || act.name).join("/");
+      return `- ${a.id}: ${a.name} [${a.displayMode}]${actNames ? ` (${actNames})` : ""}`;
+    }).join("\n");
+    const systemPrompt = locale === "en" ? [
+      "Curate 6 crisp, actionable recommendation cards for macOS DSH App Center.",
+      'Output ONLY valid JSON: {"items":[{"id":string,"category":"compose"|"modify"|"build","iconKind":"layers"|"zap"|"pencil"|"inbox"|"mic"|"compass"|"book"|"timer"|"folder"|"sparkles","title":string,"description":string,"badge":string,"actionLabel":string,"prompt":string,"appIds":string[]}]}',
+      hasInstalled ? 'Mix: 2 "compose" (using real appIds), 2 "modify" (prompt starts with "/modify ", using real appIds), 2 "build" (new AI macOS app ideas, appIds: []).' : 'All 6 items: "build" (new AI macOS app ideas, appIds: []).',
+      "Keep title <=24 chars, description <=64 chars, prompt <=140 chars. Only use listed appIds and mention them as @AppName. Never repeat excludeTitles."
+    ].join("\n") : [
+      "\u4E3A macOS DSH APP \u4E2D\u5FC3\u751F\u6210 6 \u5F20\u7B80\u6D01\u3001\u9AD8\u4EF7\u503C\u3001\u53EF\u76F4\u63A5\u70B9\u51FB\u6267\u884C\u7684\u667A\u80FD\u63A8\u8350\u5361\u7247\u3002",
+      '\u4EC5\u8F93\u51FA\u5408\u6CD5 JSON\uFF1A{"items":[{"id":string,"category":"compose"|"modify"|"build","iconKind":"layers"|"zap"|"pencil"|"inbox"|"mic"|"compass"|"book"|"timer"|"folder"|"sparkles","title":string,"description":string,"badge":string,"actionLabel":string,"prompt":string,"appIds":string[]}]}',
+      hasInstalled ? '\u914D\u6BD4\uFF1A2 \u5F20 "compose"\uFF08\u8054\u52A8\u5DF2\u88C5 APP\uFF0C\u586B\u5BF9\u5E94 appIds\uFF09\u30012 \u5F20 "modify"\uFF08\u7ED9\u5DF2\u88C5 APP \u52A0\u5B9E\u7528\u65B0\u529F\u80FD\uFF0Cprompt \u4EE5 "/\u4FEE\u6539 " \u5F00\u5934\uFF0C\u586B\u5BF9\u5E94 appIds\uFF09\u30012 \u5F20 "build"\uFF08\u5B9E\u7528 AI \u5C0F\u5DE5\u5177\u65B0\u70B9\u5B50\uFF0CappIds: []\uFF09\u3002' : '\u5168\u90E8 6 \u5F20\u4E3A "build"\uFF08\u5B9E\u7528 AI macOS \u5C0F\u5DE5\u5177\u65B0\u70B9\u5B50\uFF0CappIds: []\uFF09\u3002',
+      "\u8981\u6C42\uFF1Atitle <=14\u5B57\u3001description <=32\u5B57\u3001badge <=12\u5B57\u3001actionLabel 2-4\u5B57\u3001prompt <=80\u5B57\uFF1Bcompose/modify \u53EA\u7528\u5DF2\u88C5 appId \u5E76\u7528 @\u5E94\u7528\u540D \u70B9\u540D\uFF1B\u4E0D\u53EF\u91CD\u590D excludeTitles\u3002"
+    ].join("\n");
+    const userPromptParts = [
+      hasInstalled ? `Installed Apps:
+${compactAppsList}` : "Installed Apps: (none)",
+      ...recentSessions.length > 0 ? [`Recent Hub: ${recentSessions.join(" / ")}`] : [],
+      ...request?.recentHint ? [`Hint: ${request.recentHint.slice(0, 120)}`] : [],
+      ...excludeTitles.length > 0 ? [`Exclude Titles: ${excludeTitles.join(" / ")}`] : [],
+      ...refresh ? ["Refresh requested: provide brand-new distinct ideas."] : []
+    ];
+    const extractJsonFromText = (rawText) => {
+      const text = String(rawText ?? "").trim();
+      if (!text) return null;
+      try {
+        return JSON.parse(text);
+      } catch {
+      }
+      const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+      if (fenceMatch?.[1]) {
+        try {
+          return JSON.parse(fenceMatch[1].trim());
+        } catch {
+        }
+      }
+      const firstBrace = text.indexOf("{");
+      const lastBrace = text.lastIndexOf("}");
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        try {
+          return JSON.parse(text.slice(firstBrace, lastBrace + 1));
+        } catch {
+        }
+      }
+      const firstBracket = text.indexOf("[");
+      const lastBracket = text.lastIndexOf("]");
+      if (firstBracket >= 0 && lastBracket > firstBracket) {
+        try {
+          return JSON.parse(text.slice(firstBracket, lastBracket + 1));
+        } catch {
+        }
+      }
+      return null;
+    };
+    try {
+      const llmRes = await this.deps.bridge.completeLlmDirect({
+        role: "auxiliary",
+        reasoningEffort: "low",
+        json: true,
+        maxTokens: 3600,
+        temperature: refresh ? 0.85 : 0.65,
+        system: systemPrompt,
+        prompt: userPromptParts.join("\n"),
+        signal
+      });
+      const parsedPayload = llmRes?.parsedJson !== void 0 ? llmRes.parsedJson : extractJsonFromText(llmRes?.text ?? "");
+      const rawObj = parsedPayload && typeof parsedPayload === "object" && !Array.isArray(parsedPayload) ? parsedPayload : null;
+      const rawList = Array.isArray(rawObj?.items) ? rawObj.items : Array.isArray(parsedPayload) ? parsedPayload : [];
+      const sanitized = [];
+      const seenTitles = /* @__PURE__ */ new Set();
+      for (let i = 0; i < rawList.length && sanitized.length < 6; i += 1) {
+        const entry = rawList[i];
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+        const rec = entry;
+        const rawCat = typeof rec.category === "string" ? rec.category.trim() : "";
+        const category = VALID_CATEGORIES.has(
+          rawCat
+        ) ? rawCat : hasInstalled ? "compose" : "build";
+        const rawIcon = typeof rec.iconKind === "string" ? rec.iconKind.trim() : "";
+        const iconKind = VALID_ICONS.has(
+          rawIcon
+        ) ? rawIcon : category === "compose" ? "layers" : category === "modify" ? "pencil" : "sparkles";
+        const title = typeof rec.title === "string" ? rec.title.trim().slice(0, 60) : "";
+        const description = typeof rec.description === "string" ? rec.description.trim().slice(0, 140) : "";
+        const prompt = typeof rec.prompt === "string" ? rec.prompt.trim().slice(0, 420) : "";
+        if (!title || !prompt || seenTitles.has(title.toLowerCase())) continue;
+        const appIds = Array.isArray(rec.appIds) ? [...new Set(rec.appIds.filter((id) => typeof id === "string" && installedIdSet.has(id)))] : [];
+        if ((category === "compose" || category === "modify") && !hasInstalled) continue;
+        const badgeFallback = appIds.length > 0 ? appIds.slice(0, 2).map((id) => installedNameMap.get(id) || id).join(" + ") : locale === "en" ? "AI Idea" : "AI \u7075\u611F";
+        const badge = typeof rec.badge === "string" && rec.badge.trim() ? rec.badge.trim().slice(0, 32) : badgeFallback;
+        const actionLabel = typeof rec.actionLabel === "string" && rec.actionLabel.trim() ? rec.actionLabel.trim().slice(0, 20) : void 0;
+        seenTitles.add(title.toLowerCase());
+        sanitized.push({
+          id: typeof rec.id === "string" && rec.id.trim() ? `ai-${rec.id.trim().slice(0, 32)}-${i}` : `ai-rec-${Date.now()}-${i}`,
+          category,
+          iconKind,
+          title,
+          description: description || title,
+          badge,
+          ...actionLabel ? { actionLabel } : {},
+          prompt,
+          appIds
+        });
+      }
+      if (sanitized.length > 0) {
+        return { items: sanitized, usedAi: true, generatedAt };
+      }
+    } catch (err) {
+      console.warn(
+        "[dsh-app-center] generateSmartRecommendations failed:",
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+    return { items: [], usedAi: false, generatedAt };
+  }
 };
 _init = __decoratorStart(_a);
 __decorateElement(_init, 1, "listApps", _listApps_dec, AppCenterAppsService);
@@ -22657,6 +23352,7 @@ __decorateElement(_init, 1, "updateAppSettings", _updateAppSettings_dec, AppCent
 __decorateElement(_init, 1, "startUpgradeApp", _startUpgradeApp_dec, AppCenterAppsService);
 __decorateElement(_init, 1, "resetAppToUpstream", _resetAppToUpstream_dec, AppCenterAppsService);
 __decorateElement(_init, 1, "dismissPendingUpgrade", _dismissPendingUpgrade_dec, AppCenterAppsService);
+__decorateElement(_init, 1, "generateSmartRecommendations", _generateSmartRecommendations_dec, AppCenterAppsService);
 __decoratorMetadata(_init, AppCenterAppsService);
 var _updatePolicy_dec, _getPolicy_dec, _invokeCapability_dec, _getCapabilitySchema_dec, _listCapabilities_dec, _listCatalog_dec, _a2, _init2;
 var AppCenterCapabilitiesService = class extends (_a2 = TypertRemoteService, _listCatalog_dec = [Remote], _listCapabilities_dec = [Remote], _getCapabilitySchema_dec = [Remote], _invokeCapability_dec = [Remote], _getPolicy_dec = [Remote], _updatePolicy_dec = [Remote], _a2) {

@@ -4,7 +4,7 @@ const plugin = defineAppPluginHost({
   packageName: "dsh-app-paper-reader",
   appId: "paper-reader",
   appDir: new URL('./app', import.meta.url),
-  version: "2.6.2",
+  version: "2.7.0",
   name: "论文阅读",
 })
 

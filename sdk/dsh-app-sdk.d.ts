@@ -638,6 +638,7 @@ export type LlmResponseFormat =
 export interface LlmCompleteOptions {
   role?: LlmModelRole
   model?: LlmModelSelection
+  reasoningEffort?: string
   system?: string
   prompt?: string
   messages?: LlmMessageInput[]
@@ -777,6 +778,10 @@ export interface DSHNativeSystemAPI {
   renameFile(opts: RenameFileOptions): Promise<RenameFileResult>
   mkdir(opts: string | MkdirOptions): Promise<MkdirResult>
   revealInFinder(path: string): Promise<{ ok: boolean; path: string }>
+  /** Synchronously build an authenticated Bridge `/v1/system/file` URL for `<img src>` (or pass through `http(s):`/`data:image/*`/`blob:`). Returns `null` if runtime config is not yet hydrated. */
+  getFileUrlSync(filePath: string): string | null
+  /** Asynchronously build an authenticated Bridge `/v1/system/file` URL for `<img src>` (resolving native runtime config if needed). */
+  getFileUrl(filePath: string): Promise<string | null>
   quit(): Promise<{ ok: boolean }>
 }
 
@@ -841,6 +846,7 @@ export interface AgentSessionCreateOptions {
   pinned?: boolean
   role?: LlmModelRole
   model?: string | LlmModelSelection
+  reasoningEffort?: string
 }
 
 export interface AgentSessionSummary {
@@ -1041,6 +1047,9 @@ export interface AgentWaitResult {
   ok: boolean
   sessionId: string
   reason: string
+  turnEndReason?: string
+  blocked?: boolean
+  error?: string
   state: Record<string, unknown> | null
   replyText: string
   messages: AgentMessageRecord[]
@@ -1463,14 +1472,23 @@ export interface DSHAppClient {
     queue(sessionId: string, text: string, opts?: { attachments?: unknown[] }): Promise<AgentPromptResult>
     cancel(sessionId: string): Promise<Record<string, unknown>>
     getState(sessionId: string): Promise<AgentStateResult>
-    getMessages(sessionId: string, opts?: { maxMessages?: number; throughSeq?: number; beforeSeq?: number }): Promise<AgentMessagesResult>
+    getMessages(sessionId: string, opts?: { maxMessages?: number; throughSeq?: number; beforeSeq?: number; cursorOnly?: boolean }): Promise<AgentMessagesResult>
     getLastReply(sessionId: string): Promise<string>
     wait(sessionId: string, opts?: AgentWaitOptions): Promise<AgentWaitResult>
     askAndWait(sessionId: string, text: string, opts?: AgentAskAndWaitOptions): Promise<AgentWaitResult>
     getModelCatalog(): Promise<AgentModelCatalogResult>
     selectModel(sessionId: string, selection: ModelSelection): Promise<AgentSelectModelResult>
     listModels(): Promise<Record<string, unknown>>
-    subscribe(sessionId: string, onEvent: (event: Record<string, unknown>) => void, opts?: AgentSubscribeOptions): Unsubscribe
+    subscribe(
+      sessionId: string,
+      onEvent: (event: Record<string, unknown>) => void,
+      opts?: AgentSubscribeOptions,
+    ): Unsubscribe & {
+      ready?: Promise<boolean>
+      close?: () => void
+      unsubscribe?: () => void
+      readonly readyState?: number
+    }
   }
   stt: {
     catalog(): Promise<Record<string, unknown>>

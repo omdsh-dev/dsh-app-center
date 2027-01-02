@@ -42,12 +42,13 @@ import {
   hasParallelBranches,
   normalizeGeneratedWorkflow,
 } from '../src/recipes.ts'
-import { buildNodePrompt, capPromptText, startWorkflowRun } from '../src/runner.ts'
+import { buildNodePrompt, capPromptText, shouldUseDirectLlmForNode, startWorkflowRun } from '../src/runner.ts'
 import {
   migrateLoadedWorkflows,
   pruneRunHistoryByRetentionDays,
   sanitizeRunForLocalCache,
   sanitizeRunForStorage,
+  sendFloatingCommand,
 } from '../src/storage.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -772,6 +773,88 @@ describe('Parallel DAG Runner state machine', () => {
     assert.equal(localClean.steps[0].screenshotDataUrl, undefined, 'localStorage cache must strip all base64 screenshots')
     assert.ok(localClean.steps[0].output.length <= 2_010)
     assert.ok(localClean.finalOutput.length <= 4_010)
+
+    // Verify single-run hidden PTC sessions are cleaned up on completion so they never leak
+    const singleDeleted = []
+    const singleRunRes = await startWorkflowRun({
+      workflow: {
+        id: 'wf-single-cleanup',
+        name: '单次运行会话清理测试',
+        steps: [{ id: 's1', type: 'agent', title: '执行', enabled: true, prompt: 'test' }],
+      },
+      trigger: 'manual',
+      bridge: {
+        async createSession() { return { sessionId: 'single-ephem-1' } },
+        async askSession() { return { replyText: 'done' } },
+        async cancelSession() {},
+        async deleteSession(sid) { singleDeleted.push(sid) },
+        async invokeCapability() { return { ok: true } },
+      },
+    }).promise
+    assert.equal(singleRunRes.status, 'completed')
+    assert.deepEqual(singleDeleted, ['single-ephem-1'], 'single-run hidden PTC session must be deleted after run settles')
+
+    // Verify sendFloatingCommand returns a command with a single reusable id for cross-channel dedup
+    const hudCmd = sendFloatingCommand('pause', { id: 'cmd-fixed-1' })
+    assert.equal(hudCmd.id, 'cmd-fixed-1')
+    assert.equal(hudCmd.action, 'pause')
+  })
+
+  it('executes pure-LLM agent nodes (toolsHint: []) via Tier-1 llmStream with zero session creation and auto-passes upstream {{prev}}', async () => {
+    let sessionsCreated = 0
+    let llmCalls = []
+    const streamedEvents = []
+
+    const wf = {
+      id: 'wf-direct-llm',
+      name: '极速直连 LLM 步骤测试',
+      nodes: [
+        { id: 'trigger', kind: 'trigger', title: '起点', enabled: true },
+        { id: 's1', kind: 'app-action', title: '拉取数据', enabled: true, appId: 'mock', action: 'get', paramsJson: '{}' },
+        { id: 's2', kind: 'agent', title: '总结要点', enabled: true, toolsHint: [], prompt: '请用三句话总结。' },
+      ],
+      edges: [
+        { id: 'e1', from: 'trigger', to: 's1' },
+        { id: 'e2', from: 's1', to: 's2' },
+      ],
+    }
+
+    assert.equal(shouldUseDirectLlmForNode(wf.nodes[2]), true)
+    assert.equal(shouldUseDirectLlmForNode({ id: 'x', kind: 'agent', title: 't', enabled: true, toolsHint: ['Shell'] }), false)
+
+    const res = await startWorkflowRun({
+      workflow: wf,
+      trigger: 'manual',
+      bridge: {
+        async createSession() {
+          sessionsCreated += 1
+          return { sessionId: 'should-not-create' }
+        },
+        async askSession() {
+          throw new Error('should not call askSession for toolsHint: []')
+        },
+        async cancelSession() {},
+        async invokeCapability() {
+          return { ok: true, result: '原始指标：收入增长 32%' }
+        },
+        async llmStream(opts) {
+          llmCalls.push(opts)
+          opts.onDelta?.('第一句：')
+          opts.onDelta?.('收入增长 32%。')
+          return { text: '第一句：收入增长 32%。' }
+        },
+      },
+      onAgentEvent(ev) {
+        streamedEvents.push(ev)
+      },
+    }).promise
+
+    assert.equal(res.status, 'completed')
+    assert.equal(sessionsCreated, 0, 'pure-LLM agent step must NOT create a heavy PTC session')
+    assert.equal(llmCalls.length, 1)
+    assert.match(llmCalls[0].prompt, /原始指标：收入增长 32%/, 'upstream output must be auto-injected when prompt omits {{prev}}')
+    assert.equal(streamedEvents.length, 2)
+    assert.equal(res.finalOutput, '第一句：收入增长 32%。')
   })
 })
 

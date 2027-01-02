@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react'
+import { UiButton, UiSwitch } from 'dsh-app-center-ui'
 import { parseCsvTable, serializeCsvTable } from '../template.ts'
 import type { WorkflowBatchConfig } from '../types.ts'
 import { FolderIcon, PlusIcon, TableIcon, TrashIcon } from './Icons.tsx'
@@ -97,32 +98,28 @@ export function BatchTableEditor({ batch, onChange }: BatchTableEditorProps) {
         <div className="fp-inline-actions">
           {batch.enabled && (
             <>
-              <button
-                type="button"
-                className="fp-btn fp-btn-ghost fp-btn-sm"
+              <UiButton
+                variant="ghost"
+                size="xs"
                 onClick={() => setRawMode((v) => !v)}
               >
                 {rawMode ? '表格视图' : '文本视图'}
-              </button>
-              <button
-                type="button"
-                className="fp-btn fp-btn-secondary fp-btn-sm"
+              </UiButton>
+              <UiButton
+                variant="secondary"
+                size="xs"
+                icon={<FolderIcon size={12} />}
                 onClick={() => void handlePickCsv()}
               >
-                <FolderIcon size={12} />
-                <span>导入表格</span>
-              </button>
+                导入表格
+              </UiButton>
             </>
           )}
-          <label className="fp-switch">
-            <input
-              type="checkbox"
-              checked={batch.enabled}
-              onChange={(e) => onChange({ ...batch, enabled: e.target.checked })}
-              aria-label="开启批量运行"
-            />
-            <span className="fp-switch-track" />
-          </label>
+          <UiSwitch
+            checked={batch.enabled}
+            ariaLabel="开启批量运行"
+            onChange={(checked) => onChange({ ...batch, enabled: checked })}
+          />
         </div>
       </div>
 
@@ -201,10 +198,9 @@ export function BatchTableEditor({ batch, onChange }: BatchTableEditorProps) {
           )}
 
           <div className="fp-batch-footer">
-            <button type="button" className="fp-btn fp-btn-ghost fp-btn-sm" onClick={handleAddRow}>
-              <PlusIcon size={12} />
-              <span>添加一行</span>
-            </button>
+            <UiButton variant="ghost" size="xs" icon={<PlusIcon size={12} />} onClick={handleAddRow}>
+              添加一行
+            </UiButton>
           </div>
         </div>
       )}

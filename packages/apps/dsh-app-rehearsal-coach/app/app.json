@@ -4,7 +4,7 @@
   "packageName": "dsh-app-rehearsal-coach",
   "name": "实战演练",
   "description": "面向模拟面试、PPT/Keynote 演讲彩排与高难度汇报谈判的全场景语音教练：结合 Helper 零弹窗语音与 DSH 远程 TTS 真人追问打断、CUA 实时跟随幻灯片翻页同步节奏，并在演后输出 GenUI 五维评分卡、逐轮升级表达与一键存入随记。",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "category": "learning",
   "highlights": [
     "模拟面试/PPT 演讲/汇报谈判全场景",

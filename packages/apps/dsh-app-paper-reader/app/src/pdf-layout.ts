@@ -439,6 +439,7 @@ export class PdfPaperViewer {
   private pageDims = new Map<number, { width: number; height: number }>()
   private slots = new Map<number, RenderedPageSlot>()
   private layouts = new Map<number, PageLayout>()
+  private layoutInFlight = new Map<number, Promise<PageLayout | null>>()
   private pageGraphics = new Map<number, PageGraphicsData>()
   private pageVlmRefinements = new Map<number, VlmLayoutRefinement>()
   private vlmRefinedPages = new Set<number>()
@@ -459,6 +460,8 @@ export class PdfPaperViewer {
   private pageStatuses = new Map<number, PageTranslateStatus>()
   private pageErrors = new Map<number, string>()
   private translateQueue: number[] = []
+  private manualBulkPages = new Set<number>()
+  private scrollTranslateTimer: ReturnType<typeof setTimeout> | null = null
   private inFlightPages = new Set<number>()
   private bridgeMaxConcurrency = 20
   private configuredTranslateConcurrency: number | null = null
@@ -635,7 +638,33 @@ export class PdfPaperViewer {
     return this.bridgeMaxConcurrency
   }
 
-  public async getPagePlainText(page: number): Promise<string> {
+  public async getPagePlainText(page: number, opts?: { skipOcr?: boolean }): Promise<string> {
+    const cached = this.layouts.get(page)
+    if (cached) {
+      if (cached.ocrSourced && cached.ocrText) return cached.ocrText
+      const blockText = cached.blocks.map((b) => b.text).join('\n\n')
+      if (cached.ocrText && cached.ocrText.length > blockText.length * 1.25) {
+        return cached.ocrText
+      }
+      return blockText || cached.ocrText || ''
+    }
+    if (opts?.skipOcr) {
+      const cachedOcr = this.ocrCache?.pages[page]?.text
+      if (cachedOcr) return cachedOcr
+      if (!this.pdfDoc || page < 1 || page > this.numPages) return ''
+      try {
+        const pdfPage = await this.pdfDoc.getPage(page)
+        const textContent = await pdfPage.getTextContent()
+        const raw = textContent.items
+          .map((it) => (typeof it.str === 'string' ? it.str : ''))
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+        return raw
+      } catch {
+        return ''
+      }
+    }
     const layout = await this.ensurePageLayout(page)
     if (!layout) return ''
     if (layout.ocrSourced && layout.ocrText) return layout.ocrText
@@ -651,7 +680,7 @@ export class PdfPaperViewer {
     const total = Math.min(this.numPages, maxPages)
     const parts: string[] = []
     for (let p = 1; p <= total; p += 1) {
-      const text = await this.getPagePlainText(p)
+      const text = await this.getPagePlainText(p, { skipOcr: true })
       if (text) {
         parts.push(`--- Page ${p} ---\n${text.slice(0, 2600)}`)
       }
@@ -662,6 +691,11 @@ export class PdfPaperViewer {
   public async loadPaper(paper: PaperRecord, pdfBytes: Uint8Array, initialMode?: ReadingMode): Promise<number> {
     this.translateGeneration += 1
     this.translateQueue = []
+    this.manualBulkPages.clear()
+    if (this.scrollTranslateTimer) {
+      clearTimeout(this.scrollTranslateTimer)
+      this.scrollTranslateTimer = null
+    }
     this.inFlightPages.clear()
     this.pageVlmRefinements.clear()
     this.vlmAttemptedPages.clear()
@@ -692,6 +726,7 @@ export class PdfPaperViewer {
 
     this.slots.clear()
     this.layouts.clear()
+    this.layoutInFlight.clear()
     this.pageGraphics.clear()
     this.pageVlmRefinements.clear()
     this.vlmRefinedPages.clear()
@@ -977,6 +1012,7 @@ export class PdfPaperViewer {
   public translatePage(page: number, force = false): void {
     if (!this.pdfDoc || !this.currentPaper) return
     const clamped = Math.max(1, Math.min(this.numPages, page))
+    this.manualBulkPages.add(clamped)
     if (force) {
       if (this.translationStore) {
         delete this.translationStore.pages[clamped]
@@ -1009,6 +1045,7 @@ export class PdfPaperViewer {
     for (const p of orderedPages) {
       const existing = this.translationStore.pages[p]
       if (existing && Object.keys(existing.blocks).length > 0) continue
+      this.manualBulkPages.add(p)
       if (this.inFlightPages.has(p) || this.translateQueue.includes(p)) continue
       this.translateQueue.push(p)
       this.pageErrors.delete(p)
@@ -1028,6 +1065,11 @@ export class PdfPaperViewer {
   public destroy(): void {
     this.translateGeneration += 1
     this.translateQueue = []
+    this.manualBulkPages.clear()
+    if (this.scrollTranslateTimer) {
+      clearTimeout(this.scrollTranslateTimer)
+      this.scrollTranslateTimer = null
+    }
     this.inFlightPages.clear()
     this.pageVlmRefinements.clear()
     this.vlmAttemptedPages.clear()
@@ -1144,9 +1186,21 @@ export class PdfPaperViewer {
       this.callbacks.onCurrentPageChange?.(bestPage)
       void this.renderVisibleWindow(bestPage)
       if (this.mode !== 'original') {
-        this.schedulePageTranslation(bestPage)
+        this.schedulePageTranslationDebounced(bestPage)
       }
     }
+  }
+
+  private schedulePageTranslationDebounced(page: number): void {
+    if (this.scrollTranslateTimer) {
+      clearTimeout(this.scrollTranslateTimer)
+    }
+    this.scrollTranslateTimer = setTimeout(() => {
+      this.scrollTranslateTimer = null
+      if (this.mode !== 'original' && this.currentPaper && this.translationStore) {
+        this.schedulePageTranslation(page)
+      }
+    }, 320)
   }
 
   private async renderVisibleWindow(centerPage: number): Promise<void> {
@@ -1293,7 +1347,22 @@ export class PdfPaperViewer {
   private async ensurePageLayout(pageNum: number): Promise<PageLayout | null> {
     const cached = this.layouts.get(pageNum)
     if (cached) return cached
+    const inFlight = this.layoutInFlight.get(pageNum)
+    if (inFlight) return inFlight
     if (!this.pdfDoc) return null
+
+    const gen = this.translateGeneration
+    const promise = this.computePageLayout(pageNum, gen).finally(() => {
+      if (this.layoutInFlight.get(pageNum) === promise) {
+        this.layoutInFlight.delete(pageNum)
+      }
+    })
+    this.layoutInFlight.set(pageNum, promise)
+    return promise
+  }
+
+  private async computePageLayout(pageNum: number, gen: number): Promise<PageLayout | null> {
+    if (!this.pdfDoc || gen !== this.translateGeneration) return null
 
     const pdfjs = await loadPdfJs()
     const pdfPage = await this.pdfDoc.getPage(pageNum)
@@ -2316,16 +2385,32 @@ export class PdfPaperViewer {
 
   private schedulePageTranslation(page: number): void {
     if (!this.currentPaper || !this.translationStore) return
-    const prefetchLimit = Math.max(1, Math.min(this.getEffectiveConcurrency(), 8))
-    const candidateOffsets = [0, 1, 2, 3, 4, 5, -1, 6, 7]
+    // Cap automatic scroll-ahead prefetch to current page + immediate next page (max 2)
+    // so casual scrolling never burns tokens translating 8-15 skipped pages.
+    // Users who want full-document concurrency can click "并发译全文".
     const windowPages: number[] = []
-    for (const offset of candidateOffsets) {
-      if (windowPages.length >= prefetchLimit) break
+    for (const offset of [0, 1]) {
       const p = page + offset
       if (p >= 1 && p <= this.numPages && !windowPages.includes(p)) {
         windowPages.push(p)
       }
     }
+    const windowSet = new Set(windowPages)
+
+    // Evict stale auto-prefetched pages that the user scrolled past (never evict explicit manual/bulk pages)
+    const keptQueue: number[] = []
+    for (const queuedPage of this.translateQueue) {
+      if (windowSet.has(queuedPage) || this.manualBulkPages.has(queuedPage)) {
+        keptQueue.push(queuedPage)
+      } else {
+        if (this.pageStatuses.get(queuedPage) === 'queued') {
+          this.pageStatuses.delete(queuedPage)
+          this.callbacks.onTranslateStatusChange?.(queuedPage, 'idle')
+          this.updateSlotStatusBadge(queuedPage)
+        }
+      }
+    }
+
     const prioritized: number[] = []
     for (const p of windowPages) {
       const existing = this.translationStore.pages[p]
@@ -2334,15 +2419,10 @@ export class PdfPaperViewer {
       if (!prioritized.includes(p)) prioritized.push(p)
     }
 
-    if (prioritized.length === 0) {
-      this.drainTranslationQueue()
-      return
-    }
-
     const prioritizedSet = new Set(prioritized)
     this.translateQueue = [
       ...prioritized,
-      ...this.translateQueue.filter((p) => !prioritizedSet.has(p)),
+      ...keptQueue.filter((p) => !prioritizedSet.has(p)),
     ]
 
     for (const p of prioritized) {
@@ -2353,6 +2433,7 @@ export class PdfPaperViewer {
     }
 
     this.notifyTranslatingCount()
+    if (this.translateQueue.length === 0) return
     if (!this.concurrencySynced) {
       void this.syncMaxConcurrencyFromBridge().then(() => this.drainTranslationQueue())
     } else {
@@ -2457,56 +2538,25 @@ export class PdfPaperViewer {
       }
 
       // Complex / scanned page enhancement:
-      // 1. If OCR already succeeded for this page (document-level or cached), skip VLM probing completely!
-      // 2. Otherwise on complex pages (`shouldUseVlmLayoutAssist`), prefer cached DeepSeek Official OCR
-      //    (`DSHApp.ocr.recognize({ purpose: 'rich_layout_recognition' })`) first.
-      // 3. Only fall back to `refinePageLayoutWithVlmDetailed` if OCR is unavailable, and cache per-page
-      //    attempts in `vlmAttemptedPages` so revisiting a page NEVER spams timeout retries!
+      // 1. Scanned/garbled PDFs are already recognized via cached DeepSeek Official OCR inside `ensurePageLayout()`
+      //    (`layout.ocrSourced === true`) — zero extra OCR or VLM calls needed here!
+      // 2. For born-digital pages with intact `pdf.js` text blocks, `layout-engine.ts` v3 + `pdf-graphics.ts`
+      //    already handle standard figures, tables, and formulas deterministically offline. Avoid firing wasted
+      //    per-page OCR or VLM calls on clean born-digital figure/table pages; only invoke VLM layout refinement
+      //    when genuine structural overlap/fragmentation defects are detected (`region-text-overlap` / `tiny-fragments`).
       let vlmRefined = this.vlmRefinedPages.has(page)
       let vlmRefinement =
         this.pageVlmRefinements.get(page) ?? this.translationStore.pages[page]?.vlmRefinement
-      let ocrSucceeded = Boolean(layout.ocrSourced || this.ocrEnhancedPages.has(page))
+      const ocrSucceeded = Boolean(layout.ocrSourced || this.ocrEnhancedPages.has(page))
       const graphics = this.pageGraphics.get(page)
       const assist = shouldUseVlmLayoutAssist(layout, graphics)
-
-      if (assist.needed && !ocrSucceeded && isOcrApiAvailable() && this.ocrCache) {
-        const cachedOcr = this.ocrCache.pages[page]
-        if (cachedOcr?.text) {
-          layout.ocrText = cachedOcr.text
-          this.ocrEnhancedPages.add(page)
-          ocrSucceeded = true
-        } else {
-          this.ocrActivePages.add(page)
-          this.updateSlotStatusBadge(page)
-          try {
-            const pageJpeg = await this.capturePageJpegForVlm(page)
-            if (gen !== this.translateGeneration || !this.currentPaper) return
-            if (pageJpeg) {
-              const pageOcr = await recognizePageWithOcr({
-                paperId: this.currentPaper.id,
-                page,
-                dataUrl: pageJpeg,
-              })
-              if (gen !== this.translateGeneration) return
-              if (pageOcr && this.ocrCache) {
-                this.ocrCache.pages[page] = pageOcr
-                layout.ocrText = pageOcr.text
-                this.ocrEnhancedPages.add(page)
-                ocrSucceeded = true
-                await this.enqueueSaveOcrCache()
-              }
-            }
-          } finally {
-            this.ocrActivePages.delete(page)
-            if (gen === this.translateGeneration) {
-              this.updateSlotStatusBadge(page)
-            }
-          }
-        }
-      }
+      const hasStructuralLayoutDefect = assist.reasons.some(
+        (reason) => reason === 'region-text-overlap' || reason === 'tiny-fragments',
+      )
 
       if (
         assist.needed &&
+        hasStructuralLayoutDefect &&
         !ocrSucceeded &&
         getVlmCapabilityState() !== 'unsupported' &&
         !vlmRefined &&

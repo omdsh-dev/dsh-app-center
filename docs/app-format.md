@@ -29,14 +29,15 @@
 ├─ handlers/            可选：mode: "headless" 对外能力脚本（隔离 Node 子进程，stdin/stdout JSON 协议）
 ├─ data/                运行时用户数据目录（settings.json、小体量 *.json 版本化存储、大数据量 *.db SQLite [WAL 伴生 -wal/-shm]、captures/；被 .gitignore 忽略，升级/还原安全保留）
 ├─ src/
-│  ├─ types.d.ts        DSHApp（含 ocr/search/stt.*AutoListen/settings/dsh 等）与 DSHUI 类型声明
-│  ├─ main.ts           主视图 TypeScript 源码（统一 44px 顶栏握手 + data/ 持久层 + settings 读取）
+│  ├─ types.d.ts        DSHApp（含 ocr/search/stt.*AutoListen/settings/dsh/system.getFileUrl* 等）与 DSHUI 类型声明
+│  ├─ App.tsx           React + TSX 主视图源码（`AppTopbar` + `UiButton` + `ChatComposer` + `MarkdownRich` + `initUnifiedTopbar` + `data/` 持久层 + `settings` 读取）
+│  ├─ main.ts           严格 TypeScript 入口（引入 `dsh-app-center-ui/styles.css` 并挂载 `App.tsx`，亦兼容纯 TS 无 React 入口）
 │  └─ floating.ts       悬浮窗 TypeScript 源码（100%×100% 零双重描边 + × 与 Esc 退出）
 ├─ ui/
-│  ├─ index.html        主视图入口（单行 44px .dsh-topbar + /sdk/dsh-ui.css + ./dist/main.js）
-│  ├─ styles.css        双态主题（prefers-color-scheme + [data-theme]）、安全区变量与零内层焦点环
+│  ├─ index.html        主视图入口（`/sdk/dsh-ui.css` + `./dist/main.css` + `./styles.css` + `./dist/main.js`）
+│  ├─ styles.css        消费 `--dui-*` 令牌、全局无边框细滚动条、统一 `44px` 顶栏安全区与零内层焦点环
 │  ├─ floating.html     Helper 悬浮窗入口
-│  └─ dist/*.js         esbuild 编译产物（.gitignore 忽略，内置/发布应用预构建）
+│  └─ dist/*.{js,css}   esbuild 编译产物（.gitignore 忽略，内置/发布应用预构建）
 ├─ sdk/                 由 Host 自动同步的最新 6 文件 SDK（含 dsh-app-sdk.d.ts）
 ├─ prototypes/          创建/迭代时供 visualPath 引用的本地 HTML 原型
 ├─ .gitignore           忽略 node_modules/、ui/dist/、data/（含 *.db、*.db-wal、*.db-shm）、.dsh-feedback/、prototypes/ 等
@@ -189,11 +190,12 @@
   - 手动：`recordStart()`, `recordLevel()`, `recordStop({ transcribe?, language?, provider? })`, `recordCancel()`
   - 免手动 VAD：`startAutoListen({ silenceMs?, minSpeechMs?, preRollMs?, speechThreshold?, maxUtteranceMs?, bargeIn?, transcribe?, language?, provider? })`, `pauseAutoListen()`, `resumeAutoListen()`, `stopAutoListen()`, `onAutoListenEvent((ev) => void)`
   - 通用：`catalog`, `transcribe`, `transcribeWav`, `startRecording`, `recordAndTranscribe`, `encodePcm16Wav`
-- **`llm`（严格无状态直连 — 零会话 + 全局 FIFO 队列 + JSON 3 次纠偏）**：`getModels()`, `complete(opts)`, `stream(opts, onChunk)`
-- **`agent`（隐藏标签多轮会话）**：`createSession`, `listSessions`, `getSessionMessages`, `updateSession`, `deleteSession`, `prompt`, `steer`, `queue`, `cancel`, `getState`, `getMessages`, `getLastReply`, `wait`, `askAndWait`, `getModelCatalog`, `selectModel`, `subscribe`
-- **`dsh`（可见主会话委派与实时多会话总控）**：`delegateSession`, `openSession`, `listDelegatedSessions`, `listLiveSessions`, `promptSession`, `subscribeLiveSessions`
+- **`llm`（严格无状态直连 — 零会话 + 全局 FIFO 队列 + JSON 3 次纠偏）**：`getModels()`, `complete(opts)`, `stream(opts, onChunk)`（均支持独立 **`reasoningEffort`** 覆盖，例如 `role: 'auxiliary', reasoningEffort: 'low'` 用于极速结构化输出/打标/LLM 智能推荐）
+- **`agent`（隐藏标签多轮会话）**：`createSession(opts)`（支持 `preset?: 'minimal' | 'standard' | 'ptc'` 与独立 **`reasoningEffort`** 覆盖，常规文档 Q&A 首选 `preset: 'minimal'` + `reasoningEffort: 'low'` 规避慢思考卡顿）、`listSessions`, `getSessionMessages`, `updateSession`, `deleteSession`, `prompt`, `steer`, `queue`, `cancel`, `getState`, `getMessages`, `getLastReply`, `wait`, `askAndWait`, `getModelCatalog`, `selectModel`, `subscribe`
+- **`dsh`（可见主会话委派与实时多会话总控）**：`delegateSession`, `openSession`, `listDelegatedSessions`, `listLiveSessions`, `promptSession`, `subscribeLiveSessions`（推荐在对话型应用中走 Agentic 模式：由 Agent 自然对话确认范围与目录后直接调 `delegate_to_dsh`，无需手工表单弹窗）
+- **`system`（安全文件系统与多媒体流式 URL）**：`pickFile`, `saveFile`, `readFile`（50 MiB 内存读写）, `writeFile`, `listDir`, `deleteFile`, `renameFile`, `mkdir`, `revealInFinder`, `openExternal`, `copyText`, `readClipboard`, **`getFileUrlSync(filePath)`**, **`getFileUrl(filePath)`**（构造带鉴权的 Bridge `GET/HEAD /v1/system/file` URL，支持图片/音频/视频/PDF 最高 **512 MiB** 与 RFC 7233 HTTP **`Range` `206 Partial Content`** 拖动播控及 CSP 沙箱）
 - **`capabilities` / `capture` / `screenshotActions`**：`registerHandler`, `unregisterHandler`, `list`, `invoke`；`capture.{screen,clipboard}`；`screenshotActions.{list,invoke}`
-- **`tts` / `cua` / `schedule` / `skills` / `mcp` / `net` / `system` / `floating` / `hotkey` / `window` / `tray` / `notify` / `app` / `quickEdit`**
+- **`audio` / `tts` / `cua` / `schedule` / `skills` / `mcp` / `net` / `floating` / `hotkey` / `window` / `tray` / `notify` / `app` / `quickEdit`**
 
 ### 2. 共享 UI 积木包 `dsh-app-center-ui`（`packages/dsh-app-ui`）与 `@changfenhuang/dsh-genui/embed`
 
@@ -202,7 +204,11 @@
   - **小体量配置/状态**存 `<appDir>/data/*.json`（通过 `createVersionedAppStore` 管理 `schemaVersion` 信封与串行写队列）；
   - **大数据量 / 结构化数据**（> 数百条记录、运行日志、任务历史、全文检索索引、分块、截图元数据、遥测等）**优先在 `headless` handler 中使用 Node 22+ 内置 `node:sqlite` `DatabaseSync`** 落盘 `<appDir>/data/<name>.db`（开启 `PRAGMA journal_mode = WAL`、`busy_timeout = 5000`、合理索引与参数化查询，严禁塞进大 JSON/TXT/CSV 或 `localStorage`）；
   - **知识/笔记类用户文档**完整保留转换后的 Markdown 原文（AI 摘要仅放 metadata/frontmatter），非 MD 原件同步存入 `attachments/` 并关联；后台 `headless` 入库脚本只返回短回执与首尾摘录。
-- **`dsh-app-center-ui`**：`ChatComposer`、`ComposerTriggers`、`AgentOutputView`（含 `createPortal` 视口夹紧 `SessionHistoryPanel`）、`SessionHistoryPanel`、`ModelSelectorPopover`、`CompactChatDock`、`QuickEditOverlay`、`ResizablePanel` / `ResizeHandle` / `useResizableWidth`、`UiSelect` / `UiSwitch` / `UiInput` / `UiNumberInput`、`WorkflowDagCanvas` / `runWorkflowDag`、`createBridgeStreamTracker`、`createVersionedAppStore` / `scopedStorageKey`、`initUnifiedTopbar`、`MarkdownRich`、`TimelineView`、`VoiceButton`（导出 `.`、`./styles.css`、`./browser`）。
+- **`dsh-app-center-ui` 统一生产原语（导出 `.`、`./styles.css`、`./browser`）**：
+  - **布局与导航原语**：`AppTopbar`（统一 `44px` 安全区顶栏）、`AppSidebar`、`SidebarListItem`（无边框柔和激活填充 `--dui-bg-active`）、`ResizablePanel` / `ResizeHandle` / `useResizableWidth`；
+  - **控件与推荐原语**：`UiButton`（`primary`/`secondary`/`ghost`/`danger`）、`UiBadge`、`UiSegmented`（凹陷轨道 + 抬升选中胶囊，零黑框）、`UiTabs`、`UiEmptyState`、`UiSectionHeader`、`UiRecommendationGrid` / `UiRecommendationCard`（支持 `UiRecommendationVariant = 'card' | 'list'`：`variant="list"` 用于窄侧栏透明无外框发丝列表 + 单行 `nowrap` 标题 + 行内 `换一批`，`variant="card"` 用于宽画布编辑卡片）、`UiSelect` / `UiSwitch` / `UiInput` / `UiNumberInput`；
+  - **AI 对话、可视化编排与底座**：`ChatComposer`、`ComposerTriggers`、`AgentOutputView`（含 `resolveImageUrl` 嵌入式图片解析、Quote-to-Chat、`createPortal` 视口夹紧 `SessionHistoryPanel`）、`SessionHistoryPanel`、`ModelSelectorPopover`、`CompactChatDock`、`QuickEditOverlay`、`WorkflowDagCanvas`（支持 `fitKey` 自动居中适配、空白/中键/`Space+拖拽` 平移与光标锚定平滑缩放） / `runWorkflowDag`、`createBridgeStreamTracker`、`createVersionedAppStore` / `scopedStorageKey`、`initUnifiedTopbar`、`MarkdownRich`（含 `defaultResolveImageUrl` / `resolveImageUrl`）、`TimelineView`、`VoiceButton`；
+  - **全局无框细滚动条与动效令牌**：`styles.css`（及 `sdk/dsh-ui.css`）全局生效 `6px` 透明无轨细滚动条（`--dui-scrollbar-thumb*` / `--ui-scrollbar-thumb*`、悬停显现圆角滑块，`.dui-scroll-hidden` 隐藏横向条），动效令牌统一 `--dui-dur-fast: 140ms`、`--dui-dur-base: 180ms`、`--dui-ease: cubic-bezier(0.2, 0, 0, 1)`、`--dui-ease-out: cubic-bezier(0.22, 1, 0.36, 1)` 及 `.dui-fade-up` / `.dui-pop-in`（零过冲且尊重 `prefers-reduced-motion`）。
 - **`@changfenhuang/dsh-genui/embed`**：`GenuiBlock`、`ErrorBoundary`、`processGenuiSpec`、`setGenuiAssetBase`（指向 Bridge `/sdk/genui-assets/`）。
 
 ### 3. `sdk/dsh-app-cli.mjs`（语言无关 CLI）

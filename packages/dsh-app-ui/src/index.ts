@@ -108,12 +108,17 @@ export {
 
 export {
   MarkdownRich,
+  defaultResolveImageUrl,
   extractCitations,
+  extractImages,
   extractVisualFences,
+  isSafeImageSrc,
   parseInlineTokens,
   parseRichMarkdown,
+  type ImageUrlResolver,
   type InlineToken,
   type MarkdownBlock,
+  type MarkdownImageInfo,
   type MarkdownRichProps,
 } from './MarkdownRich'
 
@@ -164,9 +169,53 @@ export {
 } from './workflow-dag'
 
 export {
+  DAG_FIT_MAX_ZOOM,
+  DAG_FIT_MIN_ZOOM,
+  DAG_MAX_ZOOM,
+  DAG_MIN_ZOOM,
   WorkflowDagCanvas,
+  clampDagZoom,
+  computeDagFitTransform,
+  panDagTransform,
+  shouldStartDagPan,
+  zoomDagTransformAtPoint,
+  type ComputeDagFitTransformInput,
+  type DagViewportTransform,
   type WorkflowDagCanvasProps,
 } from './WorkflowDagCanvas'
+
+export {
+  AppSidebar,
+  AppTopbar,
+  SidebarListItem,
+  UiBadge,
+  UiButton,
+  UiEmptyState,
+  UiRecommendationCard,
+  UiRecommendationGrid,
+  UiSectionHeader,
+  UiSegmented,
+  UiTabs,
+  type AppSidebarFilter,
+  type AppSidebarProps,
+  type AppTopbarProps,
+  type SidebarListItemProps,
+  type UiBadgeProps,
+  type UiBadgeTone,
+  type UiButtonProps,
+  type UiButtonSize,
+  type UiButtonVariant,
+  type UiEmptyStateProps,
+  type UiRecommendationCardProps,
+  type UiRecommendationGridProps,
+  type UiRecommendationTone,
+  type UiRecommendationVariant,
+  type UiSectionHeaderProps,
+  type UiSegmentedItem,
+  type UiSegmentedProps,
+  type UiTabItem,
+  type UiTabsProps,
+} from './AppPrimitives'
 
 export {
   downsampleFloat32,

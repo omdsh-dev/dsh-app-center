@@ -41,7 +41,7 @@ __export(index_exports, {
   resolveRequestSessionId: () => resolveRequestSessionId
 });
 module.exports = __toCommonJS(index_exports);
-var import_react43 = __toESM(require("react"), 1);
+var import_react44 = __toESM(require("react"), 1);
 
 // node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/classic/external.js
 var external_exports = {};
@@ -20642,6 +20642,41 @@ var DismissPendingUpgradeResultSchema = external_exports.object({
   ok: external_exports.literal(true),
   appId: external_exports.string()
 });
+var SmartRecommendationCategorySchema = external_exports.enum(["compose", "modify", "build"]);
+var SmartRecommendationIconKindSchema = external_exports.enum([
+  "layers",
+  "zap",
+  "pencil",
+  "inbox",
+  "mic",
+  "compass",
+  "book",
+  "timer",
+  "folder",
+  "sparkles"
+]);
+var SmartRecommendationDtoSchema = external_exports.object({
+  id: external_exports.string(),
+  category: SmartRecommendationCategorySchema,
+  iconKind: SmartRecommendationIconKindSchema,
+  title: external_exports.string(),
+  description: external_exports.string(),
+  badge: external_exports.string(),
+  actionLabel: external_exports.string().optional(),
+  prompt: external_exports.string(),
+  appIds: external_exports.array(external_exports.string())
+});
+var GenerateSmartRecommendationsRequestSchema = external_exports.object({
+  locale: external_exports.enum(["zh", "en"]).optional(),
+  refresh: external_exports.boolean().optional(),
+  recentHint: external_exports.string().optional(),
+  excludeTitles: external_exports.array(external_exports.string()).optional()
+});
+var GenerateSmartRecommendationsResultSchema = external_exports.object({
+  items: external_exports.array(SmartRecommendationDtoSchema),
+  usedAi: external_exports.boolean(),
+  generatedAt: external_exports.string()
+});
 var ListCapabilityCatalogRequestSchema = external_exports.object({
   includeDisabled: external_exports.boolean().optional().describe("Owner-only: include capabilities where allowPlugins is false.")
 });
@@ -21118,6 +21153,14 @@ var APP_CENTER_REMOTE_SPEC = {
       "Dismiss/snooze the pending upstream upgrade banner for an app.",
       DismissPendingUpgradeRequestSchema,
       DismissPendingUpgradeResultSchema
+    ),
+    "appCenterApps/generateSmartRecommendations": unaryWithRequest(
+      "appCenterApps",
+      "generateSmartRecommendations",
+      "Generate personalized AI-powered smart recommendation cards tailored to installed apps and recent hub context.",
+      GenerateSmartRecommendationsRequestSchema,
+      GenerateSmartRecommendationsResultSchema,
+      { acceptsUndefined: true }
     ),
     // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
     "appCenterCapabilities/listCatalog": unaryWithRequest(
@@ -21835,20 +21878,8 @@ var __iconData5 = {
 __iconData5.node;
 var ArrowLeft = createLucideIcon(__iconData5);
 
-// node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-up-right.mjs
-var __iconData6 = {
-  name: "arrow-up-right",
-  size: 24,
-  node: [
-    ["path", { d: "M7 7h10v10", key: "1tivn9" }],
-    ["path", { d: "M7 17 17 7", key: "1vkiza" }]
-  ]
-};
-__iconData6.node;
-var ArrowUpRight = createLucideIcon(__iconData6);
-
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/arrow-up.mjs
-var __iconData7 = {
+var __iconData6 = {
   name: "arrow-up",
   size: 24,
   node: [
@@ -21856,11 +21887,11 @@ var __iconData7 = {
     ["path", { d: "M12 19V5", key: "x0mq9r" }]
   ]
 };
-__iconData7.node;
-var ArrowUp = createLucideIcon(__iconData7);
+__iconData6.node;
+var ArrowUp = createLucideIcon(__iconData6);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/book-open.mjs
-var __iconData8 = {
+var __iconData7 = {
   name: "book-open",
   size: 24,
   node: [
@@ -21874,11 +21905,11 @@ var __iconData8 = {
     ]
   ]
 };
-__iconData8.node;
-var BookOpen = createLucideIcon(__iconData8);
+__iconData7.node;
+var BookOpen = createLucideIcon(__iconData7);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/box.mjs
-var __iconData9 = {
+var __iconData8 = {
   name: "box",
   size: 24,
   node: [
@@ -21893,38 +21924,38 @@ var __iconData9 = {
     ["path", { d: "M12 22V12", key: "d0xqtd" }]
   ]
 };
-__iconData9.node;
-var Box = createLucideIcon(__iconData9);
+__iconData8.node;
+var Box = createLucideIcon(__iconData8);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/check.mjs
-var __iconData10 = {
+var __iconData9 = {
   name: "check",
   size: 24,
   node: [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]]
 };
-__iconData10.node;
-var Check = createLucideIcon(__iconData10);
+__iconData9.node;
+var Check = createLucideIcon(__iconData9);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
-var __iconData11 = {
+var __iconData10 = {
   name: "chevron-down",
   size: 24,
   node: [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]]
 };
-__iconData11.node;
-var ChevronDown = createLucideIcon(__iconData11);
+__iconData10.node;
+var ChevronDown = createLucideIcon(__iconData10);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
-var __iconData12 = {
+var __iconData11 = {
   name: "chevron-right",
   size: 24,
   node: [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]]
 };
-__iconData12.node;
-var ChevronRight = createLucideIcon(__iconData12);
+__iconData11.node;
+var ChevronRight = createLucideIcon(__iconData11);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/circle-arrow-up.mjs
-var __iconData13 = {
+var __iconData12 = {
   name: "circle-arrow-up",
   size: 24,
   node: [
@@ -21934,11 +21965,11 @@ var __iconData13 = {
   ],
   aliases: ["arrow-up-circle"]
 };
-__iconData13.node;
-var CircleArrowUp = createLucideIcon(__iconData13);
+__iconData12.node;
+var CircleArrowUp = createLucideIcon(__iconData12);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/circle-plus.mjs
-var __iconData14 = {
+var __iconData13 = {
   name: "circle-plus",
   size: 24,
   node: [
@@ -21948,11 +21979,11 @@ var __iconData14 = {
   ],
   aliases: ["plus-circle"]
 };
-__iconData14.node;
-var CirclePlus = createLucideIcon(__iconData14);
+__iconData13.node;
+var CirclePlus = createLucideIcon(__iconData13);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/clipboard.mjs
-var __iconData15 = {
+var __iconData14 = {
   name: "clipboard",
   size: 24,
   node: [
@@ -21966,11 +21997,11 @@ var __iconData15 = {
     ]
   ]
 };
-__iconData15.node;
-var Clipboard = createLucideIcon(__iconData15);
+__iconData14.node;
+var Clipboard = createLucideIcon(__iconData14);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/compass.mjs
-var __iconData16 = {
+var __iconData15 = {
   name: "compass",
   size: 24,
   node: [
@@ -21984,11 +22015,11 @@ var __iconData16 = {
     ]
   ]
 };
-__iconData16.node;
-var Compass = createLucideIcon(__iconData16);
+__iconData15.node;
+var Compass = createLucideIcon(__iconData15);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/crop.mjs
-var __iconData17 = {
+var __iconData16 = {
   name: "crop",
   size: 24,
   node: [
@@ -21996,11 +22027,11 @@ var __iconData17 = {
     ["path", { d: "M18 22V8a2 2 0 0 0-2-2H2", key: "7s9ehn" }]
   ]
 };
-__iconData17.node;
-var Crop = createLucideIcon(__iconData17);
+__iconData16.node;
+var Crop = createLucideIcon(__iconData16);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/download.mjs
-var __iconData18 = {
+var __iconData17 = {
   name: "download",
   size: 24,
   node: [
@@ -22009,11 +22040,11 @@ var __iconData18 = {
     ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
   ]
 };
-__iconData18.node;
-var Download = createLucideIcon(__iconData18);
+__iconData17.node;
+var Download = createLucideIcon(__iconData17);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
-var __iconData19 = {
+var __iconData18 = {
   name: "ellipsis",
   size: 24,
   node: [
@@ -22023,11 +22054,11 @@ var __iconData19 = {
   ],
   aliases: ["more-horizontal"]
 };
-__iconData19.node;
-var Ellipsis = createLucideIcon(__iconData19);
+__iconData18.node;
+var Ellipsis = createLucideIcon(__iconData18);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/external-link.mjs
-var __iconData20 = {
+var __iconData19 = {
   name: "external-link",
   size: 24,
   node: [
@@ -22036,11 +22067,11 @@ var __iconData20 = {
     ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
   ]
 };
-__iconData20.node;
-var ExternalLink = createLucideIcon(__iconData20);
+__iconData19.node;
+var ExternalLink = createLucideIcon(__iconData19);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData21 = {
+var __iconData20 = {
   name: "folder",
   size: 24,
   node: [
@@ -22053,11 +22084,11 @@ var __iconData21 = {
     ]
   ]
 };
-__iconData21.node;
-var Folder = createLucideIcon(__iconData21);
+__iconData20.node;
+var Folder = createLucideIcon(__iconData20);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/git-merge.mjs
-var __iconData22 = {
+var __iconData21 = {
   name: "git-merge",
   size: 24,
   node: [
@@ -22066,11 +22097,11 @@ var __iconData22 = {
     ["path", { d: "M6 21V9a9 9 0 0 0 9 9", key: "7kw0sc" }]
   ]
 };
-__iconData22.node;
-var GitMerge = createLucideIcon(__iconData22);
+__iconData21.node;
+var GitMerge = createLucideIcon(__iconData21);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/globe.mjs
-var __iconData23 = {
+var __iconData22 = {
   name: "globe",
   size: 24,
   node: [
@@ -22079,11 +22110,11 @@ var __iconData23 = {
     ["path", { d: "M2 12h20", key: "9i4pu4" }]
   ]
 };
-__iconData23.node;
-var Globe = createLucideIcon(__iconData23);
+__iconData22.node;
+var Globe = createLucideIcon(__iconData22);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/inbox.mjs
-var __iconData24 = {
+var __iconData23 = {
   name: "inbox",
   size: 24,
   node: [
@@ -22097,11 +22128,11 @@ var __iconData24 = {
     ]
   ]
 };
-__iconData24.node;
-var Inbox = createLucideIcon(__iconData24);
+__iconData23.node;
+var Inbox = createLucideIcon(__iconData23);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/keyboard.mjs
-var __iconData25 = {
+var __iconData24 = {
   name: "keyboard",
   size: 24,
   node: [
@@ -22116,11 +22147,11 @@ var __iconData25 = {
     ["rect", { width: "20", height: "16", x: "2", y: "4", rx: "2", key: "18n3k1" }]
   ]
 };
-__iconData25.node;
-var Keyboard = createLucideIcon(__iconData25);
+__iconData24.node;
+var Keyboard = createLucideIcon(__iconData24);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/layers.mjs
-var __iconData26 = {
+var __iconData25 = {
   name: "layers",
   size: 24,
   node: [
@@ -22148,11 +22179,11 @@ var __iconData26 = {
   ],
   aliases: ["layers-3"]
 };
-__iconData26.node;
-var Layers = createLucideIcon(__iconData26);
+__iconData25.node;
+var Layers = createLucideIcon(__iconData25);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/layout-grid.mjs
-var __iconData27 = {
+var __iconData26 = {
   name: "layout-grid",
   size: 24,
   node: [
@@ -22162,11 +22193,11 @@ var __iconData27 = {
     ["rect", { width: "7", height: "7", x: "3", y: "14", rx: "1", key: "1bb6yr" }]
   ]
 };
-__iconData27.node;
-var LayoutGrid = createLucideIcon(__iconData27);
+__iconData26.node;
+var LayoutGrid = createLucideIcon(__iconData26);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/maximize-2.mjs
-var __iconData28 = {
+var __iconData27 = {
   name: "maximize-2",
   size: 24,
   node: [
@@ -22176,11 +22207,11 @@ var __iconData28 = {
     ["path", { d: "M9 21H3v-6", key: "wtvkvv" }]
   ]
 };
-__iconData28.node;
-var Maximize2 = createLucideIcon(__iconData28);
+__iconData27.node;
+var Maximize2 = createLucideIcon(__iconData27);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/message-square.mjs
-var __iconData29 = {
+var __iconData28 = {
   name: "message-square",
   size: 24,
   node: [
@@ -22193,11 +22224,11 @@ var __iconData29 = {
     ]
   ]
 };
-__iconData29.node;
-var MessageSquare = createLucideIcon(__iconData29);
+__iconData28.node;
+var MessageSquare = createLucideIcon(__iconData28);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/mic.mjs
-var __iconData30 = {
+var __iconData29 = {
   name: "mic",
   size: 24,
   node: [
@@ -22206,11 +22237,11 @@ var __iconData30 = {
     ["rect", { x: "9", y: "2", width: "6", height: "13", rx: "3", key: "s6n7sd" }]
   ]
 };
-__iconData30.node;
-var Mic = createLucideIcon(__iconData30);
+__iconData29.node;
+var Mic = createLucideIcon(__iconData29);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/monitor.mjs
-var __iconData31 = {
+var __iconData30 = {
   name: "monitor",
   size: 24,
   node: [
@@ -22219,11 +22250,11 @@ var __iconData31 = {
     ["line", { x1: "12", x2: "12", y1: "17", y2: "21", key: "vw1qmm" }]
   ]
 };
-__iconData31.node;
-var Monitor = createLucideIcon(__iconData31);
+__iconData30.node;
+var Monitor = createLucideIcon(__iconData30);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/package.mjs
-var __iconData32 = {
+var __iconData31 = {
   name: "package",
   size: 24,
   node: [
@@ -22239,11 +22270,11 @@ var __iconData32 = {
     ["path", { d: "m7.5 4.27 9 5.15", key: "1c824w" }]
   ]
 };
-__iconData32.node;
-var Package = createLucideIcon(__iconData32);
+__iconData31.node;
+var Package = createLucideIcon(__iconData31);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/panel-left.mjs
-var __iconData33 = {
+var __iconData32 = {
   name: "panel-left",
   size: 24,
   node: [
@@ -22252,11 +22283,11 @@ var __iconData33 = {
   ],
   aliases: ["sidebar"]
 };
-__iconData33.node;
-var PanelLeft = createLucideIcon(__iconData33);
+__iconData32.node;
+var PanelLeft = createLucideIcon(__iconData32);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/pause.mjs
-var __iconData34 = {
+var __iconData33 = {
   name: "pause",
   size: 24,
   node: [
@@ -22264,11 +22295,11 @@ var __iconData34 = {
     ["rect", { x: "5", y: "3", width: "5", height: "18", rx: "1", key: "1wsw3u" }]
   ]
 };
-__iconData34.node;
-var Pause = createLucideIcon(__iconData34);
+__iconData33.node;
+var Pause = createLucideIcon(__iconData33);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/pencil.mjs
-var __iconData35 = {
+var __iconData34 = {
   name: "pencil",
   size: 24,
   node: [
@@ -22282,11 +22313,11 @@ var __iconData35 = {
     ["path", { d: "m15 5 4 4", key: "1mk7zo" }]
   ]
 };
-__iconData35.node;
-var Pencil = createLucideIcon(__iconData35);
+__iconData34.node;
+var Pencil = createLucideIcon(__iconData34);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/person-wheelchair-mobility.mjs
-var __iconData36 = {
+var __iconData35 = {
   name: "person-wheelchair-mobility",
   size: 24,
   node: [
@@ -22304,11 +22335,11 @@ var __iconData36 = {
   ],
   aliases: ["accessibility"]
 };
-__iconData36.node;
-var PersonWheelchairMobility = createLucideIcon(__iconData36);
+__iconData35.node;
+var PersonWheelchairMobility = createLucideIcon(__iconData35);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/picture-in-picture-2.mjs
-var __iconData37 = {
+var __iconData36 = {
   name: "picture-in-picture-2",
   size: 24,
   node: [
@@ -22316,11 +22347,11 @@ var __iconData37 = {
     ["rect", { width: "10", height: "7", x: "12", y: "13", rx: "2", key: "1nb8gs" }]
   ]
 };
-__iconData37.node;
-var PictureInPicture2 = createLucideIcon(__iconData37);
+__iconData36.node;
+var PictureInPicture2 = createLucideIcon(__iconData36);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/play.mjs
-var __iconData38 = {
+var __iconData37 = {
   name: "play",
   size: 24,
   node: [
@@ -22333,11 +22364,11 @@ var __iconData38 = {
     ]
   ]
 };
-__iconData38.node;
-var Play = createLucideIcon(__iconData38);
+__iconData37.node;
+var Play = createLucideIcon(__iconData37);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/plug.mjs
-var __iconData39 = {
+var __iconData38 = {
   name: "plug",
   size: 24,
   node: [
@@ -22350,11 +22381,11 @@ var __iconData39 = {
     ["path", { d: "M9 8V2", key: "14iosj" }]
   ]
 };
-__iconData39.node;
-var Plug = createLucideIcon(__iconData39);
+__iconData38.node;
+var Plug = createLucideIcon(__iconData38);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/plus.mjs
-var __iconData40 = {
+var __iconData39 = {
   name: "plus",
   size: 24,
   node: [
@@ -22362,11 +22393,11 @@ var __iconData40 = {
     ["path", { d: "M12 5v14", key: "s699le" }]
   ]
 };
-__iconData40.node;
-var Plus = createLucideIcon(__iconData40);
+__iconData39.node;
+var Plus = createLucideIcon(__iconData39);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData41 = {
+var __iconData40 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -22376,11 +22407,11 @@ var __iconData41 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData41.node;
-var RefreshCw = createLucideIcon(__iconData41);
+__iconData40.node;
+var RefreshCw = createLucideIcon(__iconData40);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/rotate-ccw-clock.mjs
-var __iconData42 = {
+var __iconData41 = {
   name: "rotate-ccw-clock",
   size: 24,
   node: [
@@ -22390,11 +22421,11 @@ var __iconData42 = {
   ],
   aliases: ["history"]
 };
-__iconData42.node;
-var RotateCcwClock = createLucideIcon(__iconData42);
+__iconData41.node;
+var RotateCcwClock = createLucideIcon(__iconData41);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/rotate-ccw.mjs
-var __iconData43 = {
+var __iconData42 = {
   name: "rotate-ccw",
   size: 24,
   node: [
@@ -22402,11 +22433,11 @@ var __iconData43 = {
     ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
   ]
 };
-__iconData43.node;
-var RotateCcw = createLucideIcon(__iconData43);
+__iconData42.node;
+var RotateCcw = createLucideIcon(__iconData42);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData44 = {
+var __iconData43 = {
   name: "search",
   size: 24,
   node: [
@@ -22414,11 +22445,11 @@ var __iconData44 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData44.node;
-var Search = createLucideIcon(__iconData44);
+__iconData43.node;
+var Search = createLucideIcon(__iconData43);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/settings-2.mjs
-var __iconData45 = {
+var __iconData44 = {
   name: "settings-2",
   size: 24,
   node: [
@@ -22428,11 +22459,11 @@ var __iconData45 = {
     ["circle", { cx: "7", cy: "7", r: "3", key: "dfmy0x" }]
   ]
 };
-__iconData45.node;
-var Settings2 = createLucideIcon(__iconData45);
+__iconData44.node;
+var Settings2 = createLucideIcon(__iconData44);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/settings.mjs
-var __iconData46 = {
+var __iconData45 = {
   name: "settings",
   size: 24,
   node: [
@@ -22446,11 +22477,11 @@ var __iconData46 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData46.node;
-var Settings = createLucideIcon(__iconData46);
+__iconData45.node;
+var Settings = createLucideIcon(__iconData45);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/shield-check.mjs
-var __iconData47 = {
+var __iconData46 = {
   name: "shield-check",
   size: 24,
   node: [
@@ -22464,11 +22495,11 @@ var __iconData47 = {
     ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
   ]
 };
-__iconData47.node;
-var ShieldCheck = createLucideIcon(__iconData47);
+__iconData46.node;
+var ShieldCheck = createLucideIcon(__iconData46);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
-var __iconData48 = {
+var __iconData47 = {
   name: "shield-exclamation-point",
   size: 24,
   node: [
@@ -22484,11 +22515,11 @@ var __iconData48 = {
   ],
   aliases: ["shield-alert"]
 };
-__iconData48.node;
-var ShieldExclamationPoint = createLucideIcon(__iconData48);
+__iconData47.node;
+var ShieldExclamationPoint = createLucideIcon(__iconData47);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/sliders-horizontal.mjs
-var __iconData49 = {
+var __iconData48 = {
   name: "sliders-horizontal",
   size: 24,
   node: [
@@ -22503,11 +22534,11 @@ var __iconData49 = {
     ["path", { d: "M8 12H3", key: "a7s4jb" }]
   ]
 };
-__iconData49.node;
-var SlidersHorizontal = createLucideIcon(__iconData49);
+__iconData48.node;
+var SlidersHorizontal = createLucideIcon(__iconData48);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData50 = {
+var __iconData49 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -22524,11 +22555,11 @@ var __iconData50 = {
   ],
   aliases: ["stars"]
 };
-__iconData50.node;
-var Sparkles = createLucideIcon(__iconData50);
+__iconData49.node;
+var Sparkles = createLucideIcon(__iconData49);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/square-dashed-text.mjs
-var __iconData51 = {
+var __iconData50 = {
   name: "square-dashed-text",
   size: 24,
   node: [
@@ -22550,20 +22581,20 @@ var __iconData51 = {
   ],
   aliases: ["text-selection", "text-select"]
 };
-__iconData51.node;
-var SquareDashedText = createLucideIcon(__iconData51);
+__iconData50.node;
+var SquareDashedText = createLucideIcon(__iconData50);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/square.mjs
-var __iconData52 = {
+var __iconData51 = {
   name: "square",
   size: 24,
   node: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]]
 };
-__iconData52.node;
-var Square = createLucideIcon(__iconData52);
+__iconData51.node;
+var Square = createLucideIcon(__iconData51);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData53 = {
+var __iconData52 = {
   name: "terminal",
   size: 24,
   node: [
@@ -22571,11 +22602,11 @@ var __iconData53 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData53.node;
-var Terminal = createLucideIcon(__iconData53);
+__iconData52.node;
+var Terminal = createLucideIcon(__iconData52);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/timer.mjs
-var __iconData54 = {
+var __iconData53 = {
   name: "timer",
   size: 24,
   node: [
@@ -22584,11 +22615,11 @@ var __iconData54 = {
     ["circle", { cx: "12", cy: "14", r: "8", key: "1e1u0o" }]
   ]
 };
-__iconData54.node;
-var Timer = createLucideIcon(__iconData54);
+__iconData53.node;
+var Timer = createLucideIcon(__iconData53);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData55 = {
+var __iconData54 = {
   name: "trash",
   size: 24,
   node: [
@@ -22600,11 +22631,11 @@ var __iconData55 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData55.node;
-var Trash = createLucideIcon(__iconData55);
+__iconData54.node;
+var Trash = createLucideIcon(__iconData54);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData56 = {
+var __iconData55 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -22620,11 +22651,11 @@ var __iconData56 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData56.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData56);
+__iconData55.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData55);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/upload.mjs
-var __iconData57 = {
+var __iconData56 = {
   name: "upload",
   size: 24,
   node: [
@@ -22633,11 +22664,11 @@ var __iconData57 = {
     ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }]
   ]
 };
-__iconData57.node;
-var Upload = createLucideIcon(__iconData57);
+__iconData56.node;
+var Upload = createLucideIcon(__iconData56);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
-var __iconData58 = {
+var __iconData57 = {
   name: "wand-sparkles",
   size: 24,
   node: [
@@ -22658,11 +22689,11 @@ var __iconData58 = {
   ],
   aliases: ["wand-2"]
 };
-__iconData58.node;
-var WandSparkles = createLucideIcon(__iconData58);
+__iconData57.node;
+var WandSparkles = createLucideIcon(__iconData57);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/workflow.mjs
-var __iconData59 = {
+var __iconData58 = {
   name: "workflow",
   size: 24,
   node: [
@@ -22671,11 +22702,11 @@ var __iconData59 = {
     ["rect", { width: "8", height: "8", x: "13", y: "13", rx: "2", key: "1cgmvn" }]
   ]
 };
-__iconData59.node;
-var Workflow = createLucideIcon(__iconData59);
+__iconData58.node;
+var Workflow = createLucideIcon(__iconData58);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData60 = {
+var __iconData59 = {
   name: "x",
   size: 24,
   node: [
@@ -22683,11 +22714,11 @@ var __iconData60 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData60.node;
-var X = createLucideIcon(__iconData60);
+__iconData59.node;
+var X = createLucideIcon(__iconData59);
 
 // node_modules/.pnpm/lucide-react@1.96.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react/dist/esm/icons/zap.mjs
-var __iconData61 = {
+var __iconData60 = {
   name: "zap",
   size: 24,
   node: [
@@ -22700,8 +22731,8 @@ var __iconData61 = {
     ]
   ]
 };
-__iconData61.node;
-var Zap = createLucideIcon(__iconData61);
+__iconData60.node;
+var Zap = createLucideIcon(__iconData60);
 
 // src/client/icons.tsx
 var import_jsx_runtime = require("react/jsx-runtime");
@@ -23899,6 +23930,15 @@ var zh = {
   hubSmartRecBtn: "\u667A\u80FD\u63A8\u8350",
   hubSmartRecBtnTitle: "\u5C55\u5F00\u6216\u6536\u8D77\u667A\u80FD\u63A8\u8350\uFF08\u73B0\u6709 APP \u7EC4\u5408\u3001\u4FEE\u6539\u5DF2\u6709\u5E94\u7528\u4E0E\u65B0\u5E94\u7528\u793A\u8303\uFF09",
   smartRecHeading: "\u667A\u80FD\u63A8\u8350",
+  smartRecAiBadge: "AI \u5B9A\u5236",
+  smartRecRefresh: "AI \u6362\u4E00\u6279",
+  smartRecRefreshing: "\u751F\u6210\u4E2D\u2026",
+  smartRecCatCompose: "\u8DE8\u5E94\u7528\u8054\u52A8",
+  smartRecCatModify: "\u5B9A\u5236\u589E\u5F3A",
+  smartRecCatBuild: "\u7075\u611F\u65B0\u5EFA",
+  smartRecActionCompose: "\u4E00\u952E\u8054\u52A8",
+  smartRecActionModify: "\u7ACB\u5373\u5B9A\u5236",
+  smartRecActionBuild: "\u5FEB\u901F\u521B\u5EFA",
   smartRecTabAll: "\u667A\u80FD\u63A8\u8350",
   smartRecTabCompose: "APP \u7EC4\u5408\u4E0E\u8C03\u7528",
   smartRecTabModify: "\u4FEE\u6539\u5DF2\u6709 APP",
@@ -24927,6 +24967,15 @@ var en = {
   hubSmartRecBtn: "Ideas",
   hubSmartRecBtnTitle: "Show or hide smart recommendations (app combos, edit existing apps & new app starters)",
   smartRecHeading: "Smart recommendations",
+  smartRecAiBadge: "AI tailored",
+  smartRecRefresh: "AI Refresh",
+  smartRecRefreshing: "Generating\u2026",
+  smartRecCatCompose: "Workflow",
+  smartRecCatModify: "Enhance",
+  smartRecCatBuild: "New Idea",
+  smartRecActionCompose: "Run combo",
+  smartRecActionModify: "Customize",
+  smartRecActionBuild: "Create app",
   smartRecTabAll: "Recommended",
   smartRecTabCompose: "App combos",
   smartRecTabModify: "Edit apps",
@@ -25078,7 +25127,23 @@ function formatText(t, key, params) {
 
 // src/client/UiControls.tsx
 var import_react4 = require("react");
+var import_react_dom = require("react-dom");
 var import_jsx_runtime2 = require("react/jsx-runtime");
+var useIsomorphicLayoutEffect = typeof window !== "undefined" ? import_react4.useLayoutEffect : import_react4.useEffect;
+function detectSelectTopSafeInset(defaultMargin = 8) {
+  if (typeof document === "undefined") return defaultMargin;
+  let inset = defaultMargin;
+  const topbar = document.querySelector(
+    '.dsh-app-center-topbar, .dsh-app-center-embed-header, .dui-agent-header, [data-dsh-topbar="1"]'
+  );
+  if (topbar) {
+    const r = topbar.getBoundingClientRect();
+    if (r.height > 0 && r.top <= 12 && r.bottom > 0 && r.bottom < 120) {
+      inset = Math.max(inset, Math.ceil(r.bottom) + 8);
+    }
+  }
+  return inset;
+}
 function UiSelect({
   id,
   value,
@@ -25094,6 +25159,7 @@ function UiSelect({
   const [open2, setOpen] = (0, import_react4.useState)(false);
   const [activeIndex, setActiveIndex] = (0, import_react4.useState)(-1);
   const [menuPos, setMenuPos] = (0, import_react4.useState)(null);
+  const [inheritedTheme, setInheritedTheme] = (0, import_react4.useState)(void 0);
   const wrapRef = (0, import_react4.useRef)(null);
   const triggerRef = (0, import_react4.useRef)(null);
   const listRef = (0, import_react4.useRef)(null);
@@ -25130,38 +25196,57 @@ function UiSelect({
     const btn = triggerRef.current;
     if (!btn || typeof window === "undefined") return;
     const rect = btn.getBoundingClientRect();
-    const viewportW = window.innerWidth;
-    const viewportH = window.innerHeight;
+    const viewportW = Math.max(160, Math.round(window.innerWidth));
+    const viewportH = Math.max(120, Math.round(window.innerHeight));
     const margin = 8;
+    const topInset = detectSelectTopSafeInset(margin);
     const gap = 4;
     const spaceBelow = viewportH - rect.bottom - margin - gap;
-    const spaceAbove = rect.top - margin - gap;
+    const spaceAbove = rect.top - topInset - gap;
     const preferredMax = 248;
-    const placement = spaceBelow < 160 && spaceAbove > spaceBelow ? "above" : "below";
-    const availHeight = placement === "below" ? spaceBelow : spaceAbove;
-    const maxHeight = Math.max(110, Math.min(preferredMax, Math.floor(availHeight)));
-    const minWidth = Math.max(Math.round(rect.width), 160);
-    const maxMenuW = Math.min(340, viewportW - margin * 2);
-    let left = align === "right" ? rect.right - Math.min(minWidth, maxMenuW) : rect.left;
-    left = Math.max(margin, Math.min(left, viewportW - minWidth - margin));
+    const estimatedHeight = Math.min(preferredMax, Math.max(1, options.length) * 34 + 14);
+    const flipThreshold = Math.min(180, estimatedHeight);
+    const placement = spaceBelow < flipThreshold && spaceAbove > spaceBelow ? "above" : "below";
+    const maxMenuW = Math.max(120, Math.min(340, viewportW - margin * 2));
+    const minWidth = Math.min(Math.max(Math.round(rect.width), 160), maxMenuW);
+    const maxLeft = Math.max(margin, viewportW - minWidth - margin);
+    let left = align === "right" ? rect.right - minWidth : rect.left;
+    left = Math.round(Math.max(margin, Math.min(left, maxLeft)));
+    const maxWidth = Math.max(minWidth, Math.min(maxMenuW, viewportW - left - margin));
+    const minComfortableH = Math.min(48, Math.max(36, viewportH - topInset - margin));
     if (placement === "below") {
+      const rawTop = Math.round(rect.bottom + gap);
+      const maxTop = Math.max(topInset, viewportH - margin - minComfortableH);
+      const top = Math.max(topInset, Math.min(rawTop, maxTop));
+      const maxHeight = Math.min(preferredMax, Math.max(minComfortableH, viewportH - top - margin));
       setMenuPos({
-        top: Math.round(rect.bottom + gap),
-        left: Math.round(left),
-        minWidth: Math.min(minWidth, maxMenuW),
+        top,
+        left,
+        minWidth,
+        maxWidth,
         maxHeight,
         placement
       });
     } else {
+      const rawBottom = Math.round(viewportH - rect.top + gap);
+      const maxBottom = Math.max(margin, viewportH - topInset - minComfortableH);
+      const bottom = Math.max(margin, Math.min(rawBottom, maxBottom));
+      const maxHeight = Math.min(
+        preferredMax,
+        Math.max(minComfortableH, viewportH - bottom - topInset)
+      );
       setMenuPos({
-        bottom: Math.round(viewportH - rect.top + gap),
-        left: Math.round(left),
-        minWidth: Math.min(minWidth, maxMenuW),
+        bottom,
+        left,
+        minWidth,
+        maxWidth,
         maxHeight,
         placement
       });
     }
-  }, [align]);
+    const theme = wrapRef.current?.closest("[data-theme]")?.getAttribute("data-theme") || void 0;
+    setInheritedTheme(theme);
+  }, [align, options.length]);
   const closeMenu = (0, import_react4.useCallback)((restoreFocus = false) => {
     setOpen(false);
     if (restoreFocus) {
@@ -25176,13 +25261,36 @@ function UiSelect({
     setActiveIndex(selectedIdx >= 0 ? selectedIdx : firstEnabled);
     setOpen(true);
   }, [computePosition, disabled, options, value]);
-  (0, import_react4.useEffect)(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!open2) return void 0;
     computePosition();
-    const onPointerDown = (event) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target)) {
-        closeMenu(false);
+    const onScrollOrResize = (event) => {
+      if (listRef.current && event.target instanceof Node && listRef.current.contains(event.target)) {
+        return;
       }
+      computePosition();
+    };
+    window.addEventListener("resize", onScrollOrResize);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    let ro = null;
+    if (triggerRef.current && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => computePosition());
+      ro.observe(triggerRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", onScrollOrResize);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      ro?.disconnect();
+    };
+  }, [open2, computePosition]);
+  (0, import_react4.useEffect)(() => {
+    if (!open2) return void 0;
+    const onPointerDown = (event) => {
+      const target = event.target;
+      if (!target) return;
+      if (wrapRef.current?.contains(target)) return;
+      if (listRef.current?.contains(target)) return;
+      closeMenu(false);
     };
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
@@ -25191,23 +25299,13 @@ function UiSelect({
         closeMenu(true);
       }
     };
-    const onScrollOrResize = (event) => {
-      if (listRef.current && event.target instanceof Node && listRef.current.contains(event.target)) {
-        return;
-      }
-      computePosition();
-    };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("resize", onScrollOrResize);
-    window.addEventListener("scroll", onScrollOrResize, true);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("resize", onScrollOrResize);
-      window.removeEventListener("scroll", onScrollOrResize, true);
     };
-  }, [open2, computePosition, closeMenu]);
+  }, [open2, closeMenu]);
   (0, import_react4.useEffect)(() => {
     if (!open2 || activeIndex < 0 || !listRef.current) return;
     const el = listRef.current.querySelector(`[data-option-index="${activeIndex}"]`);
@@ -25289,56 +25387,64 @@ function UiSelect({
         ]
       }
     ),
-    open2 && menuPos && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-      "div",
-      {
-        ref: listRef,
-        id: listboxId,
-        role: "listbox",
-        "aria-label": ariaLabel,
-        className: "dsh-app-center-ui-select-menu",
-        "data-placement": menuPos.placement,
-        style: {
-          top: menuPos.top !== void 0 ? `${menuPos.top}px` : void 0,
-          bottom: menuPos.bottom !== void 0 ? `${menuPos.bottom}px` : void 0,
-          left: `${menuPos.left}px`,
-          minWidth: `${menuPos.minWidth}px`,
-          maxHeight: `${menuPos.maxHeight}px`
-        },
-        children: groupedEntries.map((group, gIdx) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-app-center-ui-select-group", children: [
-          group.label && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-app-center-ui-select-group-label", role: "presentation", children: group.label }),
-          group.items.map(({ opt, flatIndex }) => {
-            const isSelected = opt.value === value;
-            const isActive = flatIndex === activeIndex;
-            return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-              "button",
-              {
-                type: "button",
-                role: "option",
-                "aria-selected": isSelected,
-                disabled: opt.disabled,
-                "data-option-index": flatIndex,
-                "data-selected": isSelected ? "true" : void 0,
-                "data-active": isActive ? "true" : void 0,
-                className: "dsh-app-center-ui-select-option",
-                onMouseEnter: () => {
-                  if (!opt.disabled) setActiveIndex(flatIndex);
+    open2 && menuPos && (() => {
+      const dialogHost = wrapRef.current?.closest("dialog[open]") ?? null;
+      const portalTarget = dialogHost ?? (typeof document !== "undefined" ? document.body : null);
+      const isPortaled = Boolean(portalTarget);
+      const menuEl = /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "div",
+        {
+          ref: listRef,
+          id: listboxId,
+          role: "listbox",
+          "aria-label": ariaLabel,
+          className: isPortaled ? "dsh-app-center-ui-select-menu dsh-app-center-ui-select-menu-portaled" : "dsh-app-center-ui-select-menu",
+          "data-theme": isPortaled ? inheritedTheme : void 0,
+          "data-placement": menuPos.placement,
+          style: {
+            top: menuPos.top !== void 0 ? `${menuPos.top}px` : void 0,
+            bottom: menuPos.bottom !== void 0 ? `${menuPos.bottom}px` : void 0,
+            left: `${menuPos.left}px`,
+            minWidth: `${menuPos.minWidth}px`,
+            maxWidth: `${menuPos.maxWidth}px`,
+            maxHeight: `${menuPos.maxHeight}px`
+          },
+          children: groupedEntries.map((group, gIdx) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dsh-app-center-ui-select-group", children: [
+            group.label && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dsh-app-center-ui-select-group-label", role: "presentation", children: group.label }),
+            group.items.map(({ opt, flatIndex }) => {
+              const isSelected = opt.value === value;
+              const isActive = flatIndex === activeIndex;
+              return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "option",
+                  "aria-selected": isSelected,
+                  disabled: opt.disabled,
+                  "data-option-index": flatIndex,
+                  "data-selected": isSelected ? "true" : void 0,
+                  "data-active": isActive ? "true" : void 0,
+                  className: "dsh-app-center-ui-select-option",
+                  onMouseEnter: () => {
+                    if (!opt.disabled) setActiveIndex(flatIndex);
+                  },
+                  onClick: () => handleSelectOption(opt),
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-app-center-ui-select-option-main", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-app-center-ui-select-option-label", children: opt.label }),
+                      opt.description && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-app-center-ui-select-option-desc", children: opt.description })
+                    ] }),
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-app-center-ui-select-option-check", "aria-hidden": "true", children: isSelected ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(CheckIcon, { size: 13 }) : null })
+                  ]
                 },
-                onClick: () => handleSelectOption(opt),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dsh-app-center-ui-select-option-main", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-app-center-ui-select-option-label", children: opt.label }),
-                    opt.description && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-app-center-ui-select-option-desc", children: opt.description })
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dsh-app-center-ui-select-option-check", "aria-hidden": "true", children: isSelected ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(CheckIcon, { size: 13 }) : null })
-                ]
-              },
-              `${opt.value}:${flatIndex}`
-            );
-          })
-        ] }, group.label ?? `ungrouped-${gIdx}`))
-      }
-    )
+                `${opt.value}:${flatIndex}`
+              );
+            })
+          ] }, group.label ?? `ungrouped-${gIdx}`))
+        }
+      );
+      return portalTarget ? (0, import_react_dom.createPortal)(menuEl, portalTarget) : menuEl;
+    })()
   ] });
 }
 function UiSwitch({ checked, disabled = false, ariaLabel, onChange }) {
@@ -26007,6 +26113,12 @@ function createAppCenterApi(ctx, hooks) {
     dismissPendingUpgrade: (appId) => invokeRemote(ctx, "appCenterApps", "dismissPendingUpgrade", [
       { appId }
     ]),
+    generateSmartRecommendations: (input2) => invokeRemote(
+      ctx,
+      "appCenterApps",
+      "generateSmartRecommendations",
+      [input2 ?? {}]
+    ),
     // ---- appCenterCapabilities ----
     listCapabilityCatalog: (input2) => invokeRemote(
       ctx,
@@ -26504,7 +26616,10 @@ function resolveAppIconUrl(app) {
 // src/client/styles.ts
 var CSS = `
 .dsh-app-center-page,
-.dsh-app-center-dialog {
+.dsh-app-center-dialog,
+.dsh-app-center-model-menu-portaled,
+.dsh-app-center-ui-select-menu-portaled,
+.dsh-app-center-popover-menu-portaled {
   /* ---- Exact Real DSH 0.4.0-rc.1 Host Token Mapping ---- */
   --ui-bg-canvas: var(--dsw-alias-bg-base);
   --ui-bg-base: var(--dsw-alias-bg-layer-1);
@@ -26512,11 +26627,18 @@ var CSS = `
   --ui-bg-muted: color-mix(in srgb, var(--dsw-alias-bg-module-platform) 76%, var(--dsw-alias-border-l2));
   --ui-bg-hover: var(--dsw-alias-interactive-bg-hover);
   --ui-bg-selected: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-bg-module-platform));
+  --ui-bg-active: var(--ui-bg-selected);
 
   --ui-ink-1: var(--dsw-alias-label-primary);
   --ui-ink-2: var(--dsw-alias-label-secondary);
   --ui-ink-3: var(--dsw-alias-label-tertiary);
   --ui-ink-4: var(--dsw-alias-label-quaternary, var(--dsw-alias-label-tertiary));
+  --ui-ink-muted: var(--ui-ink-3);
+
+  /* Borderless Frameless Scrollbar Tokens */
+  --ui-scrollbar-thumb: color-mix(in srgb, var(--ui-ink-3) 30%, transparent);
+  --ui-scrollbar-thumb-hover: color-mix(in srgb, var(--ui-ink-3) 48%, transparent);
+  --ui-scrollbar-thumb-active: color-mix(in srgb, var(--ui-ink-3) 64%, transparent);
 
   --ui-line-hairline: var(--dsw-alias-border-l1);
   --ui-line-1: var(--dsw-alias-border-l2);
@@ -26551,10 +26673,12 @@ var CSS = `
   --ui-tray-pad: 5px;
 
   /* ---- Critically Damped Motion (ZERO bounce / overshoot) ---- */
-  --ui-dur-fast: 110ms;
-  --ui-dur: 160ms;
+  --ui-dur-fast: 140ms;
+  --ui-dur-base: 180ms;
+  --ui-dur: var(--ui-dur-base);
   --ui-dur-collapse: 230ms;
-  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* ---- Ambient Shadow Rings (Calm Hairline Production Depth) ---- */
   --ui-shadow-xs: 0 1px 2px color-mix(in srgb, var(--ui-ink-1) 3%, transparent);
@@ -26562,6 +26686,117 @@ var CSS = `
   --ui-shadow-card-hover: 0 0 0 1px var(--ui-line-1), 0 10px 26px -12px color-mix(in srgb, var(--ui-ink-1) 13%, transparent);
   --ui-shadow-composer: 0 4px 18px -6px color-mix(in srgb, var(--ui-ink-1) 7%, transparent), 0 1px 3px color-mix(in srgb, var(--ui-ink-1) 4%, transparent);
   --ui-shadow-composer-focus: 0 0 0 1px var(--ui-accent), 0 0 0 3.5px var(--ui-accent-soft), 0 6px 22px -6px color-mix(in srgb, var(--ui-ink-1) 10%, transparent);
+}
+
+/* ---- Scoped Borderless Frameless Scrollbars (App Center & Portaled Popovers) ---- */
+
+.dsh-app-center-page,
+.dsh-app-center-page *,
+.dsh-app-center-dialog,
+.dsh-app-center-dialog *,
+.dui-root.dui-trigger-popover-portaled,
+.dui-root.dui-trigger-popover-portaled *,
+.dui-root.dui-history-drawer-portaled,
+.dui-root.dui-history-drawer-portaled *,
+.dui-root.dui-ui-select-menu-portaled,
+.dui-root.dui-ui-select-menu-portaled *,
+.dui-root.dui-model-popover-portaled,
+.dui-root.dui-model-popover-portaled * {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.dsh-app-center-page *:hover,
+.dsh-app-center-page *:focus-within,
+.dsh-app-center-dialog *:hover,
+.dsh-app-center-dialog *:focus-within,
+.dui-root.dui-trigger-popover-portaled *:hover,
+.dui-root.dui-history-drawer-portaled *:hover,
+.dui-root.dui-ui-select-menu-portaled *:hover,
+.dui-root.dui-model-popover-portaled *:hover {
+  scrollbar-color: var(--ui-scrollbar-thumb, color-mix(in srgb, var(--dsw-alias-label-tertiary) 30%, transparent)) transparent;
+}
+
+.dsh-app-center-page *::-webkit-scrollbar,
+.dsh-app-center-dialog *::-webkit-scrollbar,
+.dui-root.dui-trigger-popover-portaled *::-webkit-scrollbar,
+.dui-root.dui-history-drawer-portaled *::-webkit-scrollbar,
+.dui-root.dui-ui-select-menu-portaled *::-webkit-scrollbar,
+.dui-root.dui-model-popover-portaled *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+  background: transparent;
+}
+
+.dsh-app-center-page *::-webkit-scrollbar-track,
+.dsh-app-center-page *::-webkit-scrollbar-track-piece,
+.dsh-app-center-dialog *::-webkit-scrollbar-track,
+.dsh-app-center-dialog *::-webkit-scrollbar-track-piece,
+.dui-root.dui-trigger-popover-portaled *::-webkit-scrollbar-track,
+.dui-root.dui-history-drawer-portaled *::-webkit-scrollbar-track,
+.dui-root.dui-ui-select-menu-portaled *::-webkit-scrollbar-track,
+.dui-root.dui-model-popover-portaled *::-webkit-scrollbar-track {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.dsh-app-center-page *::-webkit-scrollbar-corner,
+.dsh-app-center-dialog *::-webkit-scrollbar-corner,
+.dui-root.dui-trigger-popover-portaled *::-webkit-scrollbar-corner,
+.dui-root.dui-history-drawer-portaled *::-webkit-scrollbar-corner,
+.dui-root.dui-ui-select-menu-portaled *::-webkit-scrollbar-corner,
+.dui-root.dui-model-popover-portaled *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.dsh-app-center-page *::-webkit-scrollbar-button,
+.dsh-app-center-dialog *::-webkit-scrollbar-button,
+.dui-root.dui-trigger-popover-portaled *::-webkit-scrollbar-button,
+.dui-root.dui-history-drawer-portaled *::-webkit-scrollbar-button,
+.dui-root.dui-ui-select-menu-portaled *::-webkit-scrollbar-button,
+.dui-root.dui-model-popover-portaled *::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.dsh-app-center-page *::-webkit-scrollbar-thumb,
+.dsh-app-center-dialog *::-webkit-scrollbar-thumb,
+.dui-root.dui-trigger-popover-portaled *::-webkit-scrollbar-thumb,
+.dui-root.dui-history-drawer-portaled *::-webkit-scrollbar-thumb,
+.dui-root.dui-ui-select-menu-portaled *::-webkit-scrollbar-thumb,
+.dui-root.dui-model-popover-portaled *::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+  transition: background-color 160ms var(--ui-ease);
+}
+
+.dsh-app-center-page *:hover::-webkit-scrollbar-thumb,
+.dsh-app-center-page *:focus-within::-webkit-scrollbar-thumb,
+.dsh-app-center-dialog *:hover::-webkit-scrollbar-thumb,
+.dsh-app-center-dialog *:focus-within::-webkit-scrollbar-thumb,
+.dui-root.dui-trigger-popover-portaled *:hover::-webkit-scrollbar-thumb,
+.dui-root.dui-history-drawer-portaled *:hover::-webkit-scrollbar-thumb,
+.dui-root.dui-ui-select-menu-portaled *:hover::-webkit-scrollbar-thumb,
+.dui-root.dui-model-popover-portaled *:hover::-webkit-scrollbar-thumb {
+  background-color: var(--ui-scrollbar-thumb, color-mix(in srgb, var(--dsw-alias-label-tertiary) 30%, transparent));
+}
+
+.dsh-app-center-page *::-webkit-scrollbar-thumb:hover,
+.dsh-app-center-dialog *::-webkit-scrollbar-thumb:hover,
+.dui-root.dui-trigger-popover-portaled *::-webkit-scrollbar-thumb:hover,
+.dui-root.dui-history-drawer-portaled *::-webkit-scrollbar-thumb:hover,
+.dui-root.dui-ui-select-menu-portaled *::-webkit-scrollbar-thumb:hover,
+.dui-root.dui-model-popover-portaled *::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ui-scrollbar-thumb-hover, color-mix(in srgb, var(--dsw-alias-label-tertiary) 48%, transparent));
+}
+
+.dsh-app-center-page *::-webkit-scrollbar-thumb:active,
+.dsh-app-center-dialog *::-webkit-scrollbar-thumb:active {
+  background-color: var(--ui-scrollbar-thumb-active, color-mix(in srgb, var(--dsw-alias-label-tertiary) 64%, transparent));
 }
 
 /* ---- Full-Bleed Borderless Shell ---- */
@@ -26640,7 +26875,7 @@ var CSS = `
   letter-spacing: 0;
 }
 
-/* ---- Full-Bleed Borderless Top Bar (52px + macOS frame clearance) ---- */
+/* ---- Full-Bleed Borderless Top Bar (Unified 44px + macOS frame clearance) ---- */
 
 .dsh-app-center-topbar {
   flex: none;
@@ -26649,8 +26884,8 @@ var CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: calc(52px + var(--dsh-frame-top-clearance, 0px));
-  padding: var(--dsh-frame-top-clearance, 0px) clamp(18px, 3vw, 28px) 0;
+  min-height: calc(44px + var(--dsh-frame-top-clearance, 0px));
+  padding: var(--dsh-frame-top-clearance, 0px) clamp(16px, 2.5vw, 24px) 0;
   border-bottom: 1px solid var(--ui-line-hairline);
   background: var(--ui-bg-base);
 }
@@ -26992,7 +27227,16 @@ var CSS = `
   cursor: pointer;
   color: var(--ui-ink-1);
   background: transparent;
-  transition: background-color var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease, opacity var(--ui-dur-fast) ease, box-shadow var(--ui-dur-fast) ease;
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease),
+    opacity var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+.dsh-app-center-button:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .dsh-app-center-button:disabled {
@@ -28409,6 +28653,15 @@ var CSS = `
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  font-family: var(--dsw-font-family, inherit);
+  color: var(--ui-ink-1);
+}
+
+.dsh-app-center-popover-menu-portaled {
+  position: fixed;
+  z-index: 99999;
 }
 
 .dsh-app-center-menu-item {
@@ -30229,19 +30482,31 @@ var CSS = `
   z-index: 60;
   min-width: 240px;
   max-width: min(360px, calc(100vw - 32px));
-  max-height: min(340px, calc(100vh - 96px));
+  max-height: min(360px, calc(100vh - 64px));
   display: flex;
   flex-direction: column;
-  padding: 4px;
-  border: 0;
+  padding: 5px;
+  border: 1px solid var(--ui-line-1);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-lg, 12px);
   background: var(--ui-bg-base);
   box-shadow: var(--dsw-elevation-prominent, var(--ui-shadow-card-hover));
   color: var(--ui-ink-1);
+  box-sizing: border-box;
+  font-family: var(--dsw-font-family, inherit);
+  overflow: hidden;
 }
 
-.dsh-app-center-model-menu[data-placement='down'] {
+.dsh-app-center-model-menu-portaled {
+  position: fixed;
+  z-index: 99999;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  max-width: calc(100vw - 16px);
+}
+
+.dsh-app-center-model-menu[data-placement='down']:not(.dsh-app-center-model-menu-portaled) {
   bottom: auto;
   top: calc(100% + 6px);
 }
@@ -30380,7 +30645,55 @@ var CSS = `
   flex: 0 0 14px;
   display: grid;
   place-items: center;
+  color: var(--ui-accent);
+}
+
+.dsh-app-center-model-effort-section {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 7px 6px 4px;
+  border-top: 1px solid var(--ui-line-hairline);
+}
+
+.dsh-app-center-model-effort-title {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-ink-3);
+}
+
+.dsh-app-center-model-effort-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dsh-app-center-model-effort-pill {
+  appearance: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--ui-line-hairline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.dsh-app-center-model-effort-pill:hover:not(:disabled) {
+  background: var(--ui-bg-hover);
   color: var(--ui-ink-1);
+}
+
+.dsh-app-center-model-effort-pill[data-active='true'] {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
 }
 
 .dsh-app-center-model-status,
@@ -30985,7 +31298,7 @@ var CSS = `
   position: absolute;
   top: 0;
   right: 0;
-  z-index: 5;
+  z-index: 20;
   height: 44px;
   box-sizing: border-box;
   display: inline-flex;
@@ -32353,12 +32666,18 @@ var CSS = `
   border-radius: var(--ui-radius-md);
   border: 1px solid var(--ui-line-1);
   background: var(--ui-bg-base);
+  color: var(--ui-ink-1);
+  font-family: var(--dsw-font-family, inherit);
   box-shadow:
     0 12px 28px -8px color-mix(in srgb, var(--ui-ink-1) 16%, transparent),
     0 2px 6px color-mix(in srgb, var(--ui-ink-1) 6%, transparent);
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.dsh-app-center-ui-select-menu-portaled {
+  z-index: 99999;
 }
 
 .dsh-app-center-ui-select-group {
@@ -34132,8 +34451,10 @@ var CSS = `
   --dui-ease: var(--ui-ease);
   --dui-bg-canvas: var(--ui-bg-canvas);
   --dui-bg-base: var(--ui-bg-base);
+  --dui-bg-sidebar: var(--ui-bg-subtle);
   --dui-bg-subtle: var(--ui-bg-subtle);
   --dui-bg-muted: var(--ui-bg-muted);
+  --dui-topbar-h: var(--dsh-topbar-height, 44px);
   --dui-bg-hover: var(--ui-bg-hover);
   --dui-bg-selected: var(--ui-bg-selected);
   --dui-bg-bubble: var(--dsw-specific-bubble, var(--ui-bg-subtle));
@@ -34989,6 +35310,33 @@ var CSS = `
 .dsh-app-center-page .dui-md-math-block { overflow-x: auto; padding: 8px 12px; border-radius: var(--dui-radius-md); background: var(--dui-bg-subtle); text-align: center; }
 .dsh-app-center-page .dui-md-math-inline { display: inline-block; vertical-align: baseline; }
 .dsh-app-center-page .dui-md-katex { display: inline-block; max-width: 100%; }
+.dsh-app-center-page .dui-md-figure { margin: 4px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; max-width: 100%; }
+.dsh-app-center-page .dui-md-figure-frame { position: relative; display: inline-flex; align-items: center; justify-content: center; max-width: 100%; min-width: 120px; min-height: 88px; border-radius: var(--dui-radius-md); background: var(--dui-bg-subtle); box-shadow: inset 0 0 0 1px var(--dui-line-hairline); overflow: hidden; transition: box-shadow var(--dui-dur-fast) var(--dui-ease); }
+.dsh-app-center-page .dui-md-figure-frame[data-loaded='true'] { min-width: 0; min-height: 0; background: var(--dui-bg-base); }
+.dsh-app-center-page .dui-md-figure-frame[data-interactive='true'] { cursor: zoom-in; }
+.dsh-app-center-page .dui-md-figure-frame[data-interactive='true']:hover { box-shadow: inset 0 0 0 1px var(--dui-line-2); }
+.dsh-app-center-page .dui-md-img-skeleton { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dui-ink-4); background: var(--dui-bg-subtle); }
+.dsh-app-center-page .dui-md-img { display: block; max-width: 100%; max-height: 460px; width: auto; height: auto; object-fit: contain; opacity: 0; transition: opacity var(--dui-dur) var(--dui-ease); }
+.dsh-app-center-page .dui-md-img[data-loaded='true'] { opacity: 1; }
+.dsh-app-center-page .dui-md-figcaption { font-size: 12px; line-height: 17px; color: var(--dui-ink-3); max-width: 100%; word-break: break-word; }
+.dsh-app-center-page .dui-md-img-inline-wrap { display: inline-flex; align-items: center; vertical-align: middle; max-width: 100%; }
+.dsh-app-center-page .dui-md-img-inline { display: inline-block; max-width: 100%; max-height: 220px; width: auto; height: auto; object-fit: contain; border-radius: var(--dui-radius-sm); box-shadow: 0 0 0 1px var(--dui-line-hairline); vertical-align: middle; cursor: zoom-in; }
+.dsh-app-center-page .dui-md-img-link .dui-md-img-inline { cursor: pointer; }
+.dsh-app-center-page .dui-md-img-inline-skeleton { display: inline-block; width: 28px; height: 20px; border-radius: var(--dui-radius-xs); background: var(--dui-bg-subtle); box-shadow: inset 0 0 0 1px var(--dui-line-hairline); }
+.dsh-app-center-page .dui-md-img-fallback { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 11px; border-radius: var(--dui-radius-md); background: var(--dui-bg-subtle); box-shadow: inset 0 0 0 1px var(--dui-line-hairline); color: var(--dui-ink-3); font-size: 12px; line-height: 17px; }
+.dsh-app-center-page .dui-md-img-fallback-inline { padding: 2px 7px; gap: 5px; border-radius: var(--dui-radius-xs); vertical-align: middle; }
+.dsh-app-center-page .dui-md-img-fallback-icon { flex: none; color: var(--dui-ink-3); }
+.dsh-app-center-page .dui-md-img-fallback-copy { display: flex; flex-direction: column; min-width: 0; }
+.dsh-app-center-page .dui-md-img-fallback-text { color: var(--dui-ink-2); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-app-center-page .dui-md-img-fallback-sub { font-size: 11px; color: var(--dui-ink-3); }
+.dsh-app-center-page .dui-md-img-retry { flex: none; margin-left: 4px; }
+.dui-root.dui-img-lightbox { position: fixed; inset: 0; z-index: 2200; display: flex; align-items: center; justify-content: center; padding: 20px; background: color-mix(in srgb, var(--dsw-alias-label-primary) 54%, transparent); }
+.dui-root.dui-img-lightbox .dui-img-lightbox-panel { max-width: min(92vw, 1120px); max-height: 90vh; display: flex; flex-direction: column; border-radius: 12px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); box-shadow: 0 0 0 1px var(--dsw-alias-border-l2), 0 18px 46px -8px color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent); overflow: hidden; }
+.dui-root.dui-img-lightbox .dui-img-lightbox-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; padding: 0 12px 0 14px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); }
+.dui-root.dui-img-lightbox .dui-img-lightbox-title { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dui-root.dui-img-lightbox .dui-img-lightbox-actions { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.dui-root.dui-img-lightbox .dui-img-lightbox-stage { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; align-items: center; justify-content: center; background: var(--dsw-alias-bg-base); }
+.dui-root.dui-img-lightbox .dui-img-lightbox-img { display: block; max-width: 100%; max-height: calc(90vh - 80px); width: auto; height: auto; object-fit: contain; border-radius: 8px; }
 .dsh-app-center-page .dui-visual-skeleton-inner { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .dsh-app-center-page .dui-visual-skeleton-row { display: flex; align-items: center; gap: 8px; }
 .dsh-app-center-page .dui-visual-skeleton-label { font-size: 12.5px; font-weight: 500; color: var(--dui-ink-2); }
@@ -36998,24 +37346,560 @@ var CSS = `
   grid-template-rows: 0fr;
   opacity: 0;
   pointer-events: none;
+  visibility: hidden;
   margin-top: -8px;
   transition:
     grid-template-rows var(--ui-dur-collapse) var(--ui-ease),
     opacity var(--ui-dur) var(--ui-ease),
-    margin-top var(--ui-dur-collapse) var(--ui-ease);
+    margin-top var(--ui-dur-collapse) var(--ui-ease),
+    visibility 0s linear var(--ui-dur-collapse);
 }
 
 .dsh-app-center-smart-recs-collapse[data-open='true'] {
   grid-template-rows: 1fr;
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
   margin-top: -2px;
+  transition:
+    grid-template-rows var(--ui-dur-collapse) var(--ui-ease),
+    opacity var(--ui-dur) var(--ui-ease),
+    margin-top var(--ui-dur-collapse) var(--ui-ease),
+    visibility 0s linear 0s;
 }
 
 .dsh-app-center-smart-recs-inner {
   min-height: 0;
   overflow: hidden;
+  padding: 0;
+}
+
+.dsh-app-center-smart-recs-collapse[data-open='true'] .dsh-app-center-smart-recs-inner {
   padding: 1px;
+}
+
+/* Unified UiBadge & UiRecommendationGrid / UiRecommendationCard inside App Center */
+.dsh-app-center-page .dui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--dui-bg-subtle);
+  color: var(--dui-ink-2);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-app-center-page .dui-badge-sm {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+.dsh-app-center-page .dui-badge-md {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.dsh-app-center-page .dui-badge[data-tone='accent'] {
+  background: var(--dui-accent-soft);
+  color: var(--dui-accent);
+}
+
+.dsh-app-center-page .dui-badge[data-tone='success'] {
+  background: var(--dui-success-soft);
+  color: var(--dui-success);
+}
+
+.dsh-app-center-page .dui-badge[data-tone='warning'] {
+  background: var(--dui-warn-soft);
+  color: var(--dui-warn);
+}
+
+.dsh-app-center-page .dui-badge[data-tone='danger'] {
+  background: var(--dui-danger-soft);
+  color: var(--dui-danger);
+}
+
+.dsh-app-center-page .dui-badge-text {
+  white-space: nowrap;
+}
+
+.dsh-app-center-page .dui-rec-section {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: var(--ui-radius-xl);
+  background: color-mix(in srgb, var(--ui-bg-subtle) 68%, var(--ui-bg-base));
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline);
+}
+
+.dsh-app-center-page .dui-rec-section-compact {
+  padding: 11px 12px 12px;
+  gap: 9px;
+  border-radius: 14px;
+}
+
+.dsh-app-center-page .dui-rec-section[data-variant='list'] {
+  padding: 0;
+  gap: 6px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dsh-app-center-page .dui-rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.dsh-app-center-page .dui-rec-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.dsh-app-center-page .dui-rec-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.dsh-app-center-page .dui-rec-title-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dui-accent);
+  flex-shrink: 0;
+}
+
+.dsh-app-center-page .dui-rec-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--dui-ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.dsh-app-center-page .dui-rec-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--dui-line-hairline);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 1;
+}
+
+.dsh-app-center-page .dui-rec-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.dsh-app-center-page .dui-rec-tab {
+  appearance: none;
+  border: 0;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dui-ink-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease);
+}
+
+@media (hover: hover) {
+  .dsh-app-center-page .dui-rec-tab:hover:not(:disabled):not([data-active='true']) {
+    background: var(--dui-bg-hover);
+    color: var(--dui-ink-1);
+  }
+}
+
+.dsh-app-center-page .dui-rec-tab[data-active='true'] {
+  background: var(--dui-bg-selected);
+  color: var(--dui-ink-1);
+}
+
+.dsh-app-center-page .dui-rec-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dsh-app-center-page .dui-rec-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.dsh-app-center-page .dui-rec-refresh-btn {
+  appearance: none;
+  border: 0;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--dui-ink-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+@media (hover: hover) {
+  .dsh-app-center-page .dui-rec-refresh-btn:hover:not(:disabled) {
+    background: var(--dui-bg-hover);
+    color: var(--dui-ink-1);
+  }
+}
+
+.dsh-app-center-page .dui-rec-refresh-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.dsh-app-center-page .dui-rec-refresh-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.dsh-app-center-page .dui-rec-close-btn {
+  appearance: none;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--dui-ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease);
+}
+
+@media (hover: hover) {
+  .dsh-app-center-page .dui-rec-close-btn:hover {
+    background: var(--dui-bg-hover);
+    color: var(--dui-ink-1);
+  }
+}
+
+.dsh-app-center-page .dui-rec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@container (max-width: 520px) {
+  .dsh-app-center-page .dui-rec-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dsh-app-center-page .dui-rec-card {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 13px;
+  border-radius: var(--ui-radius-lg);
+  background: var(--dui-bg-base);
+  box-shadow: inset 0 0 0 1px var(--ui-line-hairline), var(--ui-shadow-xs);
+  color: var(--dui-ink-1);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  cursor: pointer;
+  transition:
+    box-shadow 150ms var(--ui-ease),
+    background-color 150ms var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+@media (hover: hover) {
+  .dsh-app-center-page .dui-rec-card:hover:not(:disabled) {
+    box-shadow:
+      inset 0 0 0 1px var(--ui-line-2),
+      0 4px 14px -6px color-mix(in srgb, var(--ui-ink-1) 10%, transparent);
+  }
+  .dsh-app-center-page .dui-rec-card:hover:not(:disabled) .dui-rec-card-cta {
+    color: var(--dui-accent);
+  }
+  .dsh-app-center-page .dui-rec-card:hover:not(:disabled) .dui-rec-card-cta-arrow {
+    transform: translateX(2px);
+  }
+  .dsh-app-center-page .dui-rec-card:hover:not(:disabled) .dui-rec-card-arrow {
+    opacity: 1;
+    color: var(--dui-accent);
+    transform: translateX(0);
+  }
+}
+
+.dsh-app-center-page .dui-rec-card:active:not(:disabled) {
+  transform: scale(0.992);
+}
+
+.dsh-app-center-page .dui-rec-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dsh-app-center-page .dui-rec-card-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--dui-bg-subtle);
+  color: var(--dui-ink-2);
+}
+
+.dsh-app-center-page .dui-rec-card-icon[data-tone='accent'] {
+  background: var(--dui-accent-soft);
+  color: var(--dui-accent);
+}
+
+.dsh-app-center-page .dui-rec-card-icon[data-tone='success'] {
+  background: var(--dui-success-soft);
+  color: var(--dui-success);
+}
+
+.dsh-app-center-page .dui-rec-card-icon[data-tone='warning'] {
+  background: var(--dui-warn-soft);
+  color: var(--dui-warn);
+}
+
+.dsh-app-center-page .dui-rec-card-icon[data-tone='danger'] {
+  background: var(--dui-danger-soft);
+  color: var(--dui-danger);
+}
+
+.dsh-app-center-page .dui-rec-card-category-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--dui-ink-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dsh-app-center-page .dui-rec-card-chip {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dui-bg-subtle);
+  color: var(--dui-ink-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 130px;
+  margin-left: auto;
+}
+
+.dsh-app-center-page .dui-rec-card-arrow {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--dui-ink-3);
+  opacity: 0;
+  transform: translateX(-3px);
+  flex-shrink: 0;
+  transition:
+    opacity var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.dsh-app-center-page .dui-rec-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dsh-app-center-page .dui-rec-card-title {
+  font-size: 13px;
+  font-weight: 580;
+  line-height: 18px;
+  color: var(--dui-ink-1);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dsh-app-center-page .dui-rec-card-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dui-ink-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dsh-app-center-page .dui-rec-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  margin-top: auto;
+  min-width: 0;
+}
+
+.dsh-app-center-page .dui-rec-card-meta {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dui-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.dsh-app-center-page .dui-rec-card-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--dui-ink-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color var(--ui-dur-fast) var(--ui-ease);
+}
+
+.dsh-app-center-page .dui-rec-card-cta-arrow {
+  display: inline-flex;
+  align-items: center;
+  transition: transform var(--ui-dur-fast) var(--ui-ease);
+}
+
+@keyframes dsh-app-center-rec-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.dsh-app-center-page .dui-rec-skeleton {
+  padding: 11px 12px;
+  border-radius: var(--ui-radius-lg);
+  background: var(--dui-bg-base);
+  box-shadow: var(--ui-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 104px;
+}
+
+.dsh-app-center-page .dui-rec-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dsh-app-center-page .dui-rec-skeleton-icon,
+.dsh-app-center-page .dui-rec-skeleton-pill,
+.dsh-app-center-page .dui-rec-skeleton-title,
+.dsh-app-center-page .dui-rec-skeleton-line,
+.dsh-app-center-page .dui-rec-skeleton-foot {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--dui-bg-subtle) 25%,
+    var(--dui-bg-muted) 50%,
+    var(--dui-bg-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: dsh-app-center-rec-shimmer 1.4s var(--ui-ease) infinite;
+}
+
+.dsh-app-center-page .dui-rec-skeleton-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.dsh-app-center-page .dui-rec-skeleton-pill {
+  width: 60px;
+  height: 18px;
+  border-radius: 999px;
+}
+
+.dsh-app-center-page .dui-rec-skeleton-title {
+  width: 72%;
+  height: 15px;
+}
+
+.dsh-app-center-page .dui-rec-skeleton-line {
+  width: 92%;
+  height: 12px;
+}
+
+.dsh-app-center-page .dui-rec-skeleton-foot {
+  width: 44%;
+  height: 11px;
+  margin-top: auto;
 }
 
 .dsh-app-center-smart-recs {
@@ -37278,6 +38162,10 @@ var CSS = `
 
 .dsh-app-center-segmented-tab:hover {
   color: var(--ui-ink-1);
+}
+
+.dsh-app-center-segmented-tab:active {
+  transform: scale(0.985);
 }
 
 .dsh-app-center-segmented-tab[data-active='true'] {
@@ -37669,7 +38557,7 @@ var CSS = `
 }
 
 .dui-root.dui-trigger-popover-portaled {
-  z-index: 9999;
+  z-index: 99995;
   display: flex;
   flex-direction: column;
   border-radius: 14px;
@@ -37680,7 +38568,7 @@ var CSS = `
 .dui-root.dui-history-drawer-portaled {
   position: fixed;
   right: auto;
-  z-index: 9200;
+  z-index: 99990;
   width: min(340px, calc(100vw - 24px));
   max-height: min(460px, 72vh);
   display: flex;
@@ -37695,7 +38583,7 @@ var CSS = `
   right: auto;
   top: auto;
   bottom: auto;
-  z-index: 9220;
+  z-index: 99999;
   width: 280px;
   max-width: calc(100vw - 16px);
   display: flex;
@@ -37707,7 +38595,7 @@ var CSS = `
 
 .dui-root.dui-ui-select-menu-portaled {
   position: fixed;
-  z-index: 9250;
+  z-index: 99999;
   max-width: min(340px, calc(100vw - 16px));
   overflow-y: auto;
   padding: 5px;
@@ -38368,10 +39256,11 @@ function AppBundleConfigEntry({
 }
 
 // src/client/AppCenterPage.tsx
-var import_react40 = require("react");
+var import_react41 = require("react");
 
 // src/client/AppDetail.tsx
-var import_react24 = require("react");
+var import_react25 = require("react");
+var import_react_dom7 = require("react-dom");
 
 // src/client/EditAppModal.tsx
 var import_react7 = require("react");
@@ -38868,24 +39757,25 @@ function EditAppModal({
 }
 
 // src/client/HotkeyManager.tsx
-var import_react23 = require("react");
+var import_react24 = require("react");
 
 // packages/dsh-app-ui/dist/index.js
 var import_react8 = require("react");
-var import_react_dom = require("react-dom");
+var import_react_dom2 = require("react-dom");
 var import_react9 = require("react");
 var import_react10 = require("react");
-var import_react_dom2 = require("react-dom");
+var import_react_dom3 = require("react-dom");
 var import_jsx_runtime6 = require("react/jsx-runtime");
 var import_jsx_runtime7 = require("react/jsx-runtime");
 var import_react11 = require("react");
-var import_react_dom3 = require("react-dom");
+var import_react_dom4 = require("react-dom");
 var import_jsx_runtime8 = require("react/jsx-runtime");
 var import_react12 = require("react");
 var import_jsx_runtime9 = require("react/jsx-runtime");
 var import_jsx_runtime10 = require("react/jsx-runtime");
 var import_react13 = __toESM(require("react"), 1);
 var import_react14 = __toESM(require("react"), 1);
+var import_react_dom5 = require("react-dom");
 var import_jsx_runtime11 = require("react/jsx-runtime");
 var import_react15 = require("react");
 var import_jsx_runtime12 = require("react/jsx-runtime");
@@ -38900,8 +39790,10 @@ var import_jsx_runtime17 = require("react/jsx-runtime");
 var import_react19 = __toESM(require("react"), 1);
 var import_jsx_runtime18 = require("react/jsx-runtime");
 var import_react20 = require("react");
-var import_react_dom4 = require("react-dom");
 var import_jsx_runtime19 = require("react/jsx-runtime");
+var import_react21 = require("react");
+var import_react_dom6 = require("react-dom");
+var import_jsx_runtime20 = require("react/jsx-runtime");
 function QuietSpinner2({ size = 14, className }) {
   const rays = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
   return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
@@ -39332,8 +40224,29 @@ function renderItemLeading(item, char) {
   }
   return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(SparklesIcon2, { size: 15, className: "dui-trigger-item-icon" });
 }
+function detectTriggerTopSafeInset(defaultMargin = 8) {
+  if (typeof document === "undefined") return defaultMargin;
+  const docEl = document.documentElement;
+  let inset = defaultMargin;
+  if (docEl?.dataset?.dshUnifiedTopbar === "1") {
+    const rawH = typeof getComputedStyle === "function" ? Number.parseFloat(getComputedStyle(docEl).getPropertyValue("--dsh-topbar-height") || "") : NaN;
+    const topbarH = Number.isFinite(rawH) && rawH > 0 ? rawH : 44;
+    inset = Math.max(inset, Math.ceil(topbarH) + 8);
+  }
+  const topbarEl = document.querySelector(
+    '.dsh-app-center-topbar, .dui-agent-header, header[data-dsh-topbar], [data-dsh-topbar="1"]'
+  );
+  if (topbarEl) {
+    const r = topbarEl.getBoundingClientRect();
+    if (r.height > 0 && r.top <= 12 && r.bottom > 0 && r.bottom < 120) {
+      inset = Math.max(inset, Math.ceil(r.bottom) + 8);
+    }
+  }
+  return inset;
+}
 function computeTriggerPopoverPosition(input2) {
   const margin = input2.margin ?? 8;
+  const topInset = Math.max(margin, Math.round(input2.topSafeInset ?? margin));
   const gap = input2.gap ?? 6;
   const vw = Math.max(180, Math.round(input2.viewportWidth || 1024));
   const vh = Math.max(160, Math.round(input2.viewportHeight || 768));
@@ -39346,34 +40259,34 @@ function computeTriggerPopoverPosition(input2) {
   const width = Math.round(Math.min(maxW, Math.max(minW, anchorW)));
   const maxLeft = Math.max(margin, vw - width - margin);
   const left = Math.round(Math.max(margin, Math.min(input2.anchorRect.left, maxLeft)));
-  const spaceAbove = input2.anchorRect.top - margin - gap;
+  const spaceAbove = input2.anchorRect.top - topInset - gap;
   const spaceBelow = vh - input2.anchorRect.bottom - margin - gap;
-  const flipThreshold = Math.min(180, preferredMaxHeight);
+  const flipThreshold = Math.min(200, preferredMaxHeight);
   let placement = preferredPlacement;
   if (preferredPlacement === "above" && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
     placement = "below";
   } else if (preferredPlacement === "below" && spaceBelow < flipThreshold && spaceAbove > spaceBelow) {
     placement = "above";
   }
-  const minComfortableH = Math.min(80, Math.max(48, vh - margin * 2));
+  const minComfortableH = Math.min(80, Math.max(48, vh - topInset - margin));
   if (placement === "above") {
     const rawBottom = Math.round(vh - input2.anchorRect.top + gap);
-    const maxBottom = Math.max(margin, vh - margin - minComfortableH);
+    const maxBottom = Math.max(margin, vh - topInset - minComfortableH);
     const bottom = Math.max(margin, Math.min(rawBottom, maxBottom));
     const maxHeight2 = Math.round(
-      Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - bottom - margin))
+      Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - bottom - topInset))
     );
     return { left, bottom, width, maxHeight: maxHeight2, placement };
   }
   const rawTop = Math.round(input2.anchorRect.bottom + gap);
-  const maxTop = Math.max(margin, vh - margin - minComfortableH);
-  const top = Math.max(margin, Math.min(rawTop, maxTop));
+  const maxTop = Math.max(topInset, vh - margin - minComfortableH);
+  const top = Math.max(topInset, Math.min(rawTop, maxTop));
   const maxHeight = Math.round(
     Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - top - margin))
   );
   return { left, top, width, maxHeight, placement };
 }
-var useIsomorphicLayoutEffect = typeof window !== "undefined" ? import_react10.useLayoutEffect : import_react10.useEffect;
+var useIsomorphicLayoutEffect2 = typeof window !== "undefined" ? import_react10.useLayoutEffect : import_react10.useEffect;
 function ComposerTriggerPopover({
   open: open2,
   char,
@@ -39424,13 +40337,14 @@ function ComposerTriggerPopover({
         },
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
-        preferredPlacement: placement
+        preferredPlacement: placement,
+        topSafeInset: detectTriggerTopSafeInset(8)
       })
     );
     const theme = anchor2.closest("[data-theme]")?.getAttribute("data-theme") || void 0;
     setInheritedTheme(theme);
   }, [anchorRef, placement, shouldPortal]);
-  useIsomorphicLayoutEffect(() => {
+  useIsomorphicLayoutEffect2(() => {
     if (!open2 || !shouldPortal) {
       setPopoverPos(null);
       return void 0;
@@ -39553,7 +40467,7 @@ function ComposerTriggerPopover({
     }
   );
   if (shouldPortal) {
-    return (0, import_react_dom2.createPortal)(popoverEl, document.body);
+    return (0, import_react_dom3.createPortal)(popoverEl, document.body);
   }
   return popoverEl;
 }
@@ -40005,8 +40919,29 @@ function buildNextModelSelection(model, providerId, currentSelection) {
     ...reasoningEffort ? { reasoningEffort } : {}
   };
 }
+function detectViewportTopSafeInset(defaultMargin = 8) {
+  if (typeof document === "undefined") return defaultMargin;
+  const docEl = document.documentElement;
+  let inset = defaultMargin;
+  if (docEl?.dataset?.dshUnifiedTopbar === "1") {
+    const rawH = typeof getComputedStyle === "function" ? Number.parseFloat(getComputedStyle(docEl).getPropertyValue("--dsh-topbar-height") || "") : NaN;
+    const topbarH = Number.isFinite(rawH) && rawH > 0 ? rawH : 44;
+    inset = Math.max(inset, Math.ceil(topbarH) + 8);
+  }
+  const topbarEl = document.querySelector(
+    '.dsh-app-center-topbar, .dui-agent-header, header[data-dsh-topbar], [data-dsh-topbar="1"]'
+  );
+  if (topbarEl) {
+    const r = topbarEl.getBoundingClientRect();
+    if (r.height > 0 && r.top <= 12 && r.bottom > 0 && r.bottom < 120) {
+      inset = Math.max(inset, Math.ceil(r.bottom) + 8);
+    }
+  }
+  return inset;
+}
 function computeModelPopoverPosition(input2) {
   const margin = input2.margin ?? 8;
+  const topInset = Math.max(margin, Math.round(input2.topSafeInset ?? margin));
   const gap = input2.gap ?? 6;
   const vw = Math.max(180, Math.round(input2.viewportWidth || 1024));
   const vh = Math.max(160, Math.round(input2.viewportHeight || 768));
@@ -40018,34 +40953,34 @@ function computeModelPopoverPosition(input2) {
   const preferredLeft = input2.triggerRect.right - width;
   const maxLeft = Math.max(margin, vw - width - margin);
   const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)));
-  const spaceAbove = input2.triggerRect.top - margin - gap;
+  const spaceAbove = input2.triggerRect.top - topInset - gap;
   const spaceBelow = vh - input2.triggerRect.bottom - margin - gap;
-  const flipThreshold = Math.min(200, preferredMaxHeight);
+  const flipThreshold = Math.min(260, preferredMaxHeight);
   let placement = preferredPlacement;
   if (preferredPlacement === "above" && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
     placement = "below";
   } else if (preferredPlacement === "below" && spaceBelow < flipThreshold && spaceAbove > spaceBelow) {
     placement = "above";
   }
-  const minComfortableHeight = Math.min(80, Math.max(48, vh - margin * 2));
+  const minComfortableHeight = Math.min(80, Math.max(48, vh - topInset - margin));
   if (placement === "above") {
     const rawBottom = Math.round(vh - input2.triggerRect.top + gap);
-    const maxBottom = Math.max(margin, vh - margin - minComfortableHeight);
+    const maxBottom = Math.max(margin, vh - topInset - minComfortableHeight);
     const bottom = Math.max(margin, Math.min(rawBottom, maxBottom));
     const maxHeight2 = Math.round(
-      Math.min(preferredMaxHeight, Math.max(minComfortableHeight, vh - bottom - margin))
+      Math.min(preferredMaxHeight, Math.max(minComfortableHeight, vh - bottom - topInset))
     );
     return { left, bottom, width, maxHeight: maxHeight2, placement };
   }
   const rawTop = Math.round(input2.triggerRect.bottom + gap);
-  const maxTop = Math.max(margin, vh - margin - minComfortableHeight);
-  const top = Math.max(margin, Math.min(rawTop, maxTop));
+  const maxTop = Math.max(topInset, vh - margin - minComfortableHeight);
+  const top = Math.max(topInset, Math.min(rawTop, maxTop));
   const maxHeight = Math.round(
     Math.min(preferredMaxHeight, Math.max(minComfortableHeight, vh - top - margin))
   );
   return { left, top, width, maxHeight, placement };
 }
-var useIsomorphicLayoutEffect2 = typeof window !== "undefined" ? import_react11.useLayoutEffect : import_react11.useEffect;
+var useIsomorphicLayoutEffect22 = typeof window !== "undefined" ? import_react11.useLayoutEffect : import_react11.useEffect;
 function ModelSelectorPopover({
   value,
   catalog: controlledCatalog,
@@ -40086,7 +41021,8 @@ function ModelSelectorPopover({
         },
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
-        preferredPlacement: placement
+        preferredPlacement: placement,
+        topSafeInset: detectViewportTopSafeInset(8)
       })
     );
     const theme = rootRef.current?.closest("[data-theme]")?.getAttribute("data-theme") || void 0;
@@ -40118,7 +41054,7 @@ function ModelSelectorPopover({
     }
     void fetchCatalog();
   }, [controlledCatalog, fetchCatalog, autoSelectDefault, value, onChange]);
-  useIsomorphicLayoutEffect2(() => {
+  useIsomorphicLayoutEffect22(() => {
     if (!open2) {
       setPopoverPos(null);
       return void 0;
@@ -40366,7 +41302,7 @@ function ModelSelectorPopover({
             }
           );
           if (isPortaled) {
-            return (0, import_react_dom3.createPortal)(popoverEl, document.body);
+            return (0, import_react_dom4.createPortal)(popoverEl, document.body);
           }
           return popoverEl;
         })()
@@ -42100,7 +43036,161 @@ function TextShimmer({
 }
 var VISUAL_FENCE_RE = /^(?:(dsh-ui)|visual(?:-(svg|html|diagram|chart|dsh-ui))?)(?:\s+(.*))?$/i;
 var SAFE_HREF_RE = /^(?:https?:\/\/|mailto:|#|\/(?!\/))/i;
+var SAFE_DIRECT_IMG_RE = /^(?:https?:\/\/|blob:|data:image\/(?:png|jpeg|jpg|gif|webp|avif|bmp|svg\+xml|x-icon|vnd\.microsoft\.icon)[;,])/i;
+var UNSAFE_SCHEME_RE = /^(?:javascript|vbscript|data|mailto|tel):/i;
 var PAGE_GROUP_RE = /^\[((?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*)\]$/i;
+function isUnsafeImageScheme(src) {
+  const trimmed = String(src ?? "").trim();
+  if (!trimmed) return true;
+  if (SAFE_DIRECT_IMG_RE.test(trimmed)) return false;
+  return UNSAFE_SCHEME_RE.test(trimmed);
+}
+function readEmbeddedBridgeContext() {
+  const g = globalThis;
+  const embed = g.__DSH_APP_EMBED__;
+  if (embed && typeof embed === "object") {
+    const httpUrl2 = typeof embed.httpUrl === "string" ? embed.httpUrl.replace(/\/+$/, "") : "";
+    const appId = typeof embed.appId === "string" ? embed.appId : "";
+    const token = typeof embed.token === "string" && embed.token ? embed.token : typeof embed.appToken === "string" ? embed.appToken : "";
+    if (httpUrl2 && appId && token) return { httpUrl: httpUrl2, appId, token };
+  }
+  if (g.location && typeof g.location.href === "string") {
+    try {
+      const u = new URL(g.location.href);
+      const tokenPathMatch = /^\/v1\/apps\/([^/]+)\/t\/([^/]+)\/ui(?:\/|$)/.exec(u.pathname);
+      if (tokenPathMatch) {
+        return {
+          httpUrl: u.origin.replace(/\/+$/, ""),
+          appId: decodeURIComponent(tokenPathMatch[1]),
+          token: decodeURIComponent(tokenPathMatch[2])
+        };
+      }
+      const legacyMatch = /^\/v1\/apps\/([^/]+)\/ui(?:\/|$)/.exec(u.pathname);
+      const tok = u.searchParams.get("token") || "";
+      if (legacyMatch && tok) {
+        return {
+          httpUrl: u.origin.replace(/\/+$/, ""),
+          appId: decodeURIComponent(legacyMatch[1]),
+          token: tok
+        };
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+function defaultResolveImageUrl(rawSrc) {
+  const src = String(rawSrc ?? "").trim();
+  if (!src) return null;
+  if (SAFE_DIRECT_IMG_RE.test(src)) return src;
+  if (UNSAFE_SCHEME_RE.test(src)) return null;
+  const dshApp = globalThis.DSHApp;
+  if (typeof dshApp?.system?.getFileUrlSync === "function") {
+    try {
+      const viaSdk = dshApp.system.getFileUrlSync(src);
+      if (typeof viaSdk === "string" && viaSdk.trim()) return viaSdk.trim();
+    } catch {
+    }
+  }
+  const embedCtx = readEmbeddedBridgeContext();
+  if (embedCtx) {
+    if (/^\/v1\//i.test(src)) {
+      try {
+        const u = new URL(`${embedCtx.httpUrl}${src}`);
+        if (!u.searchParams.has("appId")) u.searchParams.set("appId", embedCtx.appId);
+        if (!u.searchParams.has("token")) u.searchParams.set("token", embedCtx.token);
+        return u.toString();
+      } catch {
+        return null;
+      }
+    }
+    const qs = new URLSearchParams({
+      path: src,
+      appId: embedCtx.appId,
+      token: embedCtx.token
+    });
+    return `${embedCtx.httpUrl}/v1/system/file?${qs.toString()}`;
+  }
+  if (/^\/v1\//i.test(src)) return src;
+  return null;
+}
+function parseMarkdownImageDest(rawDest) {
+  const trimmed = String(rawDest ?? "").trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("<")) {
+    const closeIdx = trimmed.indexOf(">");
+    if (closeIdx <= 1) return null;
+    const src = trimmed.slice(1, closeIdx).trim();
+    if (!src) return null;
+    const rest = trimmed.slice(closeIdx + 1).trim();
+    if (!rest) return { src };
+    const titleMatch2 = /^(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))$/.exec(rest);
+    const title = (titleMatch2?.[1] ?? titleMatch2?.[2] ?? titleMatch2?.[3] ?? "").trim();
+    return title ? { src, title } : { src };
+  }
+  const titleMatch = /\s+(?:"([^"]*)"|'([^']*)')\s*$/.exec(trimmed);
+  if (titleMatch) {
+    const src = trimmed.slice(0, titleMatch.index).trim();
+    if (!src) return null;
+    const title = (titleMatch[1] ?? titleMatch[2] ?? "").trim();
+    return title ? { src, title } : { src };
+  }
+  return { src: trimmed };
+}
+function decodeBasicHtmlEntities(str) {
+  return str.replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&amp;/gi, "&");
+}
+function parseSafeHtmlImgTag(rawTag) {
+  const trimmed = String(rawTag ?? "").trim();
+  if (!/^<img\s+/i.test(trimmed) || !trimmed.endsWith(">")) return null;
+  const attrs = {};
+  const attrRe = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+  let m;
+  while ((m = attrRe.exec(trimmed)) !== null) {
+    const name = m[1].toLowerCase();
+    if (name.startsWith("on")) continue;
+    const val = decodeBasicHtmlEntities(m[2] ?? m[3] ?? m[4] ?? "").trim();
+    attrs[name] = val;
+  }
+  const src = attrs.src?.trim();
+  if (!src || isUnsafeImageScheme(src)) return null;
+  const alt = attrs.alt ?? "";
+  const title = attrs.title || void 0;
+  const parseDim = (v) => {
+    if (!v) return void 0;
+    const n = Number.parseInt(v, 10);
+    return Number.isFinite(n) && n > 0 && n <= 4096 ? n : void 0;
+  };
+  const width = parseDim(attrs.width);
+  const height = parseDim(attrs.height);
+  return {
+    alt,
+    src,
+    ...title ? { title } : {},
+    ...width ? { width } : {},
+    ...height ? { height } : {}
+  };
+}
+function parseStandaloneImageLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed) return null;
+  if (!trimmed.startsWith("![") && !trimmed.startsWith("[![") && !/^<img\s/i.test(trimmed)) {
+    return null;
+  }
+  const tokens = parseInlineTokens(trimmed);
+  if (tokens.length === 1 && tokens[0].type === "image") {
+    const img = tokens[0];
+    return {
+      alt: img.alt,
+      src: img.src,
+      ...img.title ? { title: img.title } : {},
+      ...img.href ? { href: img.href } : {},
+      ...img.width ? { width: img.width } : {},
+      ...img.height ? { height: img.height } : {}
+    };
+  }
+  return null;
+}
 function parseFenceMeta(metaRaw) {
   if (!metaRaw) return {};
   const out = {};
@@ -42353,12 +43443,18 @@ function parseRichMarkdown(text) {
       blocks.push({ type: "ol", items });
       continue;
     }
+    const standaloneImg = parseStandaloneImageLine(trimmed);
+    if (standaloneImg) {
+      blocks.push({ type: "image", ...standaloneImg });
+      i += 1;
+      continue;
+    }
     const paraLines = [line];
     i += 1;
     while (i < lines.length) {
       const next = lines[i] ?? "";
       const nextTrimmed = next.trim();
-      if (!nextTrimmed || /^(`{3,}|~{3,})/.test(nextTrimmed) || nextTrimmed.startsWith("$$") || nextTrimmed.startsWith("\\[") || /^(#{1,4})\s+/.test(nextTrimmed) || /^>\s?/.test(nextTrimmed) || /^\s*[-*•]\s+/.test(next) || /^\s*\d+[.)]\s+/.test(next) || /^(?:---+|\*\*\*+|___+)$/.test(nextTrimmed)) {
+      if (!nextTrimmed || /^(`{3,}|~{3,})/.test(nextTrimmed) || nextTrimmed.startsWith("$$") || nextTrimmed.startsWith("\\[") || /^(#{1,4})\s+/.test(nextTrimmed) || /^>\s?/.test(nextTrimmed) || /^\s*[-*•]\s+/.test(next) || /^\s*\d+[.)]\s+/.test(next) || /^(?:---+|\*\*\*+|___+)$/.test(nextTrimmed) || parseStandaloneImageLine(nextTrimmed) !== null) {
         break;
       }
       paraLines.push(next);
@@ -42370,7 +43466,7 @@ function parseRichMarkdown(text) {
 }
 function parseInlineTokens(text) {
   const tokens = [];
-  const pattern = /(`[^`\n]+`|\[\[[^\]\n]+?\]\]|\[(?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*\]|\[[^\]\n]+\]\([^)\n]+\)|\\\((?:[^\\\n]|\\(?!\)))+?\\\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*(?!\s)[^*\n]+?(?<!\s)\*|\$(?!\$)(?!\s)[^$\n]+?(?<!\s)\$|https?:\/\/[^\s<>"\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+)/gi;
+  const pattern = /(`[^`\n]+`|\[!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)\]\((?:[^()\n]|\([^()\n]*\))+\)|!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)|<img\s+[^>]*?\bsrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)[^>]*\/?>|\[\[[^\]\n]+?\]\]|\[(?:p\.?\s*|第\s*)\d+(?:\s*页)?(?:\s*[,，、;；]\s*(?:p\.?\s*|第\s*)?\d+(?:\s*页)?)*\]|\[[^\]\n]+\]\([^)\n]+\)|\\\((?:[^\\\n]|\\(?!\)))+?\\\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*(?!\s)[^*\n]+?(?<!\s)\*|\$(?!\$)(?!\s)[^$\n]+?(?<!\s)\$|https?:\/\/[^\s<>"\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+)/gi;
   let lastIndex = 0;
   let match;
   while ((match = pattern.exec(text)) !== null) {
@@ -42380,6 +43476,51 @@ function parseInlineTokens(text) {
     const raw = match[0];
     if (raw.startsWith("`") && raw.endsWith("`")) {
       tokens.push({ type: "code", value: raw.slice(1, -1) });
+    } else if (raw.startsWith("[![") && raw.endsWith(")")) {
+      const linkMatch = /^\[!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)\]\(((?:[^()\n]|\([^()\n]*\))+)\)$/.exec(raw);
+      if (linkMatch) {
+        const alt = linkMatch[1] ?? "";
+        const dest = parseMarkdownImageDest(linkMatch[2] ?? "");
+        const href = (linkMatch[3] ?? "").trim();
+        if (dest && !isUnsafeImageScheme(dest.src)) {
+          tokens.push({
+            type: "image",
+            alt,
+            src: dest.src,
+            ...dest.title ? { title: dest.title } : {},
+            ...SAFE_HREF_RE.test(href) ? { href } : {}
+          });
+        } else {
+          tokens.push({ type: "text", value: alt || raw });
+        }
+      } else {
+        tokens.push({ type: "text", value: raw });
+      }
+    } else if (raw.startsWith("![") && raw.endsWith(")")) {
+      const imgMatch = /^!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)$/.exec(raw);
+      if (imgMatch) {
+        const alt = imgMatch[1] ?? "";
+        const dest = parseMarkdownImageDest(imgMatch[2] ?? "");
+        if (dest && !isUnsafeImageScheme(dest.src)) {
+          tokens.push({
+            type: "image",
+            alt,
+            src: dest.src,
+            ...dest.title ? { title: dest.title } : {}
+          });
+        } else {
+          tokens.push({ type: "text", value: alt || raw });
+        }
+      } else {
+        tokens.push({ type: "text", value: raw });
+      }
+    } else if (/^<img\s/i.test(raw)) {
+      const parsedImg = parseSafeHtmlImgTag(raw);
+      if (parsedImg) {
+        tokens.push({ type: "image", ...parsedImg });
+      } else {
+        tokens.push({ type: "text", value: raw });
+      }
     } else if (raw.startsWith("[[") && raw.endsWith("]]")) {
       const inner = raw.slice(2, -2);
       const pipeIdx = inner.indexOf("|");
@@ -42584,6 +43725,330 @@ function CodeBlock({ lang, code, locale }) {
     /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("pre", { className: "dui-md-pre", children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("code", { children: code }) })
   ] });
 }
+function resolveFinalImageUrlSync(rawSrc, resolver) {
+  const finishCandidate = (candidate) => {
+    const trimmed = candidate.trim();
+    if (!trimmed || isUnsafeImageScheme(trimmed)) return { status: "blocked" };
+    if (SAFE_DIRECT_IMG_RE.test(trimmed)) return { status: "resolved", url: trimmed };
+    const viaDefault = defaultResolveImageUrl(trimmed);
+    if (viaDefault) return { status: "resolved", url: viaDefault };
+    return { status: "needs-async" };
+  };
+  if (resolver) {
+    try {
+      const res = resolver(rawSrc);
+      if (res && typeof res.then === "function") {
+        return { status: "pending", promise: res };
+      }
+      if (res === null) return { status: "blocked" };
+      if (typeof res === "string") return finishCandidate(res);
+    } catch {
+      return { status: "blocked" };
+    }
+  }
+  return finishCandidate(rawSrc);
+}
+function ImageLightbox({
+  src,
+  alt,
+  caption,
+  locale,
+  onClose
+}) {
+  (0, import_react14.useEffect)(() => {
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [onClose]);
+  const isPublicExternal = /^https?:\/\//i.test(src) && !/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/v1\//i.test(src);
+  const modal = /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+    "div",
+    {
+      className: "dui-root dui-img-lightbox",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": caption || alt || (locale === "en" ? "Image preview" : "\u56FE\u7247\u9884\u89C8"),
+      onClick: onClose,
+      children: /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dui-img-lightbox-panel", onClick: (e) => e.stopPropagation(), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dui-img-lightbox-bar", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dui-img-lightbox-title", title: caption || alt, children: caption || alt || (locale === "en" ? "Image preview" : "\u56FE\u7247\u9884\u89C8") }),
+          /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dui-img-lightbox-actions", children: [
+            isPublicExternal && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+              "a",
+              {
+                className: "dui-btn dui-btn-xs dui-btn-subtle",
+                href: src,
+                target: "_blank",
+                rel: "noopener noreferrer",
+                children: locale === "en" ? "Open original" : "\u6253\u5F00\u539F\u56FE"
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dui-icon-btn dui-icon-btn-sm",
+                "aria-label": locale === "en" ? "Close preview" : "\u5173\u95ED\u9884\u89C8",
+                title: locale === "en" ? "Close (Esc)" : "\u5173\u95ED (Esc)",
+                onClick: onClose,
+                children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(CloseIcon2, { size: 15 })
+              }
+            )
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dui-img-lightbox-stage", children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("img", { className: "dui-img-lightbox-img", src, alt }) })
+      ] })
+    }
+  );
+  if (typeof document !== "undefined" && document.body) {
+    return (0, import_react_dom5.createPortal)(modal, document.body);
+  }
+  return modal;
+}
+function shouldShowCaption(alt, title) {
+  if (title && title.trim()) return title.trim();
+  const trimmedAlt = alt.trim();
+  if (!trimmedAlt) return void 0;
+  if (/^(?:https?:\/\/|data:|blob:|\/|image|img|screenshot|图|图片)$/i.test(trimmedAlt)) {
+    return void 0;
+  }
+  return trimmedAlt;
+}
+function MarkdownImage({
+  info,
+  inline,
+  locale,
+  resolveImageUrl
+}) {
+  const syncResult = (0, import_react14.useMemo)(
+    () => resolveFinalImageUrlSync(info.src, resolveImageUrl),
+    [info.src, resolveImageUrl]
+  );
+  const [asyncUrl, setAsyncUrl] = (0, import_react14.useState)(null);
+  const [asyncDone, setAsyncDone] = (0, import_react14.useState)(syncResult.status !== "pending" && syncResult.status !== "needs-async");
+  const [loaded, setLoaded] = (0, import_react14.useState)(false);
+  const [failed, setFailed] = (0, import_react14.useState)(false);
+  const [retryNonce, setRetryNonce] = (0, import_react14.useState)(0);
+  const [lightboxOpen, setLightboxOpen] = (0, import_react14.useState)(false);
+  (0, import_react14.useEffect)(() => {
+    setLoaded(false);
+    setFailed(false);
+    setRetryNonce(0);
+    if (syncResult.status === "resolved" || syncResult.status === "blocked") {
+      setAsyncUrl(null);
+      setAsyncDone(true);
+      return void 0;
+    }
+    let cancelled = false;
+    setAsyncUrl(null);
+    setAsyncDone(false);
+    const resolveAsync = async () => {
+      try {
+        let candidate = info.src;
+        if (syncResult.status === "pending") {
+          candidate = await syncResult.promise;
+        }
+        if (cancelled) return;
+        if (candidate === null) {
+          setAsyncUrl(null);
+          setAsyncDone(true);
+          return;
+        }
+        const effectiveRaw = typeof candidate === "string" && candidate.trim() ? candidate.trim() : info.src;
+        if (isUnsafeImageScheme(effectiveRaw)) {
+          setAsyncUrl(null);
+          setAsyncDone(true);
+          return;
+        }
+        if (SAFE_DIRECT_IMG_RE.test(effectiveRaw)) {
+          setAsyncUrl(effectiveRaw);
+          setAsyncDone(true);
+          return;
+        }
+        const syncDefault = defaultResolveImageUrl(effectiveRaw);
+        if (syncDefault) {
+          setAsyncUrl(syncDefault);
+          setAsyncDone(true);
+          return;
+        }
+        const dshApp = globalThis.DSHApp;
+        if (typeof dshApp?.system?.getFileUrl === "function") {
+          const viaAsyncSdk = await dshApp.system.getFileUrl(effectiveRaw);
+          if (!cancelled) {
+            setAsyncUrl(viaAsyncSdk || null);
+            setAsyncDone(true);
+          }
+          return;
+        }
+        if (!cancelled) {
+          setAsyncUrl(null);
+          setAsyncDone(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setAsyncUrl(null);
+          setAsyncDone(true);
+        }
+      }
+    };
+    void resolveAsync();
+    return () => {
+      cancelled = true;
+    };
+  }, [info.src, syncResult]);
+  const resolvedUrl = syncResult.status === "resolved" ? syncResult.url : syncResult.status === "blocked" ? null : asyncUrl;
+  const effectiveSrc = (0, import_react14.useMemo)(() => {
+    if (!resolvedUrl) return null;
+    if (retryNonce === 0) return resolvedUrl;
+    if (/^(?:data:|blob:)/i.test(resolvedUrl)) return resolvedUrl;
+    const sep = resolvedUrl.includes("?") ? "&" : "?";
+    return `${resolvedUrl}${sep}_r=${retryNonce}`;
+  }, [resolvedUrl, retryNonce]);
+  const caption = shouldShowCaption(info.alt, info.title);
+  const fallbackLabel = info.alt.trim() || info.title?.trim() || (locale === "en" ? "Image unavailable" : "\u56FE\u7247\u65E0\u6CD5\u52A0\u8F7D");
+  const handleRetry = (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setFailed(false);
+    setLoaded(false);
+    setRetryNonce((n) => n + 1);
+  };
+  if (asyncDone && (!effectiveSrc || failed)) {
+    return inline ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: "dui-md-img-fallback dui-md-img-fallback-inline", role: "img", "aria-label": fallbackLabel, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(ImageIcon, { size: 12 }),
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dui-md-img-fallback-text", children: fallbackLabel })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dui-md-img-fallback", role: "img", "aria-label": fallbackLabel, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(ImageIcon, { size: 15, className: "dui-md-img-fallback-icon" }),
+      /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "dui-md-img-fallback-copy", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dui-md-img-fallback-text", children: fallbackLabel }),
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dui-md-img-fallback-sub", children: locale === "en" ? "Failed to load image" : "\u56FE\u7247\u52A0\u8F7D\u5931\u8D25" })
+      ] }),
+      resolvedUrl && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        "button",
+        {
+          type: "button",
+          className: "dui-btn dui-btn-xs dui-btn-subtle dui-md-img-retry",
+          onClick: handleRetry,
+          children: locale === "en" ? "Retry" : "\u91CD\u8BD5"
+        }
+      )
+    ] });
+  }
+  const imgStyle = info.width || info.height ? {
+    ...info.width ? { maxWidth: `min(100%, ${info.width}px)` } : {},
+    ...info.height ? { maxHeight: `${Math.min(640, info.height)}px` } : {}
+  } : void 0;
+  if (inline) {
+    const imgEl = effectiveSrc ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      "img",
+      {
+        className: "dui-md-img-inline",
+        src: effectiveSrc,
+        alt: info.alt,
+        title: info.title || info.alt || void 0,
+        loading: "lazy",
+        decoding: "async",
+        style: imgStyle,
+        "data-loaded": loaded ? "true" : void 0,
+        onLoad: () => setLoaded(true),
+        onError: () => setFailed(true),
+        onClick: info.href ? void 0 : (e) => {
+          e.stopPropagation();
+          setLightboxOpen(true);
+        }
+      }
+    ) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "dui-md-img-inline-skeleton", "aria-hidden": "true" });
+    return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: "dui-md-img-inline-wrap", children: [
+      info.href ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        "a",
+        {
+          className: "dui-md-link dui-md-img-link",
+          href: info.href,
+          target: info.href.startsWith("#") ? void 0 : "_blank",
+          rel: "noopener noreferrer",
+          children: imgEl
+        }
+      ) : imgEl,
+      lightboxOpen && effectiveSrc && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+        ImageLightbox,
+        {
+          src: effectiveSrc,
+          alt: info.alt,
+          caption,
+          locale,
+          onClose: () => setLightboxOpen(false)
+        }
+      )
+    ] });
+  }
+  const figureMedia = /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
+    "div",
+    {
+      className: "dui-md-figure-frame",
+      "data-loaded": loaded ? "true" : void 0,
+      "data-interactive": info.href ? void 0 : "true",
+      role: info.href ? void 0 : "button",
+      tabIndex: info.href ? void 0 : 0,
+      "aria-label": info.href ? void 0 : locale === "en" ? `Preview image: ${fallbackLabel}` : `\u653E\u5927\u67E5\u770B\u56FE\u7247\uFF1A${fallbackLabel}`,
+      onClick: info.href ? void 0 : () => {
+        if (effectiveSrc) setLightboxOpen(true);
+      },
+      onKeyDown: info.href ? void 0 : (e) => {
+        if ((e.key === "Enter" || e.key === " ") && effectiveSrc) {
+          e.preventDefault();
+          setLightboxOpen(true);
+        }
+      },
+      children: [
+        !loaded && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "dui-md-img-skeleton", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(ImageIcon, { size: 18 }) }),
+        effectiveSrc && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+          "img",
+          {
+            className: "dui-md-img",
+            src: effectiveSrc,
+            alt: info.alt,
+            title: info.title || void 0,
+            loading: "lazy",
+            decoding: "async",
+            style: imgStyle,
+            "data-loaded": loaded ? "true" : void 0,
+            onLoad: () => setLoaded(true),
+            onError: () => setFailed(true)
+          }
+        )
+      ]
+    }
+  );
+  return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("figure", { className: "dui-md-figure", children: [
+    info.href ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      "a",
+      {
+        className: "dui-md-link dui-md-img-link",
+        href: info.href,
+        target: info.href.startsWith("#") ? void 0 : "_blank",
+        rel: "noopener noreferrer",
+        children: figureMedia
+      }
+    ) : figureMedia,
+    caption && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("figcaption", { className: "dui-md-figcaption", children: caption }),
+    lightboxOpen && effectiveSrc && /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+      ImageLightbox,
+      {
+        src: effectiveSrc,
+        alt: info.alt,
+        caption,
+        locale,
+        onClose: () => setLightboxOpen(false)
+      }
+    )
+  ] });
+}
 function MarkdownRich({
   text,
   className,
@@ -42591,7 +44056,8 @@ function MarkdownRich({
   streaming = false,
   renderMath,
   renderVisualBlock,
-  onCitationClick
+  onCitationClick,
+  resolveImageUrl
 }) {
   const blocks = (0, import_react14.useMemo)(() => parseRichMarkdown(text), [text]);
   const renderMathContent = (latex, displayMode) => {
@@ -42643,6 +44109,24 @@ function MarkdownRich({
             },
             idx
           );
+        case "image":
+          return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+            MarkdownImage,
+            {
+              info: {
+                alt: tok.alt,
+                src: tok.src,
+                ...tok.title ? { title: tok.title } : {},
+                ...tok.href ? { href: tok.href } : {},
+                ...tok.width ? { width: tok.width } : {},
+                ...tok.height ? { height: tok.height } : {}
+              },
+              inline: true,
+              locale,
+              resolveImageUrl
+            },
+            idx
+          );
         case "citation": {
           const cit = tok.citation;
           return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
@@ -42670,6 +44154,24 @@ function MarkdownRich({
       }
       case "paragraph":
         return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("p", { className: "dui-md-p", children: renderInline(block.text) }, idx);
+      case "image":
+        return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+          MarkdownImage,
+          {
+            info: {
+              alt: block.alt,
+              src: block.src,
+              ...block.title ? { title: block.title } : {},
+              ...block.href ? { href: block.href } : {},
+              ...block.width ? { width: block.width } : {},
+              ...block.height ? { height: block.height } : {}
+            },
+            inline: false,
+            locale,
+            resolveImageUrl
+          },
+          idx
+        );
       case "code":
         return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(CodeBlock, { lang: block.lang, code: block.code, locale }, idx);
       case "visual": {
@@ -43698,8 +45200,11 @@ function computeHistoryDrawerPosition(input2) {
   const preferredLeft = input2.triggerRect.right - width;
   const maxLeft = Math.max(margin, vw - width - margin);
   const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)));
-  const top = Math.round(Math.max(margin, input2.triggerRect.bottom + gap));
-  const availableHeight = Math.max(180, vh - top - margin);
+  const minDrawerH = Math.min(180, Math.max(100, vh - margin * 2));
+  const rawTop = Math.round(input2.triggerRect.bottom + gap);
+  const maxTop = Math.max(margin, vh - margin - minDrawerH);
+  const top = Math.max(margin, Math.min(rawTop, maxTop));
+  const availableHeight = Math.max(minDrawerH, vh - top - margin);
   const maxHeight = Math.round(Math.min(maxDrawerHeight, Math.floor(vh * 0.72), availableHeight));
   return { left, top, width: Math.round(width), maxHeight };
 }
@@ -44681,7 +46186,8 @@ function ProcessStepRow({
   locale,
   renderMath,
   renderVisualBlock,
-  onCitationClick
+  onCitationClick,
+  resolveImageUrl
 }) {
   const defaultOpen = step.kind === "tool" && step.trace.status === "error";
   const [open2, setOpen] = (0, import_react8.useState)(defaultOpen);
@@ -44800,7 +46306,8 @@ function ProcessStepRow({
               streaming: Boolean(step.streaming),
               renderMath,
               renderVisualBlock,
-              onCitationClick
+              onCitationClick,
+              resolveImageUrl
             }
           ) }),
           step.kind === "thought" && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
@@ -44810,7 +46317,8 @@ function ProcessStepRow({
               locale,
               renderMath,
               renderVisualBlock,
-              onCitationClick
+              onCitationClick,
+              resolveImageUrl
             }
           ),
           step.kind === "tool" && isPtcCode && ptc && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "dui-l4-ptc", children: [
@@ -44856,7 +46364,8 @@ function ProcessStageGroup({
   locale,
   renderMath,
   renderVisualBlock,
-  onCitationClick
+  onCitationClick,
+  resolveImageUrl
 }) {
   const [open2, setOpen] = (0, import_react8.useState)(defaultOpen);
   (0, import_react8.useEffect)(() => {
@@ -44916,7 +46425,8 @@ function ProcessStageGroup({
             locale,
             renderMath,
             renderVisualBlock,
-            onCitationClick
+            onCitationClick,
+            resolveImageUrl
           },
           step.id
         )) })
@@ -44957,7 +46467,8 @@ function AssistantTurnView({
   elapsedSec,
   renderMath,
   renderVisualBlock,
-  onCitationClick
+  onCitationClick,
+  resolveImageUrl
 }) {
   const [l1Open, setL1Open] = (0, import_react8.useState)(() => turn.streaming || !foldCompletedTurns);
   (0, import_react8.useEffect)(() => {
@@ -45007,8 +46518,13 @@ function AssistantTurnView({
   const externalThoughts = !l1Open && !turn.streaming && collapsedReplyMode === "all" ? turn.workSteps.filter(
     (s) => s.kind === "thought"
   ) : [];
+  const hasRunningTool = (0, import_react8.useMemo)(
+    () => turn.workSteps.some((s) => s.kind === "tool" && isToolTraceActive(s.trace)),
+    [turn.workSteps]
+  );
+  const isActivelyStreamingFinalText = turn.streaming && turn.finalText.trim().length > 0 && !hasRunningTool;
   return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "dui-ai-turn", "data-streaming": turn.streaming ? "true" : void 0, children: [
-    turn.streaming ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
+    turn.streaming && !isActivelyStreamingFinalText ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
       "div",
       {
         className: "dui-l1-turn-process",
@@ -45029,7 +46545,8 @@ function AssistantTurnView({
             locale,
             renderMath,
             renderVisualBlock,
-            onCitationClick
+            onCitationClick,
+            resolveImageUrl
           }
         )
       }
@@ -45056,7 +46573,8 @@ function AssistantTurnView({
           locale,
           renderMath,
           renderVisualBlock,
-          onCitationClick
+          onCitationClick,
+          resolveImageUrl
         }
       ) })
     ] }) : null,
@@ -45067,7 +46585,8 @@ function AssistantTurnView({
         locale,
         renderMath,
         renderVisualBlock,
-        onCitationClick
+        onCitationClick,
+        resolveImageUrl
       }
     ) }, thought.id)),
     turn.timeline !== void 0 && turn.timeline !== null && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
@@ -45090,7 +46609,8 @@ function AssistantTurnView({
         streaming: turn.streaming,
         renderMath,
         renderVisualBlock,
-        onCitationClick
+        onCitationClick,
+        resolveImageUrl
       }
     ) }),
     turn.finalVisuals.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dui-turn-visuals", children: turn.finalVisuals.map(
@@ -45140,6 +46660,7 @@ function AgentOutputView({
   renderMath,
   renderVisualBlock,
   onCitationClick,
+  resolveImageUrl,
   appName,
   initialPrompt,
   lastAssistantText,
@@ -45231,21 +46752,29 @@ function AgentOutputView({
     () => hasUnifiedMessages ? groupChatTurns(messages) : [],
     [hasUnifiedMessages, messages]
   );
+  const showingEmptyState = !hasUnifiedMessages && !isRunning && !isCompleted && !lastAssistantText && Boolean(emptyState);
   const msgTailKey = (0, import_react8.useMemo)(() => {
     if (hasUnifiedMessages && messages) {
       const last = messages[messages.length - 1];
       return `${messages.length}:${last?.id ?? ""}:${last?.text.length ?? 0}:${last?.tools?.length ?? 0}:${isRunning}:${isCompleted}`;
     }
-    return `${(lastAssistantText ?? "").length}:${isRunning}:${isCompleted}`;
-  }, [hasUnifiedMessages, messages, lastAssistantText, isRunning, isCompleted]);
+    return `${(lastAssistantText ?? "").length}:${isRunning}:${isCompleted}:${showingEmptyState}`;
+  }, [hasUnifiedMessages, messages, lastAssistantText, isRunning, isCompleted, showingEmptyState]);
   (0, import_react8.useEffect)(() => {
+    if (showingEmptyState) {
+      window.requestAnimationFrame(() => {
+        const el = scrollerRef.current;
+        if (el) el.scrollTop = 0;
+      });
+      return;
+    }
     if (!userScrolledUp) {
       window.requestAnimationFrame(() => {
         const el = scrollerRef.current;
         if (el) el.scrollTop = el.scrollHeight;
       });
     }
-  }, [msgTailKey, userScrolledUp]);
+  }, [msgTailKey, userScrolledUp, showingEmptyState]);
   const updateHistoryDrawerPosition = (0, import_react8.useCallback)(() => {
     if (typeof window === "undefined") return;
     const anchor2 = historyMenuRef.current;
@@ -45634,10 +47163,11 @@ function AgentOutputView({
                   "data-has-unread": unreadSessionsCount > 0 ? "true" : void 0,
                   "aria-haspopup": "dialog",
                   "aria-expanded": historyOpen,
+                  title: locale === "en" ? "History" : "\u5386\u53F2\u5BF9\u8BDD",
                   onClick: () => setHistoryOpen((v) => !v),
                   children: [
                     /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(HistoryIcon, { size: 13 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: locale === "en" ? "History" : "\u5386\u53F2\u5BF9\u8BDD" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "dui-history-trigger-label", children: locale === "en" ? "History" : "\u5386\u53F2\u5BF9\u8BDD" }),
                     runningSessionsCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "dui-history-live-badge dui-num", children: [
                       /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(QuietSpinner2, { size: 10 }),
                       /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: locale === "en" ? `${runningSessionsCount} running` : `${runningSessionsCount} \u8FD0\u884C\u4E2D` })
@@ -45685,7 +47215,7 @@ function AgentOutputView({
                   }
                 );
                 if (typeof document !== "undefined" && document.body) {
-                  return (0, import_react_dom.createPortal)(drawerEl, document.body);
+                  return (0, import_react_dom2.createPortal)(drawerEl, document.body);
                 }
                 return drawerEl;
               })()
@@ -45785,7 +47315,8 @@ function AgentOutputView({
                           elapsedSec: isTailTurn ? elapsedSec : void 0,
                           renderMath,
                           renderVisualBlock,
-                          onCitationClick
+                          onCitationClick,
+                          resolveImageUrl
                         },
                         entry.id
                       );
@@ -45834,7 +47365,8 @@ function AgentOutputView({
                                 streaming: isRunning,
                                 renderMath,
                                 renderVisualBlock,
-                                onCitationClick
+                                onCitationClick,
+                                resolveImageUrl
                               }
                             )
                           }
@@ -45856,7 +47388,7 @@ function AgentOutputView({
                   approvalNode,
                   askNode
                 ] }) : emptyState ? emptyState : /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "dui-chat-empty", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "dui-chat-empty-badge", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(SparklesIcon2, { size: 16 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "dui-chat-empty-badge", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(MessageSquareIcon2, { size: 16 }) }),
                   /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("p", { className: "dui-chat-empty-title", children: emptyTitle || (locale === "en" ? "Ask anything" : "\u5F00\u59CB\u5BF9\u8BDD") }),
                   emptyDescription && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("p", { className: "dui-chat-empty-desc", children: emptyDescription }),
                   quickPrompts && quickPrompts.length > 0 && onSend && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "dui-quick-prompts", children: quickPrompts.map((qp) => /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
@@ -46021,7 +47553,8 @@ function CompactChatDock({
   className,
   onCitationClick,
   renderMath,
-  renderVisualBlock
+  renderVisualBlock,
+  resolveImageUrl
 }) {
   const isCompactRect = variant === "compact-rect";
   const resolvedTriggerPlacement = triggerPlacement ?? (responsePlacement === "above" ? "above" : "below");
@@ -46063,7 +47596,8 @@ function CompactChatDock({
             locale,
             onCitationClick,
             renderMath,
-            renderVisualBlock
+            renderVisualBlock,
+            resolveImageUrl
           }
         ) }),
         response.detail && /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("p", { className: "dui-dock-response-detail", children: response.detail }),
@@ -46862,6 +48396,80 @@ function linearStepsToDagGraph(steps) {
   }
   return { nodes, edges };
 }
+var DAG_MIN_ZOOM = 0.35;
+var DAG_MAX_ZOOM = 2;
+var DAG_FIT_MIN_ZOOM = 0.45;
+var DAG_FIT_MAX_ZOOM = 1;
+function clampDagZoom(zoom, minZoom = DAG_MIN_ZOOM, maxZoom = DAG_MAX_ZOOM) {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.max(minZoom, Math.min(maxZoom, zoom));
+}
+function computeDagFitTransform({
+  viewportWidth,
+  viewportHeight,
+  contentWidth,
+  contentHeight,
+  padding = 32,
+  minZoom = DAG_FIT_MIN_ZOOM,
+  maxZoom = DAG_FIT_MAX_ZOOM
+}) {
+  const vw = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 640;
+  const vh = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 360;
+  const cw = Number.isFinite(contentWidth) && contentWidth > 0 ? contentWidth : 240;
+  const ch = Number.isFinite(contentHeight) && contentHeight > 0 ? contentHeight : 140;
+  const pad = Math.max(8, padding);
+  const availW = Math.max(120, vw - pad * 2);
+  const availH = Math.max(100, vh - pad * 2);
+  const rawScale = Math.min(maxZoom, availW / cw, availH / ch);
+  const zoom = Math.round(clampDagZoom(rawScale, minZoom, maxZoom) * 100) / 100;
+  const x = Math.round((vw - cw * zoom) / 2);
+  const y = Math.round((vh - ch * zoom) / 2);
+  return { x, y, zoom };
+}
+function zoomDagTransformAtPoint({
+  current,
+  nextZoom,
+  anchorX,
+  anchorY,
+  minZoom = DAG_MIN_ZOOM,
+  maxZoom = DAG_MAX_ZOOM
+}) {
+  const clampedZoom = clampDagZoom(nextZoom, minZoom, maxZoom);
+  const curZoom = current.zoom > 0 && Number.isFinite(current.zoom) ? current.zoom : 1;
+  if (Math.abs(clampedZoom - curZoom) < 1e-4) {
+    return current;
+  }
+  const worldX = (anchorX - current.x) / curZoom;
+  const worldY = (anchorY - current.y) / curZoom;
+  return {
+    x: anchorX - worldX * clampedZoom,
+    y: anchorY - worldY * clampedZoom,
+    zoom: clampedZoom
+  };
+}
+function panDagTransform(current, dx, dy) {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return current;
+  if (dx === 0 && dy === 0) return current;
+  return {
+    x: current.x + dx,
+    y: current.y + dy,
+    zoom: current.zoom
+  };
+}
+function shouldStartDagPan(target, button, spacePressed) {
+  if (button === 1) return true;
+  if (button !== 0) return false;
+  const el = target;
+  if (el && typeof el.closest === "function") {
+    if (el.closest('.dui-dag-zoom-bar, button, input, textarea, select, a, [data-dag-interactive="true"]')) {
+      return false;
+    }
+    if (!spacePressed && el.closest(".dui-dag-node")) {
+      return false;
+    }
+  }
+  return true;
+}
 function NodeKindIcon({ kind }) {
   switch (kind) {
     case "trigger":
@@ -46954,9 +48562,17 @@ function statusLabel(status) {
       return "";
   }
 }
+function isEditableElement(el) {
+  if (!el || typeof el !== "object") return false;
+  const node2 = el;
+  if (node2.isContentEditable) return true;
+  const tag = node2.tagName?.toUpperCase();
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
 function WorkflowDagCanvas({
   graph,
   mode = "canvas",
+  fitKey,
   selectedNodeId = null,
   readOnly = false,
   onSelectNode,
@@ -46967,14 +48583,242 @@ function WorkflowDagCanvas({
   className,
   style
 }) {
-  const scrollRef = (0, import_react19.useRef)(null);
-  const [zoom, setZoom] = (0, import_react19.useState)(1);
+  const viewportRef = (0, import_react19.useRef)(null);
+  const [transform2, setTransform] = (0, import_react19.useState)({ x: 0, y: 0, zoom: 1 });
+  const transformRef = (0, import_react19.useRef)(transform2);
+  transformRef.current = transform2;
+  const [isPanning, setIsPanning] = (0, import_react19.useState)(false);
+  const [isAnimating, setIsAnimating] = (0, import_react19.useState)(false);
+  const [spacePressed, setSpacePressed] = (0, import_react19.useState)(false);
+  const spacePressedRef = (0, import_react19.useRef)(false);
+  const animTimerRef = (0, import_react19.useRef)(null);
+  const hasFittedRef = (0, import_react19.useRef)(false);
+  const prevFitKeyRef = (0, import_react19.useRef)(fitKey);
+  const prevNodeIdsRef = (0, import_react19.useRef)(/* @__PURE__ */ new Set());
+  const panStateRef = (0, import_react19.useRef)(null);
   const layout = (0, import_react19.useMemo)(
     () => computeDagLayout(
       graph,
       mode === "compact" ? { nodeWidth: 144, nodeHeight: 36, colGap: 28, rowGap: 8, paddingX: 4, paddingY: 4 } : { nodeWidth: 196, nodeHeight: 68, colGap: 68, rowGap: 22, paddingX: 36, paddingY: 32 }
     ),
     [graph, mode]
+  );
+  const layoutRef = (0, import_react19.useRef)(layout);
+  layoutRef.current = layout;
+  const triggerSmoothTransition = (0, import_react19.useCallback)(() => {
+    setIsAnimating(true);
+    if (animTimerRef.current) clearTimeout(animTimerRef.current);
+    animTimerRef.current = setTimeout(() => {
+      setIsAnimating(false);
+      animTimerRef.current = null;
+    }, 180);
+  }, []);
+  (0, import_react19.useEffect)(() => {
+    return () => {
+      if (animTimerRef.current) clearTimeout(animTimerRef.current);
+    };
+  }, []);
+  const applyFit = (0, import_react19.useCallback)(
+    (animate = false) => {
+      const el = viewportRef.current;
+      const curLayout = layoutRef.current;
+      if (!el || curLayout.width <= 0 || curLayout.height <= 0) return false;
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      if (vw <= 0 || vh <= 0) return false;
+      const next = computeDagFitTransform({
+        viewportWidth: vw,
+        viewportHeight: vh,
+        contentWidth: curLayout.width,
+        contentHeight: curLayout.height,
+        padding: 32
+      });
+      if (animate) triggerSmoothTransition();
+      else setIsAnimating(false);
+      setTransform(next);
+      hasFittedRef.current = true;
+      return true;
+    },
+    [triggerSmoothTransition]
+  );
+  const handleZoomByFactor = (0, import_react19.useCallback)(
+    (factor, animate = true) => {
+      const el = viewportRef.current;
+      const vw = el?.clientWidth || 640;
+      const vh = el?.clientHeight || 360;
+      if (animate) triggerSmoothTransition();
+      setTransform(
+        (prev) => zoomDagTransformAtPoint({
+          current: prev,
+          nextZoom: Math.round(prev.zoom * factor * 100) / 100,
+          anchorX: vw / 2,
+          anchorY: vh / 2
+        })
+      );
+    },
+    [triggerSmoothTransition]
+  );
+  const handleResetZoom100 = (0, import_react19.useCallback)(() => {
+    const el = viewportRef.current;
+    const curLayout = layoutRef.current;
+    if (!el) return;
+    const vw = el.clientWidth || 640;
+    const vh = el.clientHeight || 360;
+    triggerSmoothTransition();
+    setTransform({
+      x: Math.round((vw - curLayout.width) / 2),
+      y: Math.round((vh - curLayout.height) / 2),
+      zoom: 1
+    });
+  }, [triggerSmoothTransition]);
+  (0, import_react19.useEffect)(() => {
+    if (mode !== "canvas") return;
+    const currentNodeIds = new Set((graph?.nodes ?? []).map((n) => n.id));
+    const prevIds = prevNodeIdsRef.current;
+    let overlap = 0;
+    for (const id of currentNodeIds) {
+      if (prevIds.has(id)) overlap += 1;
+    }
+    const fitKeyChanged = fitKey !== void 0 && fitKey !== prevFitKeyRef.current;
+    const replacedWorkflow = prevIds.size > 0 && currentNodeIds.size > 0 && overlap === 0;
+    prevFitKeyRef.current = fitKey;
+    prevNodeIdsRef.current = currentNodeIds;
+    if (!hasFittedRef.current || fitKeyChanged || replacedWorkflow) {
+      const fitted = applyFit(false);
+      if (!fitted && typeof requestAnimationFrame !== "undefined") {
+        const raf = requestAnimationFrame(() => {
+          applyFit(false);
+        });
+        return () => cancelAnimationFrame(raf);
+      }
+    }
+  }, [mode, fitKey, graph?.nodes, layout.width, layout.height, applyFit]);
+  (0, import_react19.useEffect)(() => {
+    if (mode !== "canvas") return void 0;
+    const el = viewportRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return void 0;
+    const ro = new ResizeObserver(() => {
+      if (!hasFittedRef.current && el.clientWidth > 0 && el.clientHeight > 0) {
+        applyFit(false);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mode, applyFit]);
+  (0, import_react19.useEffect)(() => {
+    if (mode !== "canvas" || typeof window === "undefined") return void 0;
+    const onKeyDown = (e) => {
+      if (e.code !== "Space" || e.repeat || isEditableElement(e.target)) return;
+      spacePressedRef.current = true;
+      setSpacePressed(true);
+    };
+    const onKeyUp = (e) => {
+      if (e.code !== "Space") return;
+      spacePressedRef.current = false;
+      setSpacePressed(false);
+    };
+    const onBlur = () => {
+      spacePressedRef.current = false;
+      setSpacePressed(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [mode]);
+  (0, import_react19.useEffect)(() => {
+    if (mode !== "canvas") return void 0;
+    const el = viewportRef.current;
+    if (!el) return void 0;
+    const onWheel = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsAnimating(false);
+      const rect = el.getBoundingClientRect();
+      const anchorX = e.clientX - rect.left;
+      const anchorY = e.clientY - rect.top;
+      const isZoomGesture = e.ctrlKey || e.metaKey || e.altKey || e.deltaMode === 1;
+      if (isZoomGesture && !e.shiftKey) {
+        const normalizedDelta = e.deltaMode === 1 ? e.deltaY * 18 : Math.max(-120, Math.min(120, e.deltaY));
+        const factor = Math.exp(-normalizedDelta * 85e-4);
+        setTransform(
+          (prev) => zoomDagTransformAtPoint({
+            current: prev,
+            nextZoom: prev.zoom * factor,
+            anchorX,
+            anchorY
+          })
+        );
+        return;
+      }
+      const dx = e.shiftKey && e.deltaX === 0 ? -e.deltaY : -e.deltaX;
+      const dy = e.shiftKey && e.deltaX === 0 ? 0 : -e.deltaY;
+      setTransform((prev) => panDagTransform(prev, dx, dy));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+    };
+  }, [mode, graph?.nodes?.length]);
+  const handleViewportPointerDown = (0, import_react19.useCallback)((e) => {
+    if (!shouldStartDagPan(e.target, e.button, spacePressedRef.current)) {
+      return;
+    }
+    e.preventDefault();
+    setIsAnimating(false);
+    panStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: transformRef.current.x,
+      startY: transformRef.current.y,
+      moved: false
+    };
+    setIsPanning(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+    }
+  }, []);
+  const handleViewportPointerMove = (0, import_react19.useCallback)((e) => {
+    const pan = panStateRef.current;
+    if (!pan || pan.pointerId !== e.pointerId) return;
+    const dx = e.clientX - pan.startClientX;
+    const dy = e.clientY - pan.startClientY;
+    if (!pan.moved && Math.hypot(dx, dy) > 3) {
+      pan.moved = true;
+    }
+    setTransform((prev) => ({
+      x: pan.startX + dx,
+      y: pan.startY + dy,
+      zoom: prev.zoom
+    }));
+  }, []);
+  const finishPan = (0, import_react19.useCallback)((e) => {
+    const pan = panStateRef.current;
+    if (!pan || pan.pointerId !== e.pointerId) return;
+    panStateRef.current = null;
+    setIsPanning(false);
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+    }
+  }, []);
+  const handleViewportDoubleClick = (0, import_react19.useCallback)(
+    (e) => {
+      const target = e.target;
+      if (target?.closest(".dui-dag-node, .dui-dag-zoom-bar, button, input, textarea, select")) {
+        return;
+      }
+      applyFit(true);
+    },
+    [applyFit]
   );
   if (!graph || graph.nodes.length === 0) {
     return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: `dui-dag-empty ${className ?? ""}`.trim(), style, children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { children: emptyLabel }) });
@@ -47032,237 +48876,568 @@ function WorkflowDagCanvas({
       }
     );
   }
-  const handleFit = () => {
-    const el = scrollRef.current;
-    if (!el || layout.width <= 0 || layout.height <= 0) {
-      setZoom(1);
-      return;
-    }
-    const availW = Math.max(240, el.clientWidth - 24);
-    const availH = Math.max(180, el.clientHeight - 24);
-    const fitScale = Math.min(1, availW / layout.width, availH / layout.height);
-    setZoom(Math.max(0.55, Math.min(1.25, Math.round(fitScale * 20) / 20)));
+  const gridStep = Math.max(10, Math.round(20 * transform2.zoom * 10) / 10);
+  const shellStyle = {
+    ...style,
+    backgroundPosition: `${Math.round(transform2.x)}px ${Math.round(transform2.y)}px`,
+    backgroundSize: `${gridStep}px ${gridStep}px`
   };
-  const handleZoomDelta = (delta) => {
-    setZoom((prev) => Math.max(0.55, Math.min(1.35, Math.round((prev + delta) * 20) / 20)));
-  };
-  const scaledW = Math.round(layout.width * zoom);
-  const scaledH = Math.round(layout.height * zoom);
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: `dui-dag-shell ${className ?? ""}`.trim(), style, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { ref: scrollRef, className: "dui-dag-viewport", children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-      "div",
-      {
-        className: "dui-dag-stage-outer",
-        style: { width: `${scaledW}px`, height: `${scaledH}px` },
-        children: /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
+    "div",
+    {
+      className: `dui-dag-shell ${className ?? ""}`.trim(),
+      style: shellStyle,
+      "data-panning": isPanning ? "true" : void 0,
+      "data-space-pan": spacePressed ? "true" : void 0,
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
           "div",
           {
-            className: "dui-dag-stage",
-            style: {
-              width: `${layout.width}px`,
-              height: `${layout.height}px`,
-              transform: `scale(${zoom})`,
-              transformOrigin: "0 0"
-            },
-            children: [
-              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-                "svg",
-                {
-                  className: "dui-dag-edges",
-                  width: layout.width,
-                  height: layout.height,
-                  viewBox: `0 0 ${layout.width} ${layout.height}`,
-                  "aria-hidden": "true",
-                  children: layout.edges.map((item) => /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("g", { children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-                      "path",
-                      {
-                        d: item.path,
-                        className: "dui-dag-edge-path",
-                        "data-active": item.active ? "true" : void 0,
-                        "data-done": item.done ? "true" : void 0,
-                        "data-error": item.error ? "true" : void 0
-                      }
-                    ),
-                    /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-                      "circle",
-                      {
-                        cx: item.toX,
-                        cy: item.toY,
-                        r: "2.6",
-                        className: "dui-dag-edge-dot",
-                        "data-active": item.active ? "true" : void 0,
-                        "data-done": item.done ? "true" : void 0,
-                        "data-error": item.error ? "true" : void 0
-                      }
-                    ),
-                    item.edge.label && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-                      "text",
-                      {
-                        x: item.labelX,
-                        y: item.labelY,
-                        textAnchor: "middle",
-                        className: "dui-dag-edge-label",
-                        children: item.edge.label
-                      }
-                    )
-                  ] }, item.edge.id))
-                }
-              ),
-              layout.nodes.map((item) => {
-                const { node: node2 } = item;
-                const isSelected = selectedNodeId === node2.id;
-                const isDisabled = node2.enabled === false;
-                const tone = toneForKind(node2.kind);
-                const status = node2.status ?? "idle";
-                const durText = formatDurationMs(node2.durationMs);
-                const canDelete = !readOnly && Boolean(onDeleteNode) && node2.kind !== "trigger";
-                const canAddParallel = !readOnly && Boolean(onAddParallelBranch) && node2.kind !== "trigger";
-                const canAddChild = !readOnly && Boolean(onAddChildNode);
-                return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
-                  "div",
-                  {
-                    className: "dui-dag-node",
-                    "data-kind": node2.kind,
-                    "data-tone": tone,
-                    "data-status": status,
-                    "data-selected": isSelected ? "true" : void 0,
-                    "data-disabled": isDisabled ? "true" : void 0,
-                    style: {
-                      left: `${item.x}px`,
-                      top: `${item.y}px`,
-                      width: `${item.width}px`,
-                      height: `${item.height}px`
-                    },
-                    role: "button",
-                    tabIndex: 0,
-                    onClick: () => onSelectNode?.(node2.id),
-                    onKeyDown: (e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onSelectNode?.(node2.id);
-                      }
-                    },
-                    children: [
-                      item.inDegree > 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-port dui-dag-port-in", "aria-hidden": "true" }),
-                      item.outDegree > 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-port dui-dag-port-out", "aria-hidden": "true" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-node-head", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-node-icon", "data-tone": tone, children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(NodeKindIcon, { kind: node2.kind }) }),
-                        /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-node-titles", children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "dui-dag-node-title", title: node2.title, children: node2.title }),
-                          /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "dui-dag-node-sub", title: node2.subtitle || node2.badge || "", children: node2.subtitle || node2.badge || statusLabel(status) || node2.kind })
-                        ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-node-meta", children: [
-                          durText && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-node-dur", children: durText }),
-                          /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-                            "span",
-                            {
-                              className: "dui-dag-status-dot",
-                              "data-status": status,
-                              title: statusLabel(status) || void 0
-                            }
-                          )
-                        ] })
-                      ] }),
-                      !readOnly && (canAddParallel || canAddChild || canDelete) && /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-node-actions", children: [
-                        canAddParallel && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-                          "button",
+            ref: viewportRef,
+            className: "dui-dag-viewport",
+            "data-panning": isPanning ? "true" : void 0,
+            "data-space-pan": spacePressed ? "true" : void 0,
+            onPointerDown: handleViewportPointerDown,
+            onPointerMove: handleViewportPointerMove,
+            onPointerUp: finishPan,
+            onPointerCancel: finishPan,
+            onLostPointerCapture: finishPan,
+            onDoubleClick: handleViewportDoubleClick,
+            children: /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
+              "div",
+              {
+                className: "dui-dag-stage",
+                "data-animating": isAnimating && !isPanning ? "true" : void 0,
+                style: {
+                  width: `${layout.width}px`,
+                  height: `${layout.height}px`,
+                  transform: `translate3d(${transform2.x}px, ${transform2.y}px, 0) scale(${transform2.zoom})`,
+                  transformOrigin: "0 0"
+                },
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                    "svg",
+                    {
+                      className: "dui-dag-edges",
+                      width: layout.width,
+                      height: layout.height,
+                      viewBox: `0 0 ${layout.width} ${layout.height}`,
+                      "aria-hidden": "true",
+                      children: layout.edges.map((item) => /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("g", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                          "path",
                           {
-                            type: "button",
-                            className: "dui-dag-quick-btn",
-                            title: "\u6DFB\u52A0\u5E76\u884C\u5206\u652F",
-                            onClick: (e) => {
-                              e.stopPropagation();
-                              onAddParallelBranch?.(node2.id);
-                            },
-                            children: "+ \u5E76\u884C"
+                            d: item.path,
+                            className: "dui-dag-edge-path",
+                            "data-active": item.active ? "true" : void 0,
+                            "data-done": item.done ? "true" : void 0,
+                            "data-error": item.error ? "true" : void 0
                           }
                         ),
-                        canAddChild && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-                          "button",
+                        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                          "circle",
                           {
-                            type: "button",
-                            className: "dui-dag-quick-btn",
-                            title: "\u6DFB\u52A0\u4E0B\u6E38\u8282\u70B9",
-                            onClick: (e) => {
-                              e.stopPropagation();
-                              onAddChildNode?.(node2.id);
-                            },
-                            children: "+ \u4E0B\u6E38"
+                            cx: item.toX,
+                            cy: item.toY,
+                            r: "2.6",
+                            className: "dui-dag-edge-dot",
+                            "data-active": item.active ? "true" : void 0,
+                            "data-done": item.done ? "true" : void 0,
+                            "data-error": item.error ? "true" : void 0
                           }
                         ),
-                        canDelete && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-                          "button",
+                        item.edge.label && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                          "text",
                           {
-                            type: "button",
-                            className: "dui-dag-quick-btn dui-dag-quick-btn-del",
-                            title: "\u5220\u9664\u8282\u70B9",
-                            "aria-label": "\u5220\u9664\u8282\u70B9",
-                            onClick: (e) => {
-                              e.stopPropagation();
-                              onDeleteNode?.(node2.id);
-                            },
-                            children: "\xD7"
+                            x: item.labelX,
+                            y: item.labelY,
+                            textAnchor: "middle",
+                            className: "dui-dag-edge-label",
+                            children: item.edge.label
                           }
                         )
-                      ] })
-                    ]
-                  },
-                  node2.id
-                );
-              })
+                      ] }, item.edge.id))
+                    }
+                  ),
+                  layout.nodes.map((item) => {
+                    const { node: node2 } = item;
+                    const isSelected = selectedNodeId === node2.id;
+                    const isDisabled = node2.enabled === false;
+                    const tone = toneForKind(node2.kind);
+                    const status = node2.status ?? "idle";
+                    const durText = formatDurationMs(node2.durationMs);
+                    const canDelete = !readOnly && Boolean(onDeleteNode) && node2.kind !== "trigger";
+                    const canAddParallel = !readOnly && Boolean(onAddParallelBranch) && node2.kind !== "trigger";
+                    const canAddChild = !readOnly && Boolean(onAddChildNode);
+                    return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
+                      "div",
+                      {
+                        className: "dui-dag-node",
+                        "data-kind": node2.kind,
+                        "data-tone": tone,
+                        "data-status": status,
+                        "data-selected": isSelected ? "true" : void 0,
+                        "data-disabled": isDisabled ? "true" : void 0,
+                        style: {
+                          left: `${item.x}px`,
+                          top: `${item.y}px`,
+                          width: `${item.width}px`,
+                          height: `${item.height}px`
+                        },
+                        role: "button",
+                        tabIndex: 0,
+                        onClick: () => {
+                          if (spacePressedRef.current) return;
+                          onSelectNode?.(node2.id);
+                        },
+                        onKeyDown: (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onSelectNode?.(node2.id);
+                          }
+                        },
+                        children: [
+                          item.inDegree > 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-port dui-dag-port-in", "aria-hidden": "true" }),
+                          item.outDegree > 0 && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-port dui-dag-port-out", "aria-hidden": "true" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-node-head", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-node-icon", "data-tone": tone, children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(NodeKindIcon, { kind: node2.kind }) }),
+                            /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-node-titles", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "dui-dag-node-title", title: node2.title, children: node2.title }),
+                              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "dui-dag-node-sub", title: node2.subtitle || node2.badge || "", children: node2.subtitle || node2.badge || statusLabel(status) || node2.kind })
+                            ] }),
+                            /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-node-meta", children: [
+                              durText && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-node-dur", children: durText }),
+                              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                                "span",
+                                {
+                                  className: "dui-dag-status-dot",
+                                  "data-status": status,
+                                  title: statusLabel(status) || void 0
+                                }
+                              )
+                            ] })
+                          ] }),
+                          !readOnly && (canAddParallel || canAddChild || canDelete) && /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-node-actions", children: [
+                            canAddParallel && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                              "button",
+                              {
+                                type: "button",
+                                className: "dui-dag-quick-btn",
+                                title: "\u6DFB\u52A0\u5E76\u884C\u5206\u652F",
+                                onClick: (e) => {
+                                  e.stopPropagation();
+                                  onAddParallelBranch?.(node2.id);
+                                },
+                                children: "+ \u5E76\u884C"
+                              }
+                            ),
+                            canAddChild && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                              "button",
+                              {
+                                type: "button",
+                                className: "dui-dag-quick-btn",
+                                title: "\u6DFB\u52A0\u4E0B\u6E38\u8282\u70B9",
+                                onClick: (e) => {
+                                  e.stopPropagation();
+                                  onAddChildNode?.(node2.id);
+                                },
+                                children: "+ \u4E0B\u6E38"
+                              }
+                            ),
+                            canDelete && /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                              "button",
+                              {
+                                type: "button",
+                                className: "dui-dag-quick-btn dui-dag-quick-btn-del",
+                                title: "\u5220\u9664\u8282\u70B9",
+                                "aria-label": "\u5220\u9664\u8282\u70B9",
+                                onClick: (e) => {
+                                  e.stopPropagation();
+                                  onDeleteNode?.(node2.id);
+                                },
+                                children: "\xD7"
+                              }
+                            )
+                          ] })
+                        ]
+                      },
+                      node2.id
+                    );
+                  })
+                ]
+              }
+            )
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
+          "div",
+          {
+            className: "dui-dag-zoom-bar",
+            role: "toolbar",
+            "aria-label": "Canvas zoom",
+            onPointerDown: (e) => e.stopPropagation(),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "dui-dag-zoom-btn",
+                  title: "\u7F29\u5C0F",
+                  "aria-label": "Zoom out",
+                  onClick: () => handleZoomByFactor(1 / 1.18, true),
+                  children: "\u2212"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  className: "dui-dag-zoom-btn dui-dag-zoom-val",
+                  title: "\u91CD\u7F6E\u4E3A 100% \u5E76\u5C45\u4E2D",
+                  "aria-label": "Reset zoom to 100%",
+                  onClick: handleResetZoom100,
+                  children: [
+                    Math.round(transform2.zoom * 100),
+                    "%"
+                  ]
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "dui-dag-zoom-btn",
+                  title: "\u653E\u5927",
+                  "aria-label": "Zoom in",
+                  onClick: () => handleZoomByFactor(1.18, true),
+                  children: "+"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-zoom-sep", "aria-hidden": "true" }),
+              /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+                "button",
+                {
+                  type: "button",
+                  className: "dui-dag-zoom-btn dui-dag-zoom-fit",
+                  title: "\u9002\u5E94\u753B\u5E03\u5E76\u5C45\u4E2D\uFF08\u6216\u53CC\u51FB\u753B\u5E03\u7A7A\u767D\u5904\uFF09",
+                  onClick: () => applyFit(true),
+                  children: "\u9002\u5E94"
+                }
+              )
             ]
           }
         )
-      }
-    ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "dui-dag-zoom-bar", role: "toolbar", "aria-label": "Canvas zoom", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-        "button",
-        {
-          type: "button",
-          className: "dui-dag-zoom-btn",
-          title: "\u7F29\u5C0F",
-          "aria-label": "Zoom out",
-          onClick: () => handleZoomDelta(-0.1),
-          children: "\u2212"
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("span", { className: "dui-dag-zoom-val", children: [
-        Math.round(zoom * 100),
-        "%"
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-        "button",
-        {
-          type: "button",
-          className: "dui-dag-zoom-btn",
-          title: "\u653E\u5927",
-          "aria-label": "Zoom in",
-          onClick: () => handleZoomDelta(0.1),
-          children: "+"
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "dui-dag-zoom-sep", "aria-hidden": "true" }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
-        "button",
-        {
-          type: "button",
-          className: "dui-dag-zoom-btn dui-dag-zoom-fit",
-          title: "\u9002\u5E94\u753B\u5E03",
-          onClick: handleFit,
-          children: "\u9002\u5E94"
-        }
-      )
-    ] })
+      ]
+    }
+  );
+}
+function UiBadge({
+  tone = "neutral",
+  size = "sm",
+  dot = false,
+  icon,
+  title,
+  className,
+  style,
+  children
+}) {
+  const cls = [
+    "dui-badge",
+    size === "md" ? "dui-badge-md" : "dui-badge-sm",
+    className ?? ""
+  ].filter(Boolean).join(" ");
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: cls, "data-tone": tone, title, style, children: [
+    dot ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-badge-dot", "aria-hidden": "true" }) : null,
+    icon ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-badge-icon", "aria-hidden": "true", children: icon }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-badge-text", children })
   ] });
+}
+var RecommendationVariantContext = (0, import_react20.createContext)("card");
+function ArrowRightGlyph() {
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+    "svg",
+    {
+      width: 13,
+      height: 13,
+      viewBox: "0 0 16 16",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.6,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      focusable: "false",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("path", { d: "M3.5 8h9" }),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("path", { d: "M8.75 4.25L12.5 8l-3.75 3.75" })
+      ]
+    }
+  );
+}
+function RefreshGlyph() {
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+    "svg",
+    {
+      width: 12,
+      height: 12,
+      viewBox: "0 0 16 16",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.5,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      focusable: "false",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("path", { d: "M13.2 8a5.2 5.2 0 1 1-1.35-3.5" }),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("path", { d: "M13.2 3.2v2.9h-2.9" })
+      ]
+    }
+  );
+}
+function UiRecommendationCard({
+  title,
+  description,
+  category,
+  tone = "accent",
+  variant,
+  icon,
+  meta: meta3,
+  actionLabel,
+  badges,
+  disabled = false,
+  onClick,
+  onMouseDown,
+  tabIndex,
+  className,
+  style
+}) {
+  const ctxVariant = (0, import_react20.useContext)(RecommendationVariantContext);
+  const resolvedVariant = variant ?? ctxVariant;
+  const isList = resolvedVariant === "list";
+  if (isList) {
+    const cls2 = ["dui-rec-card", "dui-rec-item-list", className ?? ""].filter(Boolean).join(" ");
+    return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+      "button",
+      {
+        type: "button",
+        disabled,
+        tabIndex,
+        className: cls2,
+        "data-variant": "list",
+        "data-tone": tone,
+        style,
+        onMouseDown,
+        onClick,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-list-lead", "data-tone": tone, "aria-hidden": "true", children: icon ?? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-list-dot" }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: "dui-rec-list-body", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: "dui-rec-list-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-list-title", children: title }),
+              category ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-list-cat", "data-tone": tone, children: category }) : null
+            ] }),
+            description ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-list-desc", children: description }) : null,
+            meta3 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-list-meta dui-num", children: meta3 }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-list-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ArrowRightGlyph, {}) })
+        ]
+      }
+    );
+  }
+  const cls = ["dui-rec-card", className ?? ""].filter(Boolean).join(" ");
+  const primaryExtraBadge = Array.isArray(badges) && badges.length > 0 ? badges[0] : void 0;
+  const showHeaderArrow = !actionLabel;
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+    "button",
+    {
+      type: "button",
+      disabled,
+      tabIndex,
+      className: cls,
+      "data-variant": "card",
+      "data-tone": tone,
+      style,
+      onMouseDown,
+      onClick,
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-card-head", children: [
+          icon ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-card-icon", "data-tone": tone, "aria-hidden": "true", children: icon }) : null,
+          category ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-card-category-label", "data-tone": tone, children: category }) : null,
+          primaryExtraBadge ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-card-chip dui-num", children: primaryExtraBadge }) : null,
+          showHeaderArrow ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-card-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ArrowRightGlyph, {}) }) : null
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-card-body", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "dui-rec-card-title", children: title }),
+          description ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("p", { className: "dui-rec-card-desc", children: description }) : null
+        ] }),
+        meta3 || actionLabel ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-card-foot", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-card-meta dui-num", children: meta3 }),
+          actionLabel ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: "dui-rec-card-cta", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { children: actionLabel }),
+            /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-card-cta-arrow", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ArrowRightGlyph, {}) })
+          ] }) : null
+        ] }) : null
+      ]
+    }
+  );
+}
+function UiRecommendationGrid({
+  title,
+  subtitle,
+  icon,
+  badge,
+  headerRight,
+  tabs,
+  activeTab,
+  onTabChange,
+  loading = false,
+  skeletonCount = 4,
+  refreshLabel = "AI \u6362\u4E00\u6279",
+  refreshing = false,
+  onRefresh,
+  onClose,
+  closeLabel = "\u5173\u95ED",
+  variant = "card",
+  columns = 2,
+  compact = false,
+  empty,
+  className,
+  style,
+  children
+}) {
+  const hasHeader = title !== void 0 || subtitle !== void 0 || Boolean(tabs?.length) || Boolean(onRefresh) || Boolean(onClose) || Boolean(headerRight);
+  const cls = [
+    "dui-root",
+    "dui-rec-section",
+    variant === "list" ? "dui-rec-section-list" : "dui-rec-section-card",
+    compact ? "dui-rec-section-compact" : "",
+    className ?? ""
+  ].filter(Boolean).join(" ");
+  const resolvedColumns = variant === "list" ? 1 : columns;
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(RecommendationVariantContext.Provider, { value: variant, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+    "section",
+    {
+      className: cls,
+      "data-variant": variant,
+      style,
+      "aria-label": typeof title === "string" ? title : "AI \u63A8\u8350",
+      children: [
+        hasHeader ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-head-left", children: [
+            title !== void 0 ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-title-group", children: [
+              icon ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-title-icon", "aria-hidden": "true", children: icon }) : null,
+              /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-title", children: title }),
+              badge ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-title-badge", children: badge }) : null,
+              subtitle ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-subtitle", children: subtitle }) : null
+            ] }) : null,
+            tabs && tabs.length > 0 && onTabChange ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "dui-rec-tabs", role: "tablist", children: tabs.map((tab) => {
+              const isActive = tab.id === activeTab;
+              return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": isActive,
+                  disabled: tab.disabled,
+                  className: "dui-rec-tab",
+                  "data-active": isActive ? "true" : void 0,
+                  onMouseDown: (e) => e.preventDefault(),
+                  onClick: () => onTabChange(tab.id),
+                  children: [
+                    tab.icon ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-tab-icon", "aria-hidden": "true", children: tab.icon }) : null,
+                    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { children: tab.label })
+                  ]
+                },
+                tab.id
+              );
+            }) }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-head-right", children: [
+            headerRight,
+            onRefresh ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "dui-rec-refresh-btn",
+                disabled: refreshing || loading,
+                onMouseDown: (e) => e.preventDefault(),
+                onClick: onRefresh,
+                children: [
+                  refreshing || loading ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(QuietSpinner2, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(RefreshGlyph, {}),
+                  /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { children: refreshLabel })
+                ]
+              }
+            ) : null,
+            onClose ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
+              "button",
+              {
+                type: "button",
+                className: "dui-rec-close-btn",
+                "aria-label": closeLabel,
+                title: closeLabel,
+                onMouseDown: (e) => e.preventDefault(),
+                onClick: (e) => {
+                  e.stopPropagation();
+                  onClose();
+                },
+                children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(CloseIcon2, { size: 12 })
+              }
+            ) : null
+          ] })
+        ] }) : null,
+        loading ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
+          "div",
+          {
+            className: "dui-rec-grid",
+            "data-variant": variant,
+            "data-columns": String(resolvedColumns),
+            "aria-busy": "true",
+            "aria-live": "polite",
+            children: Array.from({ length: Math.max(1, skeletonCount) }).map(
+              (_, idx) => variant === "list" ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(
+                "div",
+                {
+                  className: "dui-rec-skeleton dui-rec-skeleton-list",
+                  "aria-hidden": "true",
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-skeleton-dot" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-skeleton-list-body", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "dui-rec-skeleton-title" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "dui-rec-skeleton-line" })
+                    ] })
+                  ]
+                },
+                idx
+              ) : /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-skeleton", "aria-hidden": "true", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "dui-rec-skeleton-row", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-skeleton-icon" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "dui-rec-skeleton-pill" })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "dui-rec-skeleton-title" }),
+                /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "dui-rec-skeleton-line" }),
+                /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "dui-rec-skeleton-foot" })
+              ] }, idx)
+            )
+          }
+        ) : empty ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "dui-rec-empty", children: empty }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
+          "div",
+          {
+            className: "dui-rec-grid",
+            "data-variant": variant,
+            "data-columns": String(resolvedColumns),
+            children
+          }
+        )
+      ]
+    }
+  ) });
 }
 
 // src/client/QuickInputBox.tsx
-var import_react22 = require("react");
+var import_react23 = require("react");
 
 // src/client/VoiceHoldButton.tsx
-var import_react21 = require("react");
+var import_react22 = require("react");
 
 // src/client/wav.ts
 var TARGET_SAMPLE_RATE2 = 16e3;
@@ -47437,7 +49612,7 @@ async function startVoiceRecording(onLevel) {
 }
 
 // src/client/VoiceHoldButton.tsx
-var import_jsx_runtime20 = require("react/jsx-runtime");
+var import_jsx_runtime21 = require("react/jsx-runtime");
 function getHelperSttApi() {
   if (typeof globalThis === "undefined") return null;
   const dshApp = globalThis.DSHApp;
@@ -47459,42 +49634,42 @@ function VoiceHoldButton({
   transcribeAudioOverride,
   onTranscript
 }) {
-  const [phase, setPhase] = (0, import_react21.useState)("idle");
-  const [recordStyle, setRecordStyle] = (0, import_react21.useState)("hold");
-  const [level, setLevel] = (0, import_react21.useState)(0);
-  const [elapsedSec, setElapsedSec] = (0, import_react21.useState)(0);
-  const [errorState, setErrorState] = (0, import_react21.useState)(null);
-  const [speechRemoteTick, setSpeechRemoteTick] = (0, import_react21.useState)(0);
-  const sessionRef = (0, import_react21.useRef)(null);
-  const phaseRef = (0, import_react21.useRef)("idle");
-  const recordStyleRef = (0, import_react21.useRef)("hold");
-  const pressStartedAtRef = (0, import_react21.useRef)(0);
-  const releasedDuringStartRef = (0, import_react21.useRef)("none");
-  const timerRef = (0, import_react21.useRef)(null);
-  const errorTimerRef = (0, import_react21.useRef)(null);
-  const recStartedAtRef = (0, import_react21.useRef)(0);
+  const [phase, setPhase] = (0, import_react22.useState)("idle");
+  const [recordStyle, setRecordStyle] = (0, import_react22.useState)("hold");
+  const [level, setLevel] = (0, import_react22.useState)(0);
+  const [elapsedSec, setElapsedSec] = (0, import_react22.useState)(0);
+  const [errorState, setErrorState] = (0, import_react22.useState)(null);
+  const [speechRemoteTick, setSpeechRemoteTick] = (0, import_react22.useState)(0);
+  const sessionRef = (0, import_react22.useRef)(null);
+  const phaseRef = (0, import_react22.useRef)("idle");
+  const recordStyleRef = (0, import_react22.useRef)("hold");
+  const pressStartedAtRef = (0, import_react22.useRef)(0);
+  const releasedDuringStartRef = (0, import_react22.useRef)("none");
+  const timerRef = (0, import_react22.useRef)(null);
+  const errorTimerRef = (0, import_react22.useRef)(null);
+  const recStartedAtRef = (0, import_react22.useRef)(0);
   phaseRef.current = phase;
   recordStyleRef.current = recordStyle;
-  (0, import_react21.useEffect)(() => {
+  (0, import_react22.useEffect)(() => {
     if (!speechBridge) return void 0;
     return speechBridge.subscribeRemote(() => setSpeechRemoteTick((n) => n + 1));
   }, [speechBridge]);
   void speechRemoteTick;
   const hasHelperMic = Boolean(getHelperSttApi());
   const canUseSpeech = speechAvailable && (Boolean(transcribeAudioOverride) || (speechBridge ? speechBridge.hasSpeechRemote() : false)) || hasHelperMic;
-  const clearTimer = (0, import_react21.useCallback)(() => {
+  const clearTimer = (0, import_react22.useCallback)(() => {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
   }, []);
-  const clearErrorTimer = (0, import_react21.useCallback)(() => {
+  const clearErrorTimer = (0, import_react22.useCallback)(() => {
     if (errorTimerRef.current !== null) {
       window.clearTimeout(errorTimerRef.current);
       errorTimerRef.current = null;
     }
   }, []);
-  const showInlineError = (0, import_react21.useCallback)(
+  const showInlineError = (0, import_react22.useCallback)(
     (short, detail) => {
       clearErrorTimer();
       setErrorState({ short, detail: detail || short });
@@ -47506,7 +49681,7 @@ function VoiceHoldButton({
     },
     [clearErrorTimer]
   );
-  const abortHandle = (0, import_react21.useCallback)((handle) => {
+  const abortHandle = (0, import_react22.useCallback)((handle) => {
     if (!handle) return;
     if (handle.kind === "browser") {
       handle.session.cancel();
@@ -47516,7 +49691,7 @@ function VoiceHoldButton({
       });
     }
   }, []);
-  (0, import_react21.useEffect)(() => {
+  (0, import_react22.useEffect)(() => {
     return () => {
       clearTimer();
       clearErrorTimer();
@@ -47524,7 +49699,7 @@ function VoiceHoldButton({
       sessionRef.current = null;
     };
   }, [abortHandle, clearTimer, clearErrorTimer]);
-  const finishRecording = (0, import_react21.useCallback)(async () => {
+  const finishRecording = (0, import_react22.useCallback)(async () => {
     clearTimer();
     const handle = sessionRef.current;
     sessionRef.current = null;
@@ -47570,7 +49745,7 @@ function VoiceHoldButton({
       setElapsedSec(0);
     }
   }, [clearTimer, speechBridge, onTranscript, showInlineError, t, transcribeAudioOverride]);
-  const cancelRecording = (0, import_react21.useCallback)(() => {
+  const cancelRecording = (0, import_react22.useCallback)(() => {
     clearTimer();
     clearErrorTimer();
     if (phaseRef.current === "starting") {
@@ -47583,7 +49758,7 @@ function VoiceHoldButton({
     setLevel(0);
     setElapsedSec(0);
   }, [abortHandle, clearErrorTimer, clearTimer]);
-  const beginRecording = (0, import_react21.useCallback)(
+  const beginRecording = (0, import_react22.useCallback)(
     async (initialStyle) => {
       if (disabled || !canUseSpeech) return;
       if (phaseRef.current !== "idle" && phaseRef.current !== "error") return;
@@ -47651,7 +49826,7 @@ function VoiceHoldButton({
     },
     [abortHandle, canUseSpeech, clearErrorTimer, clearTimer, disabled, finishRecording, showInlineError, t]
   );
-  (0, import_react21.useEffect)(() => {
+  (0, import_react22.useEffect)(() => {
     if (phase !== "recording" || recordStyle !== "locked") return void 0;
     const onGlobalKey = (ev) => {
       if (ev.key === "Escape") {
@@ -47662,7 +49837,7 @@ function VoiceHoldButton({
     window.addEventListener("keydown", onGlobalKey);
     return () => window.removeEventListener("keydown", onGlobalKey);
   }, [phase, recordStyle, cancelRecording]);
-  const handleMainPointerDown = (0, import_react21.useCallback)(
+  const handleMainPointerDown = (0, import_react22.useCallback)(
     (event) => {
       if (event.button !== 0 && event.pointerType === "mouse") return;
       event.preventDefault();
@@ -47687,7 +49862,7 @@ function VoiceHoldButton({
     },
     [beginRecording, cancelRecording, canUseSpeech, disabled, finishRecording, mode]
   );
-  const handleMainPointerUp = (0, import_react21.useCallback)(
+  const handleMainPointerUp = (0, import_react22.useCallback)(
     (event) => {
       try {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -47719,7 +49894,7 @@ function VoiceHoldButton({
     },
     [finishRecording, mode]
   );
-  const handleMainKeyDown = (0, import_react21.useCallback)(
+  const handleMainKeyDown = (0, import_react22.useCallback)(
     (event) => {
       if (event.key === "Escape" && (phaseRef.current === "recording" || phaseRef.current === "starting")) {
         event.preventDefault();
@@ -47737,7 +49912,7 @@ function VoiceHoldButton({
     },
     [beginRecording, cancelRecording, finishRecording, mode]
   );
-  const handleMainKeyUp = (0, import_react21.useCallback)(
+  const handleMainKeyUp = (0, import_react22.useCallback)(
     (event) => {
       if (mode === "hold" && (event.key === " " || event.key === "Enter")) {
         event.preventDefault();
@@ -47755,7 +49930,7 @@ function VoiceHoldButton({
   const tooltip = !canUseSpeech ? t("voiceUnavailable") : phase === "error" && errorState ? errorState.detail : isLockedRecording ? t("voiceTapStopLabel") : isHoldRecording ? t("voiceReleaseLabel") : mode === "hybrid" ? t("voiceHybridHint") : idleLabel;
   const barMultipliers = [0.55, 0.95, 0.72, 1, 0.6];
   const isIdleIcon = variant === "icon" && (phase === "idle" || !canUseSpeech);
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
     "span",
     {
       className: [
@@ -47766,7 +49941,7 @@ function VoiceHoldButton({
       "data-state": capsuleState,
       title: tooltip,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
           "button",
           {
             type: "button",
@@ -47781,14 +49956,14 @@ function VoiceHoldButton({
             },
             onKeyDown: handleMainKeyDown,
             onKeyUp: handleMainKeyUp,
-            children: phase === "starting" || phase === "transcribing" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(QuietSpinner, { size: 13 }),
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "dsh-app-center-voice-text", children: phase === "starting" ? t("voiceStartingLabel") : t("voiceTranscribing") })
-            ] }) : phase === "recording" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
-              isLockedRecording ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "dsh-app-center-voice-stop-dot", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(StopIcon, { size: 9 }) }) : /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "dsh-app-center-voice-rec-dot", "aria-hidden": "true" }),
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "dsh-app-center-voice-bars", "aria-hidden": "true", children: barMultipliers.map((mult, idx) => {
+            children: phase === "starting" || phase === "transcribing" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(QuietSpinner, { size: 13 }),
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-voice-text", children: phase === "starting" ? t("voiceStartingLabel") : t("voiceTranscribing") })
+            ] }) : phase === "recording" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
+              isLockedRecording ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-voice-stop-dot", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(StopIcon, { size: 9 }) }) : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-voice-rec-dot", "aria-hidden": "true" }),
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-voice-bars", "aria-hidden": "true", children: barMultipliers.map((mult, idx) => {
                 const px = Math.round(4 + Math.min(1, level * mult + 0.14) * 10);
-                return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+                return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
                   "span",
                   {
                     className: "dsh-app-center-voice-bar",
@@ -47797,13 +49972,13 @@ function VoiceHoldButton({
                   idx
                 );
               }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "dsh-app-center-voice-timer dsh-app-center-num", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("span", { className: "dsh-app-center-voice-timer dsh-app-center-num", children: [
                 elapsedSec.toFixed(1),
                 "s"
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "dsh-app-center-voice-hint", children: isLockedRecording ? t("voiceTapStopLabel") : t("voiceReleaseLabel") })
-            ] }) : phase === "error" && errorState ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-voice-hint", children: isLockedRecording ? t("voiceTapStopLabel") : t("voiceReleaseLabel") })
+            ] }) : phase === "error" && errorState ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
                 "svg",
                 {
                   width: "13",
@@ -47816,19 +49991,19 @@ function VoiceHoldButton({
                   strokeLinejoin: "round",
                   "aria-hidden": "true",
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("circle", { cx: "8", cy: "8", r: "6" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("path", { d: "M8 5v3.5M8 11h.01" })
+                    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("circle", { cx: "8", cy: "8", r: "6" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("path", { d: "M8 5v3.5M8 11h.01" })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "dsh-app-center-voice-text", role: "alert", children: errorState.short })
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(MicIcon, { size: isIdleIcon ? 15 : 14 }),
-              !isIdleIcon && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "dsh-app-center-voice-text", children: !canUseSpeech ? t("voiceUnavailable") : idleLabel })
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-voice-text", role: "alert", children: errorState.short })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(MicIcon, { size: isIdleIcon ? 15 : 14 }),
+              !isIdleIcon && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-voice-text", children: !canUseSpeech ? t("voiceUnavailable") : idleLabel })
             ] })
           }
         ),
-        isLockedRecording && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+        isLockedRecording && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
           "button",
           {
             type: "button",
@@ -47839,7 +50014,7 @@ function VoiceHoldButton({
               e.stopPropagation();
               cancelRecording();
             },
-            children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(CloseIcon, { size: 11 })
+            children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(CloseIcon, { size: 11 })
           }
         )
       ]
@@ -47848,7 +50023,7 @@ function VoiceHoldButton({
 }
 
 // src/client/QuickInputBox.tsx
-var import_jsx_runtime21 = require("react/jsx-runtime");
+var import_jsx_runtime22 = require("react/jsx-runtime");
 var HOTKEY_INPUT_SOURCE_META = [
   { id: "prompt", labelKey: "hotkeysInput_prompt", hintKey: "hotkeysInputHint_prompt" },
   {
@@ -47871,17 +50046,17 @@ function getHotkeyInputDescriptor(source) {
 function renderHotkeyInputIcon(source, size = 12) {
   switch (source) {
     case "prompt":
-      return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(MessageSquareIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(MessageSquareIcon, { size });
     case "screenshot-screen":
-      return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(MonitorIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(MonitorIcon, { size });
     case "screenshot-region":
-      return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(CropIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(CropIcon, { size });
     case "clipboard":
-      return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ClipboardIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ClipboardIcon, { size });
     case "selection":
-      return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TextSelectIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(TextSelectIcon, { size });
     case "voice":
-      return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(MicIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(MicIcon, { size });
   }
 }
 function QuickInputBox({
@@ -47906,8 +50081,8 @@ function QuickInputBox({
   transcribeAudioOverride,
   trailingAction
 }) {
-  const textareaRef = (0, import_react22.useRef)(null);
-  (0, import_react22.useEffect)(() => {
+  const textareaRef = (0, import_react23.useRef)(null);
+  (0, import_react23.useEffect)(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
@@ -47916,7 +50091,7 @@ function QuickInputBox({
     const next = Math.max(minHeight, Math.min(maxHeight, el.scrollHeight));
     el.style.height = `${next}px`;
   }, [value, compact]);
-  (0, import_react22.useEffect)(() => {
+  (0, import_react23.useEffect)(() => {
     if (!autoFocus) return;
     const timer = window.setTimeout(() => {
       textareaRef.current?.focus();
@@ -47952,13 +50127,13 @@ function QuickInputBox({
     }
     textareaRef.current?.focus();
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
     "div",
     {
       className: compact ? "dsh-app-center-quick-input dsh-app-center-quick-input-compact" : "dsh-app-center-quick-input",
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dsh-app-center-quick-input-box", "data-disabled": disabled ? "true" : void 0, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-quick-input-box", "data-disabled": disabled ? "true" : void 0, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
             "textarea",
             {
               ref: textareaRef,
@@ -47972,8 +50147,8 @@ function QuickInputBox({
               onKeyDown: handleKeyDown
             }
           ),
-          (showVoice || trailingAction) && /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dsh-app-center-quick-input-bar", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dsh-app-center-quick-input-bar-left", children: showVoice && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+          (showVoice || trailingAction) && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-quick-input-bar", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-quick-input-bar-left", children: showVoice && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
               VoiceHoldButton,
               {
                 speechBridge,
@@ -47986,20 +50161,20 @@ function QuickInputBox({
                 onTranscript: handleVoiceTranscript
               }
             ) }),
-            trailingAction && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dsh-app-center-quick-input-bar-right", children: trailingAction })
+            trailingAction && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-quick-input-bar-right", children: trailingAction })
           ] })
         ] }),
-        showInputSources && onToggleInput && /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dsh-app-center-input-sources", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dsh-app-center-input-sources-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-input-sources-label", children: t("hotkeysComposerInputsLabel") }),
-            /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-input-sources-hint dsh-app-center-num", children: selectedInputs.length === 0 ? t("hotkeysComposerInputsAutoHint") : formatText(t, "hotkeysComposerInputsSelectedCount", {
+        showInputSources && onToggleInput && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-input-sources", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-input-sources-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-input-sources-label", children: t("hotkeysComposerInputsLabel") }),
+            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-input-sources-hint dsh-app-center-num", children: selectedInputs.length === 0 ? t("hotkeysComposerInputsAutoHint") : formatText(t, "hotkeysComposerInputsSelectedCount", {
               count: selectedInputs.length
             }) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dsh-app-center-input-source-chips", role: "group", "aria-label": t("hotkeysComposerInputsLabel"), children: ALL_HOTKEY_INPUT_SOURCES.map((source) => {
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-input-source-chips", role: "group", "aria-label": t("hotkeysComposerInputsLabel"), children: ALL_HOTKEY_INPUT_SOURCES.map((source) => {
             const desc = getHotkeyInputDescriptor(source);
             const active = selectedSet.has(source);
-            return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+            return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
               "button",
               {
                 type: "button",
@@ -48011,16 +50186,16 @@ function QuickInputBox({
                 onClick: () => onToggleInput(source),
                 children: [
                   renderHotkeyInputIcon(source, 12),
-                  /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { children: t(desc.labelKey) })
+                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t(desc.labelKey) })
                 ]
               },
               source
             );
           }) })
         ] }),
-        inspirations.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "dsh-app-center-composer-examples", children: [
-          inspirationsLabel && /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "dsh-app-center-composer-examples-label", children: inspirationsLabel }),
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "dsh-app-center-chip-row", children: inspirations.map((example) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+        inspirations.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-composer-examples", children: [
+          inspirationsLabel && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-composer-examples-label", children: inspirationsLabel }),
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-chip-row", children: inspirations.map((example) => /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
             "button",
             {
               type: "button",
@@ -48038,16 +50213,16 @@ function QuickInputBox({
 }
 
 // src/client/HotkeyManager.tsx
-var import_jsx_runtime22 = require("react/jsx-runtime");
+var import_jsx_runtime23 = require("react/jsx-runtime");
 function formatShortcutDisplay(shortcut) {
   if (!shortcut) return "\u2014";
   const parts = shortcut.split("+").map((p) => p.trim()).filter(Boolean);
   return parts.map((part) => {
     const lower = part.toLowerCase();
-    if (lower === "command" || lower === "cmd" || lower === "meta" || lower === "commandorcontrol") {
+    if (lower === "command" || lower === "cmd" || lower === "meta" || lower === "super" || lower === "commandorcontrol" || lower === "cmdorctrl") {
       return "\u2318";
     }
-    if (lower === "option" || lower === "alt") return "\u2325";
+    if (lower === "option" || lower === "opt" || lower === "alt") return "\u2325";
     if (lower === "control" || lower === "ctrl") return "\u2303";
     if (lower === "shift") return "\u21E7";
     if (lower === "space") return "Space";
@@ -48065,9 +50240,9 @@ function normalizeShortcutCanonical(shortcut) {
   let key = "";
   for (const part of parts) {
     const lower = part.toLowerCase();
-    if (lower === "command" || lower === "cmd" || lower === "meta" || lower === "commandorcontrol") {
+    if (lower === "command" || lower === "cmd" || lower === "meta" || lower === "super" || lower === "commandorcontrol" || lower === "cmdorctrl") {
       hasCmd = true;
-    } else if (lower === "option" || lower === "alt") {
+    } else if (lower === "option" || lower === "opt" || lower === "alt") {
       hasOpt = true;
     } else if (lower === "control" || lower === "ctrl") {
       hasCtrl = true;
@@ -48230,17 +50405,17 @@ function stepKindLabelKey(kind) {
 function renderStepKindIcon(kind, size = 11, isUiRpc = false) {
   switch (kind) {
     case "ai-prompt":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(SparklesIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SparklesIcon, { size });
     case "delegate-dsh":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ExternalLinkIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ExternalLinkIcon, { size });
     case "clipboard-write":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ClipboardIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ClipboardIcon, { size });
     case "open-app":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AppWindowIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AppWindowIcon, { size });
     case "toggle-floating":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(FloatingPanelIcon, { size });
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FloatingPanelIcon, { size });
     default:
-      return isUiRpc ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ExternalLinkIcon, { size }) : /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ZapIcon, { size });
+      return isUiRpc ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ExternalLinkIcon, { size }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ZapIcon, { size });
   }
 }
 function stepKindTone(kind, isUiRpc = false) {
@@ -48255,14 +50430,14 @@ function stepKindTone(kind, isUiRpc = false) {
 function renderBindingIcon(binding, size = 15) {
   if (resolveHotkeyScope(binding) === "system") {
     const firstKind = binding.steps?.[0]?.kind;
-    if (firstKind === "ai-prompt") return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(SparklesIcon, { size });
-    if (firstKind === "delegate-dsh") return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ExternalLinkIcon, { size });
-    return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(GlobeIcon, { size });
+    if (firstKind === "ai-prompt") return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SparklesIcon, { size });
+    if (firstKind === "delegate-dsh") return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ExternalLinkIcon, { size });
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(GlobeIcon, { size });
   }
-  if (binding.action === "toggle-floating") return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(FloatingPanelIcon, { size });
-  if (binding.action === "focus-app") return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AppWindowIcon, { size });
-  if (binding.action === "workflow") return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(WorkflowIcon, { size });
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(KeyboardIcon, { size });
+  if (binding.action === "toggle-floating") return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FloatingPanelIcon, { size });
+  if (binding.action === "focus-app") return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AppWindowIcon, { size });
+  if (binding.action === "workflow") return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(WorkflowIcon, { size });
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(KeyboardIcon, { size });
 }
 function bindingBadgeTone(binding) {
   if (resolveHotkeyScope(binding) === "system") return "business";
@@ -48383,34 +50558,34 @@ function HotkeyManager({
 }) {
   const effectiveScope = filterAppId ? "app" : scope === "system" ? "system" : scope === "app" ? "app" : "app";
   const isSystemScope = effectiveScope === "system";
-  const [recordingId, setRecordingId] = (0, import_react23.useState)(null);
-  const [testingId, setTestingId] = (0, import_react23.useState)(null);
-  const [composerOpen, setComposerOpen] = (0, import_react23.useState)(false);
-  const [editingBinding, setEditingBinding] = (0, import_react23.useState)(null);
-  const [addManualMode, setAddManualMode] = (0, import_react23.useState)(false);
-  const [editAdvancedOpen, setEditAdvancedOpen] = (0, import_react23.useState)(false);
-  const [draftAppId, setDraftAppId] = (0, import_react23.useState)(
+  const [recordingId, setRecordingId] = (0, import_react24.useState)(null);
+  const [testingId, setTestingId] = (0, import_react24.useState)(null);
+  const [composerOpen, setComposerOpen] = (0, import_react24.useState)(false);
+  const [editingBinding, setEditingBinding] = (0, import_react24.useState)(null);
+  const [addManualMode, setAddManualMode] = (0, import_react24.useState)(false);
+  const [editAdvancedOpen, setEditAdvancedOpen] = (0, import_react24.useState)(false);
+  const [draftAppId, setDraftAppId] = (0, import_react24.useState)(
     isSystemScope ? SYSTEM_HOTKEY_APP_ID : filterAppId ?? ""
   );
-  const [draftAction, setDraftAction] = (0, import_react23.useState)(
+  const [draftAction, setDraftAction] = (0, import_react24.useState)(
     isSystemScope ? "workflow" : defaultActionForNew
   );
-  const [draftLabel, setDraftLabel] = (0, import_react23.useState)("");
-  const [draftShortcut, setDraftShortcut] = (0, import_react23.useState)("");
-  const [draftPrompt, setDraftPrompt] = (0, import_react23.useState)("");
-  const [draftInputs, setDraftInputs] = (0, import_react23.useState)([]);
-  const [draftSteps, setDraftSteps] = (0, import_react23.useState)([]);
-  const [editAiPrompt, setEditAiPrompt] = (0, import_react23.useState)("");
-  const [aiModifyNotice, setAiModifyNotice] = (0, import_react23.useState)(null);
-  const [newStepKind, setNewStepKind] = (0, import_react23.useState)("ai-prompt");
-  const [selectedPickerCap, setSelectedPickerCap] = (0, import_react23.useState)("");
-  const [composerRecording, setComposerRecording] = (0, import_react23.useState)(false);
-  const [planning, setPlanning] = (0, import_react23.useState)(false);
-  const [savingComposer, setSavingComposer] = (0, import_react23.useState)(false);
-  const [composerError, setComposerError] = (0, import_react23.useState)(null);
-  const composerDialogRef = (0, import_react23.useRef)(null);
-  const composerTitleId = (0, import_react23.useId)();
-  const visibleBindings = (0, import_react23.useMemo)(() => {
+  const [draftLabel, setDraftLabel] = (0, import_react24.useState)("");
+  const [draftShortcut, setDraftShortcut] = (0, import_react24.useState)("");
+  const [draftPrompt, setDraftPrompt] = (0, import_react24.useState)("");
+  const [draftInputs, setDraftInputs] = (0, import_react24.useState)([]);
+  const [draftSteps, setDraftSteps] = (0, import_react24.useState)([]);
+  const [editAiPrompt, setEditAiPrompt] = (0, import_react24.useState)("");
+  const [aiModifyNotice, setAiModifyNotice] = (0, import_react24.useState)(null);
+  const [newStepKind, setNewStepKind] = (0, import_react24.useState)("ai-prompt");
+  const [selectedPickerCap, setSelectedPickerCap] = (0, import_react24.useState)("");
+  const [composerRecording, setComposerRecording] = (0, import_react24.useState)(false);
+  const [planning, setPlanning] = (0, import_react24.useState)(false);
+  const [savingComposer, setSavingComposer] = (0, import_react24.useState)(false);
+  const [composerError, setComposerError] = (0, import_react24.useState)(null);
+  const composerDialogRef = (0, import_react24.useRef)(null);
+  const composerTitleId = (0, import_react24.useId)();
+  const visibleBindings = (0, import_react24.useMemo)(() => {
     if (filterAppId) {
       return hotkeys.filter(
         (b) => b.appId === filterAppId && resolveHotkeyScope(b) === "app"
@@ -48424,7 +50599,7 @@ function HotkeyManager({
     }
     return hotkeys;
   }, [hotkeys, filterAppId, scope]);
-  const appNameMap = (0, import_react23.useMemo)(() => {
+  const appNameMap = (0, import_react24.useMemo)(() => {
     const map2 = /* @__PURE__ */ new Map();
     for (const app of apps) map2.set(app.id, app.name);
     for (const entry of capabilityCatalog) {
@@ -48435,7 +50610,7 @@ function HotkeyManager({
     }
     return map2;
   }, [apps, capabilityCatalog, exposedCapabilities]);
-  const targetAppOptions = (0, import_react23.useMemo)(() => {
+  const targetAppOptions = (0, import_react24.useMemo)(() => {
     const seen = /* @__PURE__ */ new Set();
     const list = [];
     const push = (id, name) => {
@@ -48449,8 +50624,8 @@ function HotkeyManager({
     if (filterAppId) push(filterAppId, appNameMap.get(filterAppId));
     return list;
   }, [apps, capabilityCatalog, exposedCapabilities, filterAppId, appNameMap]);
-  const conflictMap = (0, import_react23.useMemo)(() => new Map(conflicts.map((c) => [c.id, c])), [conflicts]);
-  const capabilityLookup = (0, import_react23.useMemo)(() => {
+  const conflictMap = (0, import_react24.useMemo)(() => new Map(conflicts.map((c) => [c.id, c])), [conflicts]);
+  const capabilityLookup = (0, import_react24.useMemo)(() => {
     const map2 = /* @__PURE__ */ new Map();
     for (const entry of capabilityCatalog) {
       for (const cap of entry.capabilities) {
@@ -48462,7 +50637,7 @@ function HotkeyManager({
     }
     return map2;
   }, [capabilityCatalog, exposedCapabilities]);
-  const { selfCaps, otherCaps } = (0, import_react23.useMemo)(() => {
+  const { selfCaps, otherCaps } = (0, import_react24.useMemo)(() => {
     const selfList = [];
     const otherList = [];
     const seenSelf = /* @__PURE__ */ new Set();
@@ -48517,8 +50692,8 @@ function HotkeyManager({
     }
     return { selfCaps: selfList, otherCaps: otherList };
   }, [isSystemScope, filterAppId, draftAppId, exposedCapabilities, capabilityCatalog]);
-  const allCallableCaps = (0, import_react23.useMemo)(() => [...selfCaps, ...otherCaps], [selfCaps, otherCaps]);
-  const inspirationChips = (0, import_react23.useMemo)(() => {
+  const allCallableCaps = (0, import_react24.useMemo)(() => [...selfCaps, ...otherCaps], [selfCaps, otherCaps]);
+  const inspirationChips = (0, import_react24.useMemo)(() => {
     if (isSystemScope) {
       return [
         t("hotkeysInspireSystem1"),
@@ -48559,16 +50734,16 @@ function HotkeyManager({
     }
     return chips;
   }, [isSystemScope, selfCaps, otherCaps, t]);
-  const draftConflict = (0, import_react23.useMemo)(
+  const draftConflict = (0, import_react24.useMemo)(
     () => checkShortcutConflict(draftShortcut, hotkeys, editingBinding?.id),
     [draftShortcut, hotkeys, editingBinding?.id]
   );
-  const suggestedShortcut = (0, import_react23.useMemo)(
+  const suggestedShortcut = (0, import_react24.useMemo)(
     () => suggestConflictFreeShortcut(hotkeys, editingBinding?.id),
     [hotkeys, editingBinding?.id]
   );
   const canOpenAdd = isSystemScope || Boolean(filterAppId || apps.length > 0);
-  (0, import_react23.useEffect)(() => {
+  (0, import_react24.useEffect)(() => {
     const dialog = composerDialogRef.current;
     if (!dialog) return;
     if (composerOpen && !dialog.open) {
@@ -48578,7 +50753,7 @@ function HotkeyManager({
       dialog.close();
     }
   }, [composerOpen]);
-  (0, import_react23.useEffect)(() => {
+  (0, import_react24.useEffect)(() => {
     if (!recordingId) return void 0;
     const onKeyDown = (ev) => {
       ev.preventDefault();
@@ -48611,7 +50786,7 @@ function HotkeyManager({
       window.removeEventListener("blur", onBlur);
     };
   }, [recordingId, visibleBindings, hotkeys, onSaveBinding, onNotify, t]);
-  (0, import_react23.useEffect)(() => {
+  (0, import_react24.useEffect)(() => {
     if (!composerOpen || !composerRecording) return void 0;
     const onKeyDown = (ev) => {
       ev.preventDefault();
@@ -49020,7 +51195,7 @@ function HotkeyManager({
   };
   const renderStepChain = (steps, fallbackText) => {
     if (steps.length === 0) {
-      return fallbackText ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: fallbackText }) : null;
+      return fallbackText ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: fallbackText }) : null;
     }
     const dagGraph = linearStepsToDagGraph(
       steps.map((step, idx) => {
@@ -49033,29 +51208,29 @@ function HotkeyManager({
         };
       })
     );
-    return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dui-root dsh-app-center-hotkey-dag-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(WorkflowDagCanvas, { mode: "compact", readOnly: true, graph: dagGraph }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dui-root dsh-app-center-hotkey-dag-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(WorkflowDagCanvas, { mode: "compact", readOnly: true, graph: dagGraph }) });
   };
   const renderInputBadges = (inputs) => {
     if (!inputs || inputs.length === 0) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-hotkey-inputs-strip", children: inputs.map((source) => {
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-hotkey-inputs-strip", children: inputs.map((source) => {
       const desc = getHotkeyInputDescriptor(source);
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
         "span",
         {
           className: "dsh-app-center-hotkey-input-badge",
           title: t(desc.hintKey),
           children: [
             renderHotkeyInputIcon(source, 10),
-            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t(desc.labelKey) })
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t(desc.labelKey) })
           ]
         },
         source
       );
     }) });
   };
-  const renderShortcutRecorderWithConflict = () => /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysComposerShortcutLabel") }),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+  const renderShortcutRecorderWithConflict = () => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysComposerShortcutLabel") }),
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
       "button",
       {
         type: "button",
@@ -49065,19 +51240,19 @@ function HotkeyManager({
         title: composerRecording ? t("hotkeysRecordCancel") : t("hotkeysRecordClickHint"),
         onClick: () => setComposerRecording((cur) => !cur),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(KeyboardIcon, { size: 14 }),
-          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: composerRecording ? t("hotkeysRecordPrompt") : draftShortcut ? formatShortcutDisplay(draftShortcut) : t("hotkeysComposerShortcutEmpty") })
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(KeyboardIcon, { size: 14 }),
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: composerRecording ? t("hotkeysRecordPrompt") : draftShortcut ? formatShortcutDisplay(draftShortcut) : t("hotkeysComposerShortcutEmpty") })
         ]
       }
     ),
-    draftConflict && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-conflict-bar", role: "status", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("span", { className: "dsh-app-center-conflict-text", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AlertTriangleIcon, { size: 13 }),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: draftConflict.kind === "system" ? formatText(t, "hotkeysConflictWithSystem", { reason: draftConflict.reason }) : formatText(t, "hotkeysConflictWithBinding", {
+    draftConflict && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-conflict-bar", role: "status", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-conflict-text", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AlertTriangleIcon, { size: 13 }),
+        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: draftConflict.kind === "system" ? formatText(t, "hotkeysConflictWithSystem", { reason: draftConflict.reason }) : formatText(t, "hotkeysConflictWithBinding", {
           name: draftConflict.binding.label || appNameMap.get(draftConflict.binding.appId) || draftConflict.binding.shortcut
         }) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         "button",
         {
           type: "button",
@@ -49093,10 +51268,10 @@ function HotkeyManager({
       )
     ] })
   ] });
-  const renderAdvancedManualFields = (activeScope) => /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-composer-pane", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("label", { className: "dsh-app-center-field-label", htmlFor: `${composerTitleId}-label`, children: t("hotkeysComposerNameLabel") }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+  const renderAdvancedManualFields = (activeScope) => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-composer-pane", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("label", { className: "dsh-app-center-field-label", htmlFor: `${composerTitleId}-label`, children: t("hotkeysComposerNameLabel") }),
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         "input",
         {
           id: `${composerTitleId}-label`,
@@ -49108,15 +51283,15 @@ function HotkeyManager({
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-input-sources", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-input-sources-head", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-input-sources-label", children: t("hotkeysComposerInputsLabel") }),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-input-sources-hint dsh-app-center-num", children: draftInputs.length === 0 ? t("hotkeysComposerInputsAutoHint") : formatText(t, "hotkeysComposerInputsSelectedCount", { count: draftInputs.length }) })
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-input-sources", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-input-sources-head", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-input-sources-label", children: t("hotkeysComposerInputsLabel") }),
+        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-input-sources-hint dsh-app-center-num", children: draftInputs.length === 0 ? t("hotkeysComposerInputsAutoHint") : formatText(t, "hotkeysComposerInputsSelectedCount", { count: draftInputs.length }) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-input-source-chips", role: "group", children: ALL_HOTKEY_INPUT_SOURCES.map((source) => {
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-input-source-chips", role: "group", children: ALL_HOTKEY_INPUT_SOURCES.map((source) => {
         const desc = getHotkeyInputDescriptor(source);
         const active = draftInputs.includes(source);
-        return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
           "button",
           {
             type: "button",
@@ -49127,22 +51302,22 @@ function HotkeyManager({
             onClick: () => toggleDraftInput(source),
             children: [
               renderHotkeyInputIcon(source, 12),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t(desc.labelKey) })
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t(desc.labelKey) })
             ]
           },
           source
         );
       }) })
     ] }),
-    activeScope === "app" && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysComposerActionTypeLabel") }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-action-type-grid", role: "radiogroup", children: [
-        { key: "focus-app", icon: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AppWindowIcon, { size: 14 }) },
-        { key: "toggle-floating", icon: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(FloatingPanelIcon, { size: 14 }) },
-        { key: "workflow", icon: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(WorkflowIcon, { size: 14 }) }
+    activeScope === "app" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysComposerActionTypeLabel") }),
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-action-type-grid", role: "radiogroup", children: [
+        { key: "focus-app", icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AppWindowIcon, { size: 14 }) },
+        { key: "toggle-floating", icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FloatingPanelIcon, { size: 14 }) },
+        { key: "workflow", icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(WorkflowIcon, { size: 14 }) }
       ].map((opt) => {
         const selected = draftAction === opt.key;
-        return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
           "button",
           {
             type: "button",
@@ -49156,17 +51331,17 @@ function HotkeyManager({
             },
             children: [
               opt.icon,
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t(actionLabelKey(opt.key)) })
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t(actionLabelKey(opt.key)) })
             ]
           },
           opt.key
         );
       }) })
     ] }),
-    (activeScope === "system" || draftAction === "workflow") && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysComposerWorkflowStepsLabel") }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-input-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+    (activeScope === "system" || draftAction === "workflow") && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysComposerWorkflowStepsLabel") }),
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-input-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
           UiSelect,
           {
             fullWidth: true,
@@ -49179,7 +51354,7 @@ function HotkeyManager({
             onChange: (nextVal) => setNewStepKind(nextVal)
           }
         ),
-        newStepKind === "app-capability" && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+        newStepKind === "app-capability" && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
           UiSelect,
           {
             fullWidth: true,
@@ -49201,7 +51376,7 @@ function HotkeyManager({
             onChange: (nextVal) => setSelectedPickerCap(nextVal)
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
           "button",
           {
             type: "button",
@@ -49209,32 +51384,32 @@ function HotkeyManager({
             disabled: newStepKind === "app-capability" && allCallableCaps.length === 0,
             onClick: handleAddManualStep,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(PlusIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t("hotkeysComposerWorkflowAddStep") })
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PlusIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("hotkeysComposerWorkflowAddStep") })
             ]
           }
         )
       ] }),
-      draftSteps.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-workflow-empty", children: t("hotkeysComposerWorkflowEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-workflow-editor-list", children: draftSteps.map((step, idx) => {
+      draftSteps.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-workflow-empty", children: t("hotkeysComposerWorkflowEmpty") }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-workflow-editor-list", children: draftSteps.map((step, idx) => {
         const cap = step.kind === "app-capability" && step.appId && step.action ? capabilityLookup.get(`${step.appId}::${step.action}`) : void 0;
         const isUiRpc = cap?.mode === "ui-rpc";
         const inputValid = step.kind !== "app-capability" || parseStepInput(step.inputText).ok;
-        return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-workflow-step-card", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-workflow-step-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-workflow-step-head-left", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-plan-step-num dsh-app-center-num", children: idx + 1 }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-workflow-step-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-workflow-step-head", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-workflow-step-head-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-plan-step-num dsh-app-center-num", children: idx + 1 }),
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                 "span",
                 {
                   className: "dsh-app-center-mode-badge",
                   "data-tone": stepKindTone(step.kind, isUiRpc),
                   children: [
                     renderStepKindIcon(step.kind, 11, isUiRpc),
-                    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t(stepKindLabelKey(step.kind)) })
+                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t(stepKindLabelKey(step.kind)) })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 "input",
                 {
                   type: "text",
@@ -49245,8 +51420,8 @@ function HotkeyManager({
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-workflow-step-btns", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-workflow-step-btns", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 "button",
                 {
                   type: "button",
@@ -49255,10 +51430,10 @@ function HotkeyManager({
                   "aria-label": t("hotkeysComposerWorkflowStepMoveUp"),
                   title: t("hotkeysComposerWorkflowStepMoveUp"),
                   onClick: () => handleMoveStep(idx, -1),
-                  children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ArrowUpIcon, { size: 12 })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ArrowUpIcon, { size: 12 })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 "button",
                 {
                   type: "button",
@@ -49267,10 +51442,10 @@ function HotkeyManager({
                   "aria-label": t("hotkeysComposerWorkflowStepMoveDown"),
                   title: t("hotkeysComposerWorkflowStepMoveDown"),
                   onClick: () => handleMoveStep(idx, 1),
-                  children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ArrowDownIcon, { size: 12 })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ArrowDownIcon, { size: 12 })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 "button",
                 {
                   type: "button",
@@ -49278,18 +51453,18 @@ function HotkeyManager({
                   "aria-label": t("hotkeysComposerWorkflowStepRemove"),
                   title: t("hotkeysComposerWorkflowStepRemove"),
                   onClick: () => handleRemoveStep(step.uid),
-                  children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(TrashIcon, { size: 12 })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(TrashIcon, { size: 12 })
                 }
               )
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-workflow-step-body", children: [
-            step.kind === "ai-prompt" && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field-head", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysStepPromptLabel") }),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-hint", children: t("hotkeysStepTemplateHint") })
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-workflow-step-body", children: [
+            step.kind === "ai-prompt" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysStepPromptLabel") }),
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-hint", children: t("hotkeysStepTemplateHint") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 "textarea",
                 {
                   className: "dsh-app-center-textarea-input",
@@ -49299,8 +51474,8 @@ function HotkeyManager({
                   onChange: (e) => handlePatchStep(step.uid, { prompt: e.target.value })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field-grid-2", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field-grid-2", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                   "input",
                   {
                     type: "text",
@@ -49310,7 +51485,7 @@ function HotkeyManager({
                     onChange: (e) => handlePatchStep(step.uid, { systemPrompt: e.target.value })
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                   UiSelect,
                   {
                     fullWidth: true,
@@ -49326,9 +51501,9 @@ function HotkeyManager({
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-step-checks", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-step-checks", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                     "input",
                     {
                       type: "checkbox",
@@ -49336,10 +51511,10 @@ function HotkeyManager({
                       onChange: (e) => handlePatchStep(step.uid, { includeImages: e.target.checked })
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t("hotkeysStepIncludeImages") })
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("hotkeysStepIncludeImages") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                     "input",
                     {
                       type: "checkbox",
@@ -49347,16 +51522,16 @@ function HotkeyManager({
                       onChange: (e) => handlePatchStep(step.uid, { showResult: e.target.checked })
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t("hotkeysStepShowResult") })
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("hotkeysStepShowResult") })
                 ] })
               ] })
             ] }),
-            step.kind === "delegate-dsh" && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field-head", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysStepPromptLabel") }),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-hint", children: t("hotkeysStepTemplateHint") })
+            step.kind === "delegate-dsh" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysStepPromptLabel") }),
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-hint", children: t("hotkeysStepTemplateHint") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 "textarea",
                 {
                   className: "dsh-app-center-textarea-input",
@@ -49366,8 +51541,8 @@ function HotkeyManager({
                   onChange: (e) => handlePatchStep(step.uid, { prompt: e.target.value })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-step-checks", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-step-checks", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                   "input",
                   {
                     type: "text",
@@ -49377,8 +51552,8 @@ function HotkeyManager({
                     onChange: (e) => handlePatchStep(step.uid, { title: e.target.value })
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                     "input",
                     {
                       type: "checkbox",
@@ -49386,16 +51561,16 @@ function HotkeyManager({
                       onChange: (e) => handlePatchStep(step.uid, { includeImages: e.target.checked })
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t("hotkeysStepIncludeImages") })
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("hotkeysStepIncludeImages") })
                 ] })
               ] })
             ] }),
-            step.kind === "clipboard-write" && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field-head", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysStepClipboardTextLabel") }),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-hint", children: t("hotkeysStepTemplateHint") })
+            step.kind === "clipboard-write" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysStepClipboardTextLabel") }),
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-hint", children: t("hotkeysStepTemplateHint") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 "input",
                 {
                   type: "text",
@@ -49406,9 +51581,9 @@ function HotkeyManager({
                 }
               )
             ] }),
-            (step.kind === "open-app" || step.kind === "toggle-floating") && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysStepTargetAppLabel") }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+            (step.kind === "open-app" || step.kind === "toggle-floating") && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysStepTargetAppLabel") }),
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 UiSelect,
                 {
                   fullWidth: true,
@@ -49425,8 +51600,8 @@ function HotkeyManager({
                 }
               )
             ] }),
-            step.kind === "app-capability" && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+            step.kind === "app-capability" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 UiSelect,
                 {
                   fullWidth: true,
@@ -49449,11 +51624,11 @@ function HotkeyManager({
                   }
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field-head", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysComposerWorkflowInputLabel") }),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-hint", children: t("hotkeysComposerWorkflowInputHint") })
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-label", children: t("hotkeysComposerWorkflowInputLabel") }),
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-hint", children: t("hotkeysComposerWorkflowInputHint") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                 "textarea",
                 {
                   className: "dsh-app-center-textarea-input dsh-app-center-mono",
@@ -49464,7 +51639,7 @@ function HotkeyManager({
                   onChange: (e) => handlePatchStep(step.uid, { inputText: e.target.value })
                 }
               ),
-              !inputValid && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-field-error", children: t("hotkeysComposerWorkflowInputInvalid") })
+              !inputValid && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-field-error", children: t("hotkeysComposerWorkflowInputInvalid") })
             ] })
           ] })
         ] }, step.uid);
@@ -49476,14 +51651,14 @@ function HotkeyManager({
   const isEditing = editingBinding !== null;
   const isSplitAdvanced = isEditing && editAdvancedOpen;
   const activeModalScope = editingBinding ? resolveHotkeyScope(editingBinding) : effectiveScope;
-  const currentDraftStepsPreview = (0, import_react23.useMemo)(() => {
+  const currentDraftStepsPreview = (0, import_react24.useMemo)(() => {
     const res = draftStepsToWorkflowSteps(draftSteps);
     return res.ok ? res.steps : [];
   }, [draftSteps]);
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
-    visibleBindings.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-hotkey-empty", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-hotkey-empty-text", children: emptyLabel }),
-      canOpenAdd && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
+    visibleBindings.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-hotkey-empty", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-hotkey-empty-text", children: emptyLabel }),
+      canOpenAdd && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
         "button",
         {
           type: "button",
@@ -49491,12 +51666,12 @@ function HotkeyManager({
           disabled: busy,
           onClick: openAddComposer,
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(PlusIcon, { size: 12 }),
-            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: addBtnLabel })
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PlusIcon, { size: 12 }),
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: addBtnLabel })
           ]
         }
       )
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
       visibleBindings.map((binding) => {
         const conflict = conflictMap.get(binding.id);
         const isRecording = recordingId === binding.id;
@@ -49509,13 +51684,13 @@ function HotkeyManager({
         );
         const hasInputs = Array.isArray(binding.inputs) && binding.inputs.length > 0;
         const hasSteps = Array.isArray(binding.steps) && binding.steps.length > 0;
-        return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
           "div",
           {
             className: "dsh-app-center-settings-row dsh-app-center-hotkey-row",
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                   "span",
                   {
                     className: "dsh-app-center-row-badge",
@@ -49524,18 +51699,18 @@ function HotkeyManager({
                     children: renderBindingIcon(binding, 15)
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
-                    bindingScope === "app" && !filterAppId && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-settings-row-title", children: appName }),
-                    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
+                    bindingScope === "app" && !filterAppId && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-settings-row-title", children: appName }),
+                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                       "span",
                       {
                         className: bindingScope === "system" || filterAppId ? "dsh-app-center-settings-row-title" : "dsh-app-center-settings-subtle-tag",
                         children: binding.label || t(actionLabelKey(binding.action))
                       }
                     ),
-                    isBuiltin && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-pill", children: t("hotkeysBuiltinBadge") }),
-                    conflict && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                    isBuiltin && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", children: t("hotkeysBuiltinBadge") }),
+                    conflict && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                       "span",
                       {
                         className: "dsh-app-center-pill",
@@ -49545,14 +51720,14 @@ function HotkeyManager({
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-hotkey-subline", children: conflict ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: conflict.error }) : /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-hotkey-subline", children: conflict ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: conflict.error }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
                     hasInputs && renderInputBadges(binding.inputs),
                     hasSteps ? renderStepChain(binding.steps) : binding.action === "workflow" ? binding.prompt || t(actionLabelKey(binding.action)) : t(actionLabelKey(binding.action))
                   ] }) })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-hotkey-controls", children: [
-                api?.testHotkey && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-hotkey-controls", children: [
+                api?.testHotkey && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                   "button",
                   {
                     type: "button",
@@ -49561,10 +51736,10 @@ function HotkeyManager({
                     "aria-label": t("hotkeysTestRun"),
                     title: t("hotkeysTestRun"),
                     onClick: () => void handleTestHotkey(binding),
-                    children: isTesting ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(PlayIcon, { size: 12 })
+                    children: isTesting ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PlayIcon, { size: 12 })
                   }
                 ),
-                canResetDefault && binding.defaultShortcut && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+                canResetDefault && binding.defaultShortcut && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -49573,12 +51748,12 @@ function HotkeyManager({
                     title: `${t("hotkeysResetDefault")} (${formatShortcutDisplay(binding.defaultShortcut)})`,
                     onClick: () => void onSaveBinding({ ...binding, shortcut: binding.defaultShortcut }),
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(RotateCcwIcon, { size: 12 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t("hotkeysResetDefault") })
+                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(RotateCcwIcon, { size: 12 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("hotkeysResetDefault") })
                     ]
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -49588,12 +51763,12 @@ function HotkeyManager({
                     title: isRecording ? t("hotkeysRecordCancel") : t("hotkeysRecordClickHint"),
                     onClick: () => setRecordingId((cur) => cur === binding.id ? null : binding.id),
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(KeyboardIcon, { size: 12 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: isRecording ? t("hotkeysRecordPrompt") : formatShortcutDisplay(binding.shortcut) })
+                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(KeyboardIcon, { size: 12 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: isRecording ? t("hotkeysRecordPrompt") : formatShortcutDisplay(binding.shortcut) })
                     ]
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                   "button",
                   {
                     type: "button",
@@ -49603,11 +51778,11 @@ function HotkeyManager({
                     className: "dsh-app-center-switch",
                     disabled: busy,
                     onClick: () => void onSaveBinding({ ...binding, enabled: !binding.enabled }),
-                    children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-switch-thumb", "aria-hidden": "true" })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-switch-thumb", "aria-hidden": "true" })
                   }
                 ),
-                !isBuiltin && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                !isBuiltin && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                     "button",
                     {
                       type: "button",
@@ -49616,10 +51791,10 @@ function HotkeyManager({
                       "aria-label": t("hotkeysEdit"),
                       title: t("hotkeysEdit"),
                       onClick: () => openEditComposer(binding),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(EditIcon, { size: 13 })
+                      children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(EditIcon, { size: 13 })
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                     "button",
                     {
                       type: "button",
@@ -49628,7 +51803,7 @@ function HotkeyManager({
                       "aria-label": t("hotkeysRemove"),
                       title: t("hotkeysRemove"),
                       onClick: () => void onRemoveBinding(binding.id),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(TrashIcon, { size: 13 })
+                      children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(TrashIcon, { size: 13 })
                     }
                   )
                 ] })
@@ -49638,7 +51813,7 @@ function HotkeyManager({
           binding.id
         );
       }),
-      canOpenAdd && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-hotkey-add-bar", children: /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+      canOpenAdd && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-hotkey-add-bar", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
         "button",
         {
           type: "button",
@@ -49646,13 +51821,13 @@ function HotkeyManager({
           disabled: busy,
           onClick: openAddComposer,
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(PlusIcon, { size: 12 }),
-            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: addBtnLabel })
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PlusIcon, { size: 12 }),
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: addBtnLabel })
           ]
         }
       ) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
       "dialog",
       {
         ref: composerDialogRef,
@@ -49671,15 +51846,15 @@ function HotkeyManager({
         onClick: (event) => {
           if (event.target === event.currentTarget) closeComposer();
         },
-        children: composerOpen && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+        children: composerOpen && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
           "div",
           {
             className: "dsh-app-center-dialog-content dsh-app-center-hotkey-dialog-content",
             "data-split": isSplitAdvanced ? "true" : void 0,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-dialog-header", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("h2", { id: composerTitleId, className: "dsh-app-center-dialog-title", children: isEditing ? t("hotkeysComposerTitleEdit") : isSystemScope ? t("hotkeysComposerTitleAddSystem") : t("hotkeysComposerTitleAdd") }),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-header", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h2", { id: composerTitleId, className: "dsh-app-center-dialog-title", children: isEditing ? t("hotkeysComposerTitleEdit") : isSystemScope ? t("hotkeysComposerTitleAddSystem") : t("hotkeysComposerTitleAdd") }),
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                   "button",
                   {
                     type: "button",
@@ -49687,19 +51862,19 @@ function HotkeyManager({
                     "aria-label": t("dialogClose"),
                     title: t("dialogClose"),
                     onClick: closeComposer,
-                    children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(CloseIcon, { size: 16 })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(CloseIcon, { size: 16 })
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                 "div",
                 {
                   className: "dsh-app-center-modal-form dsh-app-center-hotkey-modal-body",
                   "data-split": isSplitAdvanced ? "true" : void 0,
                   children: [
-                    !isEditing && !isSystemScope && !filterAppId && apps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("label", { className: "dsh-app-center-field-label", htmlFor: `${composerTitleId}-app`, children: t("hotkeysComposerAppLabel") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                    !isEditing && !isSystemScope && !filterAppId && apps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("label", { className: "dsh-app-center-field-label", htmlFor: `${composerTitleId}-app`, children: t("hotkeysComposerAppLabel") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                         UiSelect,
                         {
                           id: `${composerTitleId}-app`,
@@ -49717,9 +51892,9 @@ function HotkeyManager({
                         }
                       )
                     ] }),
-                    !isEditing && !addManualMode && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                    !isEditing && !addManualMode && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                           "label",
                           {
                             className: "dsh-app-center-field-label",
@@ -49727,7 +51902,7 @@ function HotkeyManager({
                             children: t("hotkeysComposerAiLabel")
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                           QuickInputBox,
                           {
                             t,
@@ -49757,24 +51932,24 @@ function HotkeyManager({
                       ] }),
                       renderShortcutRecorderWithConflict()
                     ] }),
-                    !isEditing && addManualMode && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
+                    !isEditing && addManualMode && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
                       renderAdvancedManualFields(activeModalScope),
-                      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-composer-common", children: renderShortcutRecorderWithConflict() })
+                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-composer-common", children: renderShortcutRecorderWithConflict() })
                     ] }),
-                    isEditing && editingBinding && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+                    isEditing && editingBinding && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                       "div",
                       {
                         className: "dsh-app-center-hotkey-edit-layout",
                         "data-split": isSplitAdvanced ? "true" : void 0,
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-hotkey-edit-primary", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-edit-summary", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-edit-summary-head", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-edit-summary-title-row", children: [
-                                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-edit-summary-name", children: draftLabel || editingBinding.label || t(actionLabelKey(draftAction)) }),
-                                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-pill", "data-tone": activeModalScope === "system" ? "business" : void 0, children: activeModalScope === "system" ? t("hotkeysScopeSystemBadge") : appNameMap.get(editingBinding.appId) || editingBinding.appId })
+                          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-hotkey-edit-primary", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-edit-summary", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-edit-summary-head", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-edit-summary-title-row", children: [
+                                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-edit-summary-name", children: draftLabel || editingBinding.label || t(actionLabelKey(draftAction)) }),
+                                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", "data-tone": activeModalScope === "system" ? "business" : void 0, children: activeModalScope === "system" ? t("hotkeysScopeSystemBadge") : appNameMap.get(editingBinding.appId) || editingBinding.appId })
                                 ] }),
-                                api?.testHotkey && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+                                api?.testHotkey && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                                   "button",
                                   {
                                     type: "button",
@@ -49782,13 +51957,13 @@ function HotkeyManager({
                                     disabled: !editingBinding.enabled || testingId !== null,
                                     onClick: () => void handleTestHotkey(editingBinding),
                                     children: [
-                                      testingId === editingBinding.id ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(PlayIcon, { size: 12 }),
-                                      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t("hotkeysTestRun") })
+                                      testingId === editingBinding.id ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PlayIcon, { size: 12 }),
+                                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("hotkeysTestRun") })
                                     ]
                                   }
                                 )
                               ] }),
-                              (draftInputs.length > 0 || currentDraftStepsPreview.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-edit-summary-flow", children: [
+                              (draftInputs.length > 0 || currentDraftStepsPreview.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-edit-summary-flow", children: [
                                 renderInputBadges(draftInputs),
                                 renderStepChain(
                                   currentDraftStepsPreview,
@@ -49797,8 +51972,8 @@ function HotkeyManager({
                               ] })
                             ] }),
                             renderShortcutRecorderWithConflict(),
-                            api?.planHotkeyWorkflow && /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-field", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                            api?.planHotkeyWorkflow && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-field", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                                 "label",
                                 {
                                   className: "dsh-app-center-field-label",
@@ -49806,7 +51981,7 @@ function HotkeyManager({
                                   children: t("hotkeysComposerEditAiTitle")
                                 }
                               ),
-                              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                                 QuickInputBox,
                                 {
                                   t,
@@ -49820,7 +51995,7 @@ function HotkeyManager({
                                   speechBridge,
                                   speechAvailable,
                                   onSubmit: () => void handleEditAiModify(),
-                                  trailingAction: /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+                                  trailingAction: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                                     "button",
                                     {
                                       type: "button",
@@ -49828,16 +52003,16 @@ function HotkeyManager({
                                       disabled: planning || !editAiPrompt.trim(),
                                       onClick: () => void handleEditAiModify(),
                                       children: [
-                                        planning ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(SparklesIcon, { size: 12 }),
-                                        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: planning ? t("hotkeysComposerEditAiUpdating") : t("hotkeysComposerEditAiApply") })
+                                        planning ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SparklesIcon, { size: 12 }),
+                                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: planning ? t("hotkeysComposerEditAiUpdating") : t("hotkeysComposerEditAiApply") })
                                       ]
                                     }
                                   )
                                 }
                               ),
-                              aiModifyNotice && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("p", { className: "dsh-app-center-notice dsh-app-center-notice-compact", "data-kind": "status", children: aiModifyNotice })
+                              aiModifyNotice && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "dsh-app-center-notice dsh-app-center-notice-compact", "data-kind": "status", children: aiModifyNotice })
                             ] }),
-                            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-advanced-disclosure", children: /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-advanced-disclosure", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                               "button",
                               {
                                 type: "button",
@@ -49846,23 +52021,23 @@ function HotkeyManager({
                                 "aria-expanded": editAdvancedOpen,
                                 onClick: () => setEditAdvancedOpen((prev) => !prev),
                                 children: [
-                                  /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("span", { className: "dsh-app-center-advanced-trigger-left", children: [
-                                    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-advanced-trigger-title", children: t("hotkeysComposerAdvancedToggle") }),
-                                    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dsh-app-center-advanced-trigger-desc", children: t("hotkeysComposerAdvancedHint") })
+                                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-advanced-trigger-left", children: [
+                                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-advanced-trigger-title", children: t("hotkeysComposerAdvancedToggle") }),
+                                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-advanced-trigger-desc", children: t("hotkeysComposerAdvancedHint") })
                                   ] }),
-                                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                                     "span",
                                     {
                                       className: "dsh-app-center-advanced-trigger-chevron",
                                       "data-expanded": editAdvancedOpen ? "true" : void 0,
                                       "aria-hidden": "true",
-                                      children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ChevronRightIcon, { size: 14 })
+                                      children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ChevronRightIcon, { size: 14 })
                                     }
                                   )
                                 ]
                               }
                             ) }),
-                            composerError && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                            composerError && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                               "p",
                               {
                                 className: "dsh-app-center-notice dsh-app-center-notice-compact",
@@ -49872,11 +52047,11 @@ function HotkeyManager({
                               }
                             )
                           ] }),
-                          editAdvancedOpen && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dsh-app-center-hotkey-edit-advanced", children: renderAdvancedManualFields(activeModalScope) })
+                          editAdvancedOpen && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-hotkey-edit-advanced", children: renderAdvancedManualFields(activeModalScope) })
                         ]
                       }
                     ),
-                    !isEditing && composerError && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                    !isEditing && composerError && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                       "p",
                       {
                         className: "dsh-app-center-notice dsh-app-center-notice-compact",
@@ -49888,8 +52063,8 @@ function HotkeyManager({
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-dialog-actions dsh-app-center-dialog-actions-split", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { children: !isEditing && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-actions dsh-app-center-dialog-actions-split", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { children: !isEditing && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                   "button",
                   {
                     type: "button",
@@ -49902,8 +52077,8 @@ function HotkeyManager({
                     children: addManualMode ? t("hotkeysComposerBackToQuick") : t("hotkeysComposerOrManual")
                   }
                 ) }),
-                /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dsh-app-center-dialog-actions-group", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-actions-group", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
                     "button",
                     {
                       type: "button",
@@ -49913,7 +52088,7 @@ function HotkeyManager({
                       children: t("cancel")
                     }
                   ),
-                  !isEditing && !addManualMode ? /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+                  !isEditing && !addManualMode ? /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -49921,11 +52096,11 @@ function HotkeyManager({
                       disabled: planning || busy || !draftPrompt.trim() || !draftShortcut.trim(),
                       onClick: () => void handleOneStepCreate(),
                       children: [
-                        planning ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(SparklesIcon, { size: 12 }),
-                        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: planning ? t("hotkeysComposerCreating") : t("hotkeysComposerCreateBtn") })
+                        planning ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SparklesIcon, { size: 12 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: planning ? t("hotkeysComposerCreating") : t("hotkeysComposerCreateBtn") })
                       ]
                     }
-                  ) : /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+                  ) : /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -49933,8 +52108,8 @@ function HotkeyManager({
                       disabled: savingComposer || planning || busy,
                       onClick: () => void handleSaveManualComposer(),
                       children: [
-                        savingComposer ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(QuietSpinner, { size: 12 }) : null,
-                        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: savingComposer ? t("hotkeysComposerSaving") : isEditing ? t("hotkeysComposerSave") : t("hotkeysComposerCreateBtn") })
+                        savingComposer ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : null,
+                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: savingComposer ? t("hotkeysComposerSaving") : isEditing ? t("hotkeysComposerSave") : t("hotkeysComposerCreateBtn") })
                       ]
                     }
                   )
@@ -49949,7 +52124,7 @@ function HotkeyManager({
 }
 
 // src/client/AppDetail.tsx
-var import_jsx_runtime23 = require("react/jsx-runtime");
+var import_jsx_runtime24 = require("react/jsx-runtime");
 var DISPLAY_AI_CAPABILITIES = [
   "agent",
   "stt",
@@ -49999,13 +52174,13 @@ function TargetCheckbox({
   ariaLabel,
   onChange
 }) {
-  const ref = (0, import_react24.useRef)(null);
-  (0, import_react24.useEffect)(() => {
+  const ref = (0, import_react25.useRef)(null);
+  (0, import_react25.useEffect)(() => {
     if (ref.current) {
       ref.current.indeterminate = indeterminate;
     }
   }, [indeterminate]);
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
     "input",
     {
       ref,
@@ -50037,11 +52212,11 @@ function AppDetail({
   onRequestIterate,
   onOpenBuildSession
 }) {
-  const [activeTab, setActiveTab] = (0, import_react24.useState)("settings");
-  const [detail, setDetail] = (0, import_react24.useState)(null);
-  const [loading, setLoading] = (0, import_react24.useState)(true);
-  const [busyAction, setBusyAction] = (0, import_react24.useState)(null);
-  const setNotice = (0, import_react24.useCallback)(
+  const [activeTab, setActiveTab] = (0, import_react25.useState)("settings");
+  const [detail, setDetail] = (0, import_react25.useState)(null);
+  const [loading, setLoading] = (0, import_react25.useState)(true);
+  const [busyAction, setBusyAction] = (0, import_react25.useState)(null);
+  const setNotice = (0, import_react25.useCallback)(
     (next) => {
       if (next && next.text.trim()) {
         onNotify?.(next.kind, next.text);
@@ -50049,34 +52224,37 @@ function AppDetail({
     },
     [onNotify]
   );
-  const [sessionTab, setSessionTab] = (0, import_react24.useState)("build");
-  const [menuOpen, setMenuOpen] = (0, import_react24.useState)(false);
-  const [editOpen, setEditOpen] = (0, import_react24.useState)(false);
-  const [confirmOpen, setConfirmOpen] = (0, import_react24.useState)(false);
-  const [resetConfirmOpen, setResetConfirmOpen] = (0, import_react24.useState)(false);
-  const [removeFiles, setRemoveFiles] = (0, import_react24.useState)(true);
-  const [hotkeys, setHotkeys] = (0, import_react24.useState)([]);
-  const [hotkeyConflicts, setHotkeyConflicts] = (0, import_react24.useState)([]);
-  const [hotkeyBusy, setHotkeyBusy] = (0, import_react24.useState)(false);
-  const [updateInfo, setUpdateInfo] = (0, import_react24.useState)(null);
-  const [showSchemaDetails, setShowSchemaDetails] = (0, import_react24.useState)(false);
-  const [expandedCaps, setExpandedCaps] = (0, import_react24.useState)({});
-  const [detailCaps, setDetailCaps] = (0, import_react24.useState)([]);
-  const [policy, setPolicy] = (0, import_react24.useState)(
+  const [sessionTab, setSessionTab] = (0, import_react25.useState)("build");
+  const [menuOpen, setMenuOpen] = (0, import_react25.useState)(false);
+  const [editOpen, setEditOpen] = (0, import_react25.useState)(false);
+  const [confirmOpen, setConfirmOpen] = (0, import_react25.useState)(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = (0, import_react25.useState)(false);
+  const [removeFiles, setRemoveFiles] = (0, import_react25.useState)(true);
+  const [hotkeys, setHotkeys] = (0, import_react25.useState)([]);
+  const [hotkeyConflicts, setHotkeyConflicts] = (0, import_react25.useState)([]);
+  const [hotkeyBusy, setHotkeyBusy] = (0, import_react25.useState)(false);
+  const [updateInfo, setUpdateInfo] = (0, import_react25.useState)(null);
+  const [showSchemaDetails, setShowSchemaDetails] = (0, import_react25.useState)(false);
+  const [expandedCaps, setExpandedCaps] = (0, import_react25.useState)({});
+  const [detailCaps, setDetailCaps] = (0, import_react25.useState)([]);
+  const [policy, setPolicy] = (0, import_react25.useState)(
     () => defaultPolicyForApp(appId)
   );
-  const [policySaving, setPolicySaving] = (0, import_react24.useState)(false);
-  const [cuaPolicySaving, setCuaPolicySaving] = (0, import_react24.useState)(false);
-  const [displayModeSaving, setDisplayModeSaving] = (0, import_react24.useState)(false);
-  const [localCatalog, setLocalCatalog] = (0, import_react24.useState)([]);
-  const [expandedTargets, setExpandedTargets] = (0, import_react24.useState)({});
-  const menuRef = (0, import_react24.useRef)(null);
-  const dialogRef = (0, import_react24.useRef)(null);
-  const resetDialogRef = (0, import_react24.useRef)(null);
-  const cancelBtnRef = (0, import_react24.useRef)(null);
-  const confirmTitleId = (0, import_react24.useId)();
-  const resetTitleId = (0, import_react24.useId)();
-  const loadDetail = (0, import_react24.useCallback)(async () => {
+  const [policySaving, setPolicySaving] = (0, import_react25.useState)(false);
+  const [cuaPolicySaving, setCuaPolicySaving] = (0, import_react25.useState)(false);
+  const [displayModeSaving, setDisplayModeSaving] = (0, import_react25.useState)(false);
+  const [localCatalog, setLocalCatalog] = (0, import_react25.useState)([]);
+  const [expandedTargets, setExpandedTargets] = (0, import_react25.useState)({});
+  const menuRef = (0, import_react25.useRef)(null);
+  const menuBtnRef = (0, import_react25.useRef)(null);
+  const menuPopoverRef = (0, import_react25.useRef)(null);
+  const [menuStyle, setMenuStyle] = (0, import_react25.useState)(null);
+  const dialogRef = (0, import_react25.useRef)(null);
+  const resetDialogRef = (0, import_react25.useRef)(null);
+  const cancelBtnRef = (0, import_react25.useRef)(null);
+  const confirmTitleId = (0, import_react25.useId)();
+  const resetTitleId = (0, import_react25.useId)();
+  const loadDetail = (0, import_react25.useCallback)(async () => {
     setLoading(true);
     try {
       const [data, hk, caps, pol, cat] = await Promise.all([
@@ -50107,7 +52285,7 @@ function AppDetail({
       setLoading(false);
     }
   }, [api, appId, setNotice]);
-  (0, import_react24.useEffect)(() => {
+  (0, import_react25.useEffect)(() => {
     setActiveTab("settings");
     setUpdateInfo(null);
     setShowSchemaDetails(false);
@@ -50115,12 +52293,68 @@ function AppDetail({
     setPolicy(defaultPolicyForApp(appId));
     void loadDetail();
   }, [appId, loadDetail]);
-  (0, import_react24.useEffect)(() => {
+  const updateMenuPosition = (0, import_react25.useCallback)(() => {
+    const btn = menuBtnRef.current;
+    if (!btn || typeof window === "undefined") return;
+    const rect = btn.getBoundingClientRect();
+    const margin = 8;
+    const gap = 6;
+    const vw = Math.max(200, Math.round(window.innerWidth));
+    const vh = Math.max(160, Math.round(window.innerHeight));
+    const menuWidth = Math.min(220, vw - margin * 2);
+    const preferredLeft = rect.right - menuWidth;
+    const left = Math.round(Math.max(margin, Math.min(preferredLeft, vw - menuWidth - margin)));
+    const spaceBelow = vh - rect.bottom - margin - gap;
+    const spaceAbove = rect.top - margin - gap;
+    const flipAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+    if (flipAbove) {
+      const bottom = Math.round(vh - rect.top + gap);
+      const maxHeight = Math.max(96, Math.min(340, vh - bottom - margin));
+      setMenuStyle({
+        position: "fixed",
+        left: `${left}px`,
+        right: "auto",
+        top: "auto",
+        bottom: `${bottom}px`,
+        minWidth: `${menuWidth}px`,
+        maxHeight: `${maxHeight}px`
+      });
+    } else {
+      const top = Math.round(Math.max(margin, rect.bottom + gap));
+      const maxHeight = Math.max(96, Math.min(340, vh - top - margin));
+      setMenuStyle({
+        position: "fixed",
+        left: `${left}px`,
+        right: "auto",
+        top: `${top}px`,
+        bottom: "auto",
+        minWidth: `${menuWidth}px`,
+        maxHeight: `${maxHeight}px`
+      });
+    }
+  }, []);
+  (0, import_react25.useLayoutEffect)(() => {
+    if (!menuOpen) {
+      setMenuStyle(null);
+      return void 0;
+    }
+    updateMenuPosition();
+    const onReflow = () => updateMenuPosition();
+    window.addEventListener("resize", onReflow);
+    window.addEventListener("scroll", onReflow, true);
+    return () => {
+      window.removeEventListener("resize", onReflow);
+      window.removeEventListener("scroll", onReflow, true);
+    };
+  }, [menuOpen, updateMenuPosition]);
+  (0, import_react25.useEffect)(() => {
     if (!menuOpen) return void 0;
     const onPointerDown = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
-        setMenuOpen(false);
-      }
+      const target = event.target;
+      if (!target) return;
+      if (menuRef.current?.contains(target)) return;
+      if (menuPopoverRef.current?.contains(target)) return;
+      setMenuOpen(false);
     };
     const onKeyDown = (event) => {
       if (event.key === "Escape") setMenuOpen(false);
@@ -50132,7 +52366,7 @@ function AppDetail({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menuOpen]);
-  (0, import_react24.useEffect)(() => {
+  (0, import_react25.useEffect)(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (confirmOpen && !dialog.open) {
@@ -50141,7 +52375,7 @@ function AppDetail({
     }
     if (!confirmOpen && dialog.open) dialog.close();
   }, [confirmOpen]);
-  (0, import_react24.useEffect)(() => {
+  (0, import_react25.useEffect)(() => {
     const dialog = resetDialogRef.current;
     if (!dialog) return;
     if (resetConfirmOpen && !dialog.open) {
@@ -50149,7 +52383,7 @@ function AppDetail({
     }
     if (!resetConfirmOpen && dialog.open) dialog.close();
   }, [resetConfirmOpen]);
-  const commitPolicyUpdate = (0, import_react24.useCallback)(
+  const commitPolicyUpdate = (0, import_react25.useCallback)(
     async (patch, optimisticNext) => {
       if (policySaving) return;
       const previous = policy;
@@ -50565,7 +52799,7 @@ function AppDetail({
   const runtimeSessions = detail?.sessions.runtime ?? [];
   const activeSessions = sessionTab === "build" ? buildSessions : runtimeSessions;
   const formLabel = app ? t(`formFactor_${app.formFactor || "window"}`) : "";
-  const formMeta = app?.primaryShortcut ? `${formLabel} \xB7 ${app.primaryShortcut}` : formLabel;
+  const formMeta = app?.primaryShortcut ? `${formLabel} \xB7 ${formatShortcutDisplay(app.primaryShortcut)}` : formLabel;
   const displayMode = app?.displayMode ?? "app";
   const canFloating = Boolean(app && displayMode === "floating");
   const canSidebar = Boolean(
@@ -50578,7 +52812,7 @@ function AppDetail({
   const pendingUpgrade = app?.pendingUpgrade ?? null;
   const manifestActions = detail?.manifest?.provides?.actions ?? [];
   const liveCapsForApp = (exposedCapabilities ?? []).filter((item) => item.appId === appId);
-  const resolvedCaps = (0, import_react24.useMemo)(() => {
+  const resolvedCaps = (0, import_react25.useMemo)(() => {
     const base = detailCaps.length > 0 ? detailCaps : liveCapsForApp.length > 0 ? liveCapsForApp : manifestActions.map((act) => ({
       appId,
       appName: app?.name ?? appId,
@@ -50603,17 +52837,17 @@ function AppDetail({
       return override ? { ...cap, exposure: override } : cap;
     });
   }, [detailCaps, liveCapsForApp, manifestActions, appId, app?.name, policy.actions]);
-  const mergedCatalog = (0, import_react24.useMemo)(() => {
+  const mergedCatalog = (0, import_react25.useMemo)(() => {
     return localCatalog.length > 0 ? localCatalog : capabilityCatalog ?? [];
   }, [localCatalog, capabilityCatalog]);
-  const otherTargetApps = (0, import_react24.useMemo)(() => {
+  const otherTargetApps = (0, import_react25.useMemo)(() => {
     return mergedCatalog.filter((entry) => entry.appId !== appId && entry.capabilities.length > 0);
   }, [mergedCatalog, appId]);
-  const appHotkeyCount = (0, import_react24.useMemo)(
+  const appHotkeyCount = (0, import_react25.useMemo)(
     () => hotkeys.filter((item) => item.appId === appId).length,
     [hotkeys, appId]
   );
-  (0, import_react24.useEffect)(() => {
+  (0, import_react25.useEffect)(() => {
     if (!showSchemaDetails || resolvedCaps.length === 0) return;
     setExpandedCaps((prev) => {
       const next = { ...prev };
@@ -50631,48 +52865,48 @@ function AppDetail({
     {
       id: "settings",
       label: t("detailTabSettings"),
-      icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Settings2Icon, { size: 13 })
+      icon: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Settings2Icon, { size: 13 })
     },
     {
       id: "capabilities",
       label: t("detailTabCapabilities"),
-      icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ArrowsExchangeIcon, { size: 13 }),
+      icon: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ArrowsExchangeIcon, { size: 13 }),
       count: resolvedCaps.length > 0 ? resolvedCaps.length : void 0
     },
     {
       id: "hotkeys",
       label: t("detailTabHotkeys"),
-      icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(KeyboardIcon, { size: 13 }),
+      icon: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(KeyboardIcon, { size: 13 }),
       count: appHotkeyCount > 0 ? appHotkeyCount : void 0
     },
     {
       id: "advanced",
       label: t("detailTabAdvanced"),
-      icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(TerminalIcon, { size: 13 })
+      icon: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(TerminalIcon, { size: 13 })
     }
   ];
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-view", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-topbar-left", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("nav", { className: "dsh-app-center-breadcrumb", "aria-label": "Breadcrumb", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-view", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-topbar-left", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("nav", { className: "dsh-app-center-breadcrumb", "aria-label": "Breadcrumb", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
             onClick: onBack,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ArrowLeftIcon, { size: 13 }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("backToList") })
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ArrowLeftIcon, { size: 13 }),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("backToList") })
             ]
           }
         ),
-        app && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-breadcrumb-sep", "aria-hidden": "true", children: "/" }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-breadcrumb-current", title: app.name, children: app.name })
+        app && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-breadcrumb-sep", "aria-hidden": "true", children: "/" }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-breadcrumb-current", title: app.name, children: app.name })
         ] })
       ] }) }),
-      app && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-topbar-right", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+      app && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-topbar-right", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
           "button",
           {
             type: "button",
@@ -50680,113 +52914,130 @@ function AppDetail({
             disabled: busyAction !== null,
             onClick: () => setEditOpen(true),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(EditIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("editAppAction") })
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(EditIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("editAppAction") })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-menu-wrap", ref: menuRef, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-menu-wrap", ref: menuRef, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
             "button",
             {
+              ref: menuBtnRef,
               type: "button",
               className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm dsh-app-center-button-icon",
               "aria-label": t("moreActions"),
               title: t("moreActions"),
               "aria-expanded": menuOpen,
               "aria-haspopup": "menu",
-              onClick: () => setMenuOpen((prev) => !prev),
-              children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(MoreHorizontalIcon, { size: 15 })
+              onClick: () => {
+                if (!menuOpen) updateMenuPosition();
+                setMenuOpen((prev) => !prev);
+              },
+              children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(MoreHorizontalIcon, { size: 15 })
             }
           ),
-          menuOpen && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-popover-menu", role: "menu", children: [
-            canCheckUpdate && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
-              "button",
+          menuOpen && (() => {
+            const portalTarget = typeof document !== "undefined" ? document.body : null;
+            const menuEl = /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+              "div",
               {
-                type: "button",
-                role: "menuitem",
-                className: "dsh-app-center-menu-item",
-                disabled: busyAction !== null,
-                onClick: () => void handleCheckUpdate(),
+                ref: menuPopoverRef,
+                className: portalTarget ? "dsh-app-center-popover-menu dsh-app-center-popover-menu-portaled" : "dsh-app-center-popover-menu",
+                style: menuStyle ?? void 0,
+                role: "menu",
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(DownloadIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "checkUpdate" ? t("checkingUpdate") : t("checkUpdateAction") })
+                  canCheckUpdate && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "dsh-app-center-menu-item",
+                      disabled: busyAction !== null,
+                      onClick: () => void handleCheckUpdate(),
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(DownloadIcon, { size: 13 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "checkUpdate" ? t("checkingUpdate") : t("checkUpdateAction") })
+                      ]
+                    }
+                  ),
+                  (canStandalone || app.bundleInstalled) && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "dsh-app-center-menu-item",
+                      disabled: busyAction !== null,
+                      onClick: () => void handleRepack(true),
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(RefreshIcon, { size: 13 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "relaunch" ? t("repackingAndRelaunching") : t("repackAndRelaunch") })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "dsh-app-center-menu-item",
+                      onClick: () => void handleRevealInFinder("appDir"),
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(FolderIcon, { size: 13 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("revealSourceInFinder") })
+                      ]
+                    }
+                  ),
+                  app.bundleInstalled && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "dsh-app-center-menu-item",
+                      onClick: () => void handleRevealInFinder("bundle"),
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(FolderIcon, { size: 13 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("revealBundleInFinder") })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-menu-sep", role: "separator" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "dsh-app-center-menu-item dsh-app-center-menu-item-danger",
+                      disabled: busyAction !== null,
+                      onClick: () => {
+                        setMenuOpen(false);
+                        setConfirmOpen(true);
+                      },
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(TrashIcon, { size: 13 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("uninstallApp") })
+                      ]
+                    }
+                  )
                 ]
               }
-            ),
-            (canStandalone || app.bundleInstalled) && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
-              "button",
-              {
-                type: "button",
-                role: "menuitem",
-                className: "dsh-app-center-menu-item",
-                disabled: busyAction !== null,
-                onClick: () => void handleRepack(true),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(RefreshIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "relaunch" ? t("repackingAndRelaunching") : t("repackAndRelaunch") })
-                ]
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
-              "button",
-              {
-                type: "button",
-                role: "menuitem",
-                className: "dsh-app-center-menu-item",
-                onClick: () => void handleRevealInFinder("appDir"),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FolderIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("revealSourceInFinder") })
-                ]
-              }
-            ),
-            app.bundleInstalled && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
-              "button",
-              {
-                type: "button",
-                role: "menuitem",
-                className: "dsh-app-center-menu-item",
-                onClick: () => void handleRevealInFinder("bundle"),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FolderIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("revealBundleInFinder") })
-                ]
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-menu-sep", role: "separator" }),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
-              "button",
-              {
-                type: "button",
-                role: "menuitem",
-                className: "dsh-app-center-menu-item dsh-app-center-menu-item-danger",
-                disabled: busyAction !== null,
-                onClick: () => {
-                  setMenuOpen(false);
-                  setConfirmOpen(true);
-                },
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(TrashIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("uninstallApp") })
-                ]
-              }
-            )
-          ] })
+            );
+            return portalTarget ? (0, import_react_dom7.createPortal)(menuEl, portalTarget) : menuEl;
+          })()
         ] }),
         renderSlot?.("app-center.header.actions", { activeView: "detail" })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-container-detail", children: [
-      updateInfo?.hasUpdate && app && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-tray dsh-app-center-update-banner", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-active-build-inner", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-active-build-left", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-dot", "data-state": "active", "aria-hidden": "true" }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-active-build-name dsh-app-center-num", children: formatText(t, "updateAvailableNotice", {
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-container-detail", children: [
+      updateInfo?.hasUpdate && app && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-tray dsh-app-center-update-banner", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-active-build-inner", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-active-build-left", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-dot", "data-state": "active", "aria-hidden": "true" }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-active-build-name dsh-app-center-num", children: formatText(t, "updateAvailableNotice", {
             latest: updateInfo.latestVersion || "latest",
             current: updateInfo.currentVersion
           }) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
           "button",
           {
             type: "button",
@@ -50794,33 +53045,33 @@ function AppDetail({
             disabled: busyAction !== null,
             onClick: () => void handleApplyUpdate(),
             children: [
-              busyAction === "update" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(DownloadIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "update" ? t("updatingApp") : t("updateNowAction") })
+              busyAction === "update" ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(DownloadIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "update" ? t("updatingApp") : t("updateNowAction") })
             ]
           }
         )
       ] }) }),
-      loading && !app ? /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-loading-state", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 16 }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("loadingApps") })
-      ] }) : app ? /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("section", { className: "dsh-app-center-detail-hero", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-detail-identity", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-squircle dsh-app-center-squircle-lg", "aria-hidden": "true", children: iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("img", { src: iconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AppFallbackIcon, { size: 26 }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-app-info", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-title-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h1", { className: "dsh-app-center-detail-title", children: app.name }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: [
+      loading && !app ? /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-loading-state", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(QuietSpinner, { size: 16 }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("loadingApps") })
+      ] }) : app ? /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("section", { className: "dsh-app-center-detail-hero", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-detail-identity", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-squircle dsh-app-center-squircle-lg", "aria-hidden": "true", children: iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("img", { src: iconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(AppFallbackIcon, { size: 26 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-app-info", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-title-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("h1", { className: "dsh-app-center-detail-title", children: app.name }),
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: [
                   "v",
                   app.version
                 ] }),
-                app.running && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("runningBadge") })
+                app.running && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("runningBadge") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "dsh-app-center-detail-desc", children: app.description || t("noDescription") })
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { className: "dsh-app-center-detail-desc", children: app.description || t("noDescription") })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-detail-actions", children: [
-            canFloating && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-detail-actions", children: [
+            canFloating && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
               "button",
               {
                 type: "button",
@@ -50828,12 +53079,12 @@ function AppDetail({
                 disabled: busyAction !== null,
                 onClick: () => void handleSummonFloating(),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FloatingPanelIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("summonFloatingApp") })
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(FloatingPanelIcon, { size: 13 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("summonFloatingApp") })
                 ]
               }
             ),
-            canSidebar && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+            canSidebar && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
               "button",
               {
                 type: "button",
@@ -50841,12 +53092,12 @@ function AppDetail({
                 disabled: busyAction !== null,
                 onClick: () => onOpenSidebarApp(app),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(LayoutSidebarIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("openApp") })
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(LayoutSidebarIcon, { size: 13 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("openApp") })
                 ]
               }
             ),
-            canStandalone && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+            canStandalone && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
               "button",
               {
                 type: "button",
@@ -50854,40 +53105,40 @@ function AppDetail({
                 disabled: busyAction !== null,
                 onClick: () => void handleLaunch(),
                 children: [
-                  canSidebar ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AppWindowIcon, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PlayIcon, { size: 12 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "launch" ? t("openingApp") : app.running ? t("focusApp") : canSidebar ? t("openStandaloneApp") : t("openApp") })
+                  canSidebar ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(AppWindowIcon, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(PlayIcon, { size: 12 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "launch" ? t("openingApp") : app.running ? t("focusApp") : canSidebar ? t("openStandaloneApp") : t("openApp") })
                 ]
               }
             ),
-            app.running && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+            app.running && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
               "button",
               {
                 type: "button",
                 className: "dsh-app-center-button dsh-app-center-button-subtle",
                 disabled: busyAction !== null,
                 onClick: () => void handleQuit(),
-                children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "quit" ? t("quittingApp") : t("quitApp") })
+                children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "quit" ? t("quittingApp") : t("quitApp") })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
               "button",
               {
                 type: "button",
                 className: "dsh-app-center-button dsh-app-center-button-subtle",
                 disabled: busyAction !== null,
                 onClick: handleIterate,
-                children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("continueChatModify") })
+                children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("continueChatModify") })
               }
             )
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
           "div",
           {
             className: "dsh-app-center-tabstrip dsh-app-center-detail-tabs",
             role: "tablist",
             "aria-label": app.name,
-            children: detailTabs.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+            children: detailTabs.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
               "button",
               {
                 type: "button",
@@ -50897,31 +53148,31 @@ function AppDetail({
                 onClick: () => setActiveTab(tab.id),
                 children: [
                   tab.icon,
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: tab.label }),
-                  tab.count !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-tab-count", children: tab.count })
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: tab.label }),
+                  tab.count !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-tab-count", children: tab.count })
                 ]
               },
               tab.id
             ))
           }
         ),
-        activeTab === "settings" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-detail-tab-panel", role: "tabpanel", children: [
-          pendingUpgrade && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-tray dsh-app-center-upgrade-tray", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-upgrade-card", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-upgrade-head", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-upgrade-title-row", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-row-badge", "data-tone": "business", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ArrowUpCircleIcon, { size: 15 }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h3", { className: "dsh-app-center-upgrade-title dsh-app-center-num", children: formatText(t, "detailUpgradeTitle", {
+        activeTab === "settings" && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-detail-tab-panel", role: "tabpanel", children: [
+          pendingUpgrade && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-tray dsh-app-center-upgrade-tray", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-upgrade-card", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-upgrade-head", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-upgrade-title-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-row-badge", "data-tone": "business", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ArrowUpCircleIcon, { size: 15 }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("h3", { className: "dsh-app-center-upgrade-title dsh-app-center-num", children: formatText(t, "detailUpgradeTitle", {
                   fromVersion: pendingUpgrade.fromVersion,
                   toVersion: pendingUpgrade.toVersion
                 }) }),
-                pendingUpgrade.changedFiles?.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-form-meta dsh-app-center-num", children: formatText(t, "detailUpgradeChangedFiles", {
+                pendingUpgrade.changedFiles?.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-form-meta dsh-app-center-num", children: formatText(t, "detailUpgradeChangedFiles", {
                   count: pendingUpgrade.changedFiles.length
                 }) })
               ] })
             ] }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "dsh-app-center-upgrade-desc", children: t("detailUpgradeDesc") }),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-upgrade-actions", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { className: "dsh-app-center-upgrade-desc", children: t("detailUpgradeDesc") }),
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-upgrade-actions", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -50930,12 +53181,12 @@ function AppDetail({
                   "aria-busy": busyAction === "aiUpgrade" || void 0,
                   onClick: () => void handleStartAiUpgrade(),
                   children: [
-                    busyAction === "aiUpgrade" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(GitMergeIcon, { size: 12 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "aiUpgrade" ? t("detailUpgradeAiMerging") : t("detailUpgradeAiMerge") })
+                    busyAction === "aiUpgrade" ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(GitMergeIcon, { size: 12 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "aiUpgrade" ? t("detailUpgradeAiMerging") : t("detailUpgradeAiMerge") })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -50943,29 +53194,29 @@ function AppDetail({
                   disabled: busyAction !== null,
                   onClick: () => setResetConfirmOpen(true),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(RotateCcwIcon, { size: 12 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailUpgradeResetUpstream") })
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(RotateCcwIcon, { size: 12 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailUpgradeResetUpstream") })
                   ]
                 }
               ),
-              !pendingUpgrade.dismissed && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+              !pendingUpgrade.dismissed && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                 "button",
                 {
                   type: "button",
                   className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
                   disabled: busyAction !== null,
                   onClick: () => void handleDismissPendingUpgrade(),
-                  children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailUpgradeDismiss") })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailUpgradeDismiss") })
                 }
               )
             ] })
           ] }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("section", { className: "dsh-app-center-detail-section", "aria-label": t("appSettingsTitle"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("h2", { className: "dsh-app-center-section-title", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SlidersIcon, { size: 14, className: "dsh-app-center-section-icon" }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("appSettingsTitle") })
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("section", { className: "dsh-app-center-detail-section", "aria-label": t("appSettingsTitle"), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("h2", { className: "dsh-app-center-section-title", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(SlidersIcon, { size: 14, className: "dsh-app-center-section-icon" }),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("appSettingsTitle") })
             ] }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
               AppSettingsForm,
               {
                 api,
@@ -50978,26 +53229,26 @@ function AppDetail({
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
             "section",
             {
               className: "dsh-app-center-detail-section",
               "aria-label": t("detailDisplaySectionTitle"),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("h2", { className: "dsh-app-center-section-title", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(LayersIcon, { size: 14, className: "dsh-app-center-section-icon" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailDisplaySectionTitle") })
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("h2", { className: "dsh-app-center-section-title", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(LayersIcon, { size: 14, className: "dsh-app-center-section-icon" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailDisplaySectionTitle") })
                 ] }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailDisplayModeRowTitle") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: canFloating && !app.hasMainView ? t("displayModeFloatingHint") : t("detailDisplayModeRowDesc") })
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailDisplayModeRowTitle") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: canFloating && !app.hasMainView ? t("displayModeFloatingHint") : t("detailDisplayModeRowDesc") })
                     ] }),
-                    canFloating && !app.hasMainView ? /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FloatingPanelIcon, { size: 11 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("bundleConfigFloatingBadge") })
-                    ] }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                    canFloating && !app.hasMainView ? /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(FloatingPanelIcon, { size: 11 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("bundleConfigFloatingBadge") })
+                    ] }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "div",
                       {
                         className: "dsh-app-center-mode-switch",
@@ -51005,7 +53256,7 @@ function AppDetail({
                         "aria-label": t("detailDisplayModeRowTitle"),
                         children: ["sidebar", "app", "both"].map((option) => {
                           const disabledOption = !app.hasMainView && option !== "app";
-                          return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                             "button",
                             {
                               type: "button",
@@ -51021,47 +53272,47 @@ function AppDetail({
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailDisplayIdentityRowTitle") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("detailDisplayIdentityRowDesc") })
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailDisplayIdentityRowTitle") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("detailDisplayIdentityRowDesc") })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                       "button",
                       {
                         type: "button",
                         className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                         onClick: () => setEditOpen(true),
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(EditIcon, { size: 12 }),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("editAppAction") })
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(EditIcon, { size: 12 }),
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("editAppAction") })
                         ]
                       }
                     )
                   ] }),
-                  app.capabilities?.cua === true && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                  app.capabilities?.cua === true && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                         "span",
                         {
                           className: "dsh-app-center-row-badge",
                           "data-tone": "warning",
                           "aria-hidden": "true",
-                          children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(MonitorIcon, { size: 15 })
+                          children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(MonitorIcon, { size: 15 })
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailCuaPolicyTitle") }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("detailCuaPolicyDesc") })
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailCuaPolicyTitle") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("detailCuaPolicyDesc") })
                       ] })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "div",
                       {
                         className: "dsh-app-center-mode-switch",
                         role: "group",
                         "aria-label": t("detailCuaPolicyTitle"),
-                        children: ["allow_always", "ask", "deny"].map((option) => /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                        children: ["allow_always", "ask", "deny"].map((option) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                           "button",
                           {
                             type: "button",
@@ -51080,21 +53331,21 @@ function AppDetail({
               ]
             }
           ),
-          detail && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-slot-stack", style: { marginTop: "18px" }, children: renderSlot?.("app-center.app.detail.sections", { app, detail }) })
+          detail && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-slot-stack", style: { marginTop: "18px" }, children: renderSlot?.("app-center.app.detail.sections", { app, detail }) })
         ] }),
-        activeTab === "capabilities" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-detail-tab-panel", role: "tabpanel", children: [
-          resolvedCaps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+        activeTab === "capabilities" && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-detail-tab-panel", role: "tabpanel", children: [
+          resolvedCaps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
             "section",
             {
               className: "dsh-app-center-detail-section",
               "aria-label": t("detailInteropProvidedTitle"),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-section-head", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("h2", { className: "dsh-app-center-section-title", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ExternalLinkIcon, { size: 14, className: "dsh-app-center-section-icon" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailInteropProvidedTitle") })
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-section-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("h2", { className: "dsh-app-center-section-title", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ExternalLinkIcon, { size: 14, className: "dsh-app-center-section-icon" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailInteropProvidedTitle") })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                     "button",
                     {
                       type: "button",
@@ -51104,14 +53355,14 @@ function AppDetail({
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-card", children: resolvedCaps.map((cap) => {
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-card", children: resolvedCaps.map((cap) => {
                   const flags = cap.exposure;
                   const friendlyTitle = cap.title || cap.action;
                   const isUiRpc = cap.mode === "ui-rpc";
                   const isExpanded = Boolean(expandedCaps[cap.action]);
                   const hasAnyAudience = flags.allowOtherApps || flags.allowDsh || flags.allowPlugins;
-                  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-row-item", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-row-item", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                       "button",
                       {
                         type: "button",
@@ -51122,33 +53373,33 @@ function AppDetail({
                           [cap.action]: !prev[cap.action]
                         })),
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                               "span",
                               {
                                 className: "dsh-app-center-row-badge",
                                 "data-tone": isUiRpc ? "business" : "success",
                                 "aria-hidden": "true",
-                                children: isUiRpc ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AppWindowIcon, { size: 15 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ZapIcon, { size: 15 })
+                                children: isUiRpc ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(AppWindowIcon, { size: 15 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ZapIcon, { size: 15 })
                               }
                             ),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-summary-text", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-summary-title-line", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-interop-action-title", children: friendlyTitle }),
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-summary-text", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-summary-title-line", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-interop-action-title", children: friendlyTitle }),
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                                   "span",
                                   {
                                     className: "dsh-app-center-mode-badge",
                                     "data-tone": isUiRpc ? "business" : "success",
                                     title: isUiRpc ? t("detailCapModeUiRpcTooltip") : t("detailCapModeHeadlessTooltip"),
                                     children: [
-                                      isUiRpc ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ExternalLinkIcon, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ZapIcon, { size: 11 }),
-                                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: isUiRpc ? t("detailCapModeUiRpc") : t("detailCapModeHeadless") })
+                                      isUiRpc ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ExternalLinkIcon, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ZapIcon, { size: 11 }),
+                                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: isUiRpc ? t("detailCapModeUiRpc") : t("detailCapModeHeadless") })
                                     ]
                                   }
                                 )
                               ] }),
-                              cap.description && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                              cap.description && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                 "p",
                                 {
                                   className: "dsh-app-center-cap-summary-desc",
@@ -51158,37 +53409,37 @@ function AppDetail({
                               )
                             ] })
                           ] }),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-summary-right", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-audience-list", children: [
-                              flags.allowOtherApps && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-audience-badge", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(GridAppsIcon, { size: 11 }),
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailCapAudienceApps") })
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-summary-right", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-audience-list", children: [
+                              flags.allowOtherApps && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-audience-badge", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(GridAppsIcon, { size: 11 }),
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailCapAudienceApps") })
                               ] }),
-                              flags.allowDsh && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                              flags.allowDsh && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                                 "span",
                                 {
                                   className: "dsh-app-center-audience-badge",
                                   "data-tone": "business",
                                   children: [
-                                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SparklesIcon, { size: 11 }),
-                                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailCapAudienceDsh") })
+                                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(SparklesIcon, { size: 11 }),
+                                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailCapAudienceDsh") })
                                   ]
                                 }
                               ),
-                              flags.allowPlugins && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-audience-badge", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PlugIcon, { size: 11 }),
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailCapAudiencePlugins") })
+                              flags.allowPlugins && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-audience-badge", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(PlugIcon, { size: 11 }),
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailCapAudiencePlugins") })
                               ] }),
-                              !hasAnyAudience && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                              !hasAnyAudience && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                 "span",
                                 {
                                   className: "dsh-app-center-audience-badge",
                                   "data-tone": "muted",
-                                  children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailCapAudienceNone") })
+                                  children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailCapAudienceNone") })
                                 }
                               )
                             ] }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                               ChevronRightIcon,
                               {
                                 size: 13,
@@ -51199,25 +53450,25 @@ function AppDetail({
                         ]
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "div",
                       {
                         className: "dsh-app-center-cap-expand-wrap",
                         "data-open": isExpanded ? "true" : void 0,
-                        children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-cap-expand-inner", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-expand-panel", children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-perm-list", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-toggle-row", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-toggle-lead", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                        children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-cap-expand-inner", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-expand-panel", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-perm-list", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-toggle-row", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-toggle-lead", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                   GridAppsIcon,
                                   {
                                     size: 13,
                                     className: "dsh-app-center-interop-toggle-icon"
                                   }
                                 ),
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-interop-toggle-text", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-interop-toggle-label", children: t("detailInteropAllowOtherApps") }) })
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-interop-toggle-text", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-interop-toggle-label", children: t("detailInteropAllowOtherApps") }) })
                               ] }),
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                 "button",
                                 {
                                   type: "button",
@@ -51231,7 +53482,7 @@ function AppDetail({
                                     flags,
                                     "allowOtherApps"
                                   ),
-                                  children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                                  children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                     "span",
                                     {
                                       className: "dsh-app-center-switch-thumb",
@@ -51241,21 +53492,21 @@ function AppDetail({
                                 }
                               )
                             ] }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-toggle-row", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-toggle-lead", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-toggle-row", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-toggle-lead", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                   SparklesIcon,
                                   {
                                     size: 13,
                                     className: "dsh-app-center-interop-toggle-icon"
                                   }
                                 ),
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-toggle-text", children: [
-                                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-interop-toggle-label", children: t("detailInteropAllowDsh") }),
-                                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-interop-toggle-hint", children: t("detailInteropAllowDshHint") })
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-toggle-text", children: [
+                                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-interop-toggle-label", children: t("detailInteropAllowDsh") }),
+                                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-interop-toggle-hint", children: t("detailInteropAllowDshHint") })
                                 ] })
                               ] }),
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                 "button",
                                 {
                                   type: "button",
@@ -51265,7 +53516,7 @@ function AppDetail({
                                   className: "dsh-app-center-switch",
                                   disabled: policySaving,
                                   onClick: () => handleToggleActionExposure(cap.action, flags, "allowDsh"),
-                                  children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                                  children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                     "span",
                                     {
                                       className: "dsh-app-center-switch-thumb",
@@ -51275,18 +53526,18 @@ function AppDetail({
                                 }
                               )
                             ] }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-toggle-row", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-toggle-lead", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-toggle-row", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-toggle-lead", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                   PlugIcon,
                                   {
                                     size: 13,
                                     className: "dsh-app-center-interop-toggle-icon"
                                   }
                                 ),
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-interop-toggle-text", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-interop-toggle-label", children: t("detailInteropAllowPlugins") }) })
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-interop-toggle-text", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-interop-toggle-label", children: t("detailInteropAllowPlugins") }) })
                               ] }),
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                 "button",
                                 {
                                   type: "button",
@@ -51300,7 +53551,7 @@ function AppDetail({
                                     flags,
                                     "allowPlugins"
                                   ),
-                                  children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                                  children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                     "span",
                                     {
                                       className: "dsh-app-center-switch-thumb",
@@ -51311,10 +53562,10 @@ function AppDetail({
                               )
                             ] })
                           ] }),
-                          showSchemaDetails && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-schema-panel", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-name-row", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-mono", children: cap.action }),
-                              flags.allowDsh && (cap.dshSkillName || cap.dshToolName) && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          showSchemaDetails && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-schema-panel", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-name-row", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-mono", children: cap.action }),
+                              flags.allowDsh && (cap.dshSkillName || cap.dshToolName) && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                 "span",
                                 {
                                   className: "dsh-app-center-pill dsh-app-center-mono",
@@ -51325,7 +53576,7 @@ function AppDetail({
                                   })
                                 }
                               ),
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                 "span",
                                 {
                                   className: "dsh-app-center-pill",
@@ -51333,19 +53584,19 @@ function AppDetail({
                                   children: cap.mode === "headless" ? t("detailCapabilityMode_headless") : t("detailCapabilityMode_uiRpc")
                                 }
                               ),
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", children: cap.readOnly ? t("detailCapabilityReadOnly") : t("detailCapabilityMutating") }),
-                              cap.mode === "ui-rpc" && cap.wakeMode && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", children: formatText(t, "detailCapabilityWakeMode", {
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill", children: cap.readOnly ? t("detailCapabilityReadOnly") : t("detailCapabilityMutating") }),
+                              cap.mode === "ui-rpc" && cap.wakeMode && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill", children: formatText(t, "detailCapabilityWakeMode", {
                                 mode: cap.wakeMode
                               }) })
                             ] }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-schemas", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-schema-box", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-cap-schema-label", children: t("detailCapabilitySchemaInput") }),
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("pre", { className: "dsh-app-center-cap-schema-code", children: summarizeSchema(cap.inputSchema) })
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-schemas", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-schema-box", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-cap-schema-label", children: t("detailCapabilitySchemaInput") }),
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("pre", { className: "dsh-app-center-cap-schema-code", children: summarizeSchema(cap.inputSchema) })
                               ] }),
-                              cap.outputSchema && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-schema-box", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-cap-schema-label", children: t("detailCapabilitySchemaOutput") }),
-                                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("pre", { className: "dsh-app-center-cap-schema-code", children: summarizeSchema(cap.outputSchema) })
+                              cap.outputSchema && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-schema-box", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-cap-schema-label", children: t("detailCapabilitySchemaOutput") }),
+                                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("pre", { className: "dsh-app-center-cap-schema-code", children: summarizeSchema(cap.outputSchema) })
                               ] })
                             ] })
                           ] })
@@ -51357,34 +53608,34 @@ function AppDetail({
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
             "section",
             {
               className: "dsh-app-center-detail-section",
               "aria-label": t("detailCrossAppSectionTitle"),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("h2", { className: "dsh-app-center-section-title", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ArrowsExchangeIcon, { size: 14, className: "dsh-app-center-section-icon" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("detailCrossAppSectionTitle") })
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-section-head", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("h2", { className: "dsh-app-center-section-title", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ArrowsExchangeIcon, { size: 14, className: "dsh-app-center-section-icon" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("detailCrossAppSectionTitle") })
                 ] }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                         "span",
                         {
                           className: "dsh-app-center-row-badge",
                           "data-tone": "neutral",
                           "aria-hidden": "true",
-                          children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(GridAppsIcon, { size: 15 })
+                          children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(GridAppsIcon, { size: 15 })
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailInteropCallOtherAppsTitle") }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("detailInteropCallOtherAppsDesc") })
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailInteropCallOtherAppsTitle") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("detailInteropCallOtherAppsDesc") })
                       ] })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "button",
                       {
                         type: "button",
@@ -51394,19 +53645,19 @@ function AppDetail({
                         className: "dsh-app-center-switch",
                         disabled: policySaving,
                         onClick: handleToggleCallOtherApps,
-                        children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-switch-thumb", "aria-hidden": "true" })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-switch-thumb", "aria-hidden": "true" })
                       }
                     )
                   ] }),
-                  policy.allowCallOtherApps && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-target-picker dsh-app-center-target-picker-indented", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-target-scope-bar", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                  policy.allowCallOtherApps && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-target-picker dsh-app-center-target-picker-indented", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-target-scope-bar", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                       "div",
                       {
                         className: "dsh-app-center-mode-switch",
                         role: "group",
                         "aria-label": t("detailInteropCallOtherAppsTitle"),
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                             "button",
                             {
                               type: "button",
@@ -51417,7 +53668,7 @@ function AppDetail({
                               children: t("detailInteropScopeAll")
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                             "button",
                             {
                               type: "button",
@@ -51431,7 +53682,7 @@ function AppDetail({
                         ]
                       }
                     ) }),
-                    policy.callOtherAppsScope === "selected" && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-target-tree", children: otherTargetApps.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-target-empty", children: t("detailInteropTargetsEmpty") }) : otherTargetApps.map((targetApp) => {
+                    policy.callOtherAppsScope === "selected" && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-target-tree", children: otherTargetApps.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-target-empty", children: t("detailInteropTargetsEmpty") }) : otherTargetApps.map((targetApp) => {
                       const totalCount = targetApp.capabilities.length;
                       const targetEntry = policy.allowedTargets.find(
                         (item) => item.appId === targetApp.appId
@@ -51449,9 +53700,9 @@ function AppDetail({
                       const isIndeterminate = !isFullyChecked && selectedCount > 0;
                       const isExpanded = Boolean(expandedTargets[targetApp.appId]);
                       const targetIconUrl = resolveAppIconUrl(targetApp);
-                      return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-target-node", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-target-app-row", children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                      return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-target-node", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-target-app-row", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                             "button",
                             {
                               type: "button",
@@ -51462,10 +53713,10 @@ function AppDetail({
                                 ...prev,
                                 [targetApp.appId]: !prev[targetApp.appId]
                               })),
-                              children: isExpanded ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ChevronDownIcon, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ChevronRightIcon, { size: 12 })
+                              children: isExpanded ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ChevronDownIcon, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ChevronRightIcon, { size: 12 })
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                             TargetCheckbox,
                             {
                               checked: isFullyChecked,
@@ -51475,8 +53726,8 @@ function AppDetail({
                               onChange: () => handleToggleTargetApp(targetApp.appId, isFullyChecked)
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-target-icon", "aria-hidden": "true", children: targetIconUrl ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("img", { src: targetIconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AppFallbackIcon, { size: 12 }) }),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-target-icon", "aria-hidden": "true", children: targetIconUrl ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("img", { src: targetIconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(AppFallbackIcon, { size: 12 }) }),
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                             "span",
                             {
                               className: "dsh-app-center-target-app-name",
@@ -51487,27 +53738,27 @@ function AppDetail({
                               children: targetApp.appName
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: formatText(t, "detailInteropTargetCount", {
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: formatText(t, "detailInteropTargetCount", {
                             selected: selectedCount,
                             total: totalCount
                           }) })
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                           "div",
                           {
                             className: "dsh-app-center-target-children-wrap",
                             "data-open": isExpanded ? "true" : void 0,
-                            children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-target-children", children: targetApp.capabilities.map((cap) => {
+                            children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-target-children", children: targetApp.capabilities.map((cap) => {
                               const checked = selectedActionSet.has(cap.action);
                               const disabledByTarget = !cap.exposure.allowOtherApps;
                               const capLabel = cap.title || cap.action;
-                              return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                              return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                                 "label",
                                 {
                                   className: "dsh-app-center-target-action-row",
                                   "data-dimmed": disabledByTarget ? "true" : void 0,
                                   children: [
-                                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                                       "input",
                                       {
                                         type: "checkbox",
@@ -51517,12 +53768,12 @@ function AppDetail({
                                         onChange: () => handleToggleTargetAction(targetApp, cap.action)
                                       }
                                     ),
-                                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-target-action-text", children: [
-                                      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-target-action-title-line", children: [
-                                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-target-action-title", children: capLabel }),
-                                        disabledByTarget && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", children: t("detailInteropTargetDisabledNote") })
+                                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-target-action-text", children: [
+                                      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-target-action-title-line", children: [
+                                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-target-action-title", children: capLabel }),
+                                        disabledByTarget && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill", children: t("detailInteropTargetDisabledNote") })
                                       ] }),
-                                      cap.description && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-target-action-desc", children: cap.description })
+                                      cap.description && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-target-action-desc", children: cap.description })
                                     ] })
                                   ]
                                 },
@@ -51534,23 +53785,23 @@ function AppDetail({
                       ] }, targetApp.appId);
                     }) })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-row-lead", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                         "span",
                         {
                           className: "dsh-app-center-row-badge",
                           "data-tone": "business",
                           "aria-hidden": "true",
-                          children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SparklesIcon, { size: 15 })
+                          children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(SparklesIcon, { size: 15 })
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailInteropDshDelegationTitle") }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("detailInteropDshDelegationDesc") })
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailInteropDshDelegationTitle") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("detailInteropDshDelegationDesc") })
                       ] })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "button",
                       {
                         type: "button",
@@ -51560,7 +53811,7 @@ function AppDetail({
                         className: "dsh-app-center-switch",
                         disabled: policySaving,
                         onClick: handleToggleDshDelegation,
-                        children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-switch-thumb", "aria-hidden": "true" })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-switch-thumb", "aria-hidden": "true" })
                       }
                     )
                   ] })
@@ -51569,12 +53820,12 @@ function AppDetail({
             }
           )
         ] }),
-        activeTab === "hotkeys" && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-detail-tab-panel", role: "tabpanel", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+        activeTab === "hotkeys" && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-detail-tab-panel", role: "tabpanel", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
           "section",
           {
             className: "dsh-app-center-detail-section",
             "aria-label": t("hotkeysDetailSection"),
-            children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+            children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
               HotkeyManager,
               {
                 api,
@@ -51597,39 +53848,39 @@ function AppDetail({
             )
           }
         ) }),
-        activeTab === "advanced" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-detail-tab-panel", role: "tabpanel", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+        activeTab === "advanced" && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-detail-tab-panel", role: "tabpanel", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
             "section",
             {
               className: "dsh-app-center-detail-section",
               "aria-label": t("detailProSectionTitle"),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("detailProSectionTitle") }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailProMetaLabel") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-num", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("detailProSectionTitle") }),
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailProMetaLabel") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-num", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { children: [
                           "v",
                           app.version
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: " \xB7 " }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t(`displayMode_${displayMode}`) }),
-                        formMeta && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: " \xB7 " }),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: formMeta })
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: " \xB7 " }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t(`displayMode_${displayMode}`) }),
+                        formMeta && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: " \xB7 " }),
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: formMeta })
                         ] }),
-                        app.source?.kind && app.source.kind !== "created" && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: " \xB7 " }),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { children: [
+                        app.source?.kind && app.source.kind !== "created" && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: " \xB7 " }),
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { children: [
                             t(`installSourceKind_${app.source.kind}`),
                             app.source.location ? ` (${app.source.location})` : ""
                           ] })
                         ] })
                       ] })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "span",
                       {
                         className: "dsh-app-center-pill",
@@ -51638,13 +53889,13 @@ function AppDetail({
                       }
                     )
                   ] }),
-                  app.packageName && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailAdvancedPackageLabel") }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", children: app.packageName })
+                  app.packageName && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailAdvancedPackageLabel") }),
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", children: app.packageName })
                   ] }) }),
-                  aiCaps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailProSystemCapsLabel") }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-chip-row", style: { marginTop: "6px" }, children: aiCaps.map((cap) => /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                  aiCaps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailProSystemCapsLabel") }),
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-chip-row", style: { marginTop: "6px" }, children: aiCaps.map((cap) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "span",
                       {
                         className: "dsh-app-center-chip",
@@ -51654,13 +53905,13 @@ function AppDetail({
                       cap
                     )) })
                   ] }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row dsh-app-center-settings-row-stack", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailProActionsLabel") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", children: app.appDir })
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row dsh-app-center-settings-row-stack", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("detailProActionsLabel") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", children: app.appDir })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
-                      canCheckUpdate && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
+                      canCheckUpdate && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                         "button",
                         {
                           type: "button",
@@ -51668,12 +53919,12 @@ function AppDetail({
                           disabled: busyAction !== null,
                           onClick: () => void handleCheckUpdate(),
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(DownloadIcon, { size: 12 }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "checkUpdate" ? t("checkingUpdate") : t("checkUpdateAction") })
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(DownloadIcon, { size: 12 }),
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "checkUpdate" ? t("checkingUpdate") : t("checkUpdateAction") })
                           ]
                         }
                       ),
-                      (canStandalone || app.bundleInstalled) && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                      (canStandalone || app.bundleInstalled) && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                         "button",
                         {
                           type: "button",
@@ -51681,46 +53932,46 @@ function AppDetail({
                           disabled: busyAction !== null,
                           onClick: () => void handleRepack(true),
                           children: [
-                            busyAction === "relaunch" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(RefreshIcon, { size: 12 }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "relaunch" ? t("repackingAndRelaunching") : t("repackAndRelaunch") })
+                            busyAction === "relaunch" ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(RefreshIcon, { size: 12 }),
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "relaunch" ? t("repackingAndRelaunching") : t("repackAndRelaunch") })
                           ]
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                         "button",
                         {
                           type: "button",
                           className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                           disabled: busyAction !== null,
                           onClick: () => void handleRepack(false),
-                          children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "repack" ? t("repackingApp") : t("repackApp") })
+                          children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "repack" ? t("repackingApp") : t("repackApp") })
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                         "button",
                         {
                           type: "button",
                           className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                           onClick: () => void handleRevealInFinder("appDir"),
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FolderIcon, { size: 12 }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("revealSourceInFinder") })
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(FolderIcon, { size: 12 }),
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("revealSourceInFinder") })
                           ]
                         }
                       ),
-                      app.bundleInstalled && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                      app.bundleInstalled && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                         "button",
                         {
                           type: "button",
                           className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                           onClick: () => void handleRevealInFinder("bundle"),
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FolderIcon, { size: 12 }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("revealBundleInFinder") })
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(FolderIcon, { size: 12 }),
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("revealBundleInFinder") })
                           ]
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                         "button",
                         {
                           type: "button",
@@ -51728,8 +53979,8 @@ function AppDetail({
                           disabled: busyAction !== null,
                           onClick: () => setConfirmOpen(true),
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(TrashIcon, { size: 12 }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("uninstallApp") })
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(TrashIcon, { size: 12 }),
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("uninstallApp") })
                           ]
                         }
                       )
@@ -51739,17 +53990,17 @@ function AppDetail({
               ]
             }
           ),
-          resolvedCaps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+          resolvedCaps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
             "section",
             {
               className: "dsh-app-center-detail-section",
               "aria-label": t("detailAdvancedSchemasTitle"),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("detailAdvancedSchemasTitle") }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-settings-card dsh-app-center-schema-list-card", children: resolvedCaps.map((cap) => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-interop-schema-panel", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-name-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-mono", children: cap.action }),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("detailAdvancedSchemasTitle") }),
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-settings-card dsh-app-center-schema-list-card", children: resolvedCaps.map((cap) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-interop-schema-panel", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-name-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-mono", children: cap.action }),
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "span",
                       {
                         className: "dsh-app-center-pill",
@@ -51757,8 +54008,8 @@ function AppDetail({
                         children: cap.mode === "headless" ? t("detailCapabilityMode_headless") : t("detailCapabilityMode_uiRpc")
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", children: cap.readOnly ? t("detailCapabilityReadOnly") : t("detailCapabilityMutating") }),
-                    cap.exposure.allowDsh && (cap.dshSkillName || cap.dshToolName) && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill", children: cap.readOnly ? t("detailCapabilityReadOnly") : t("detailCapabilityMutating") }),
+                    cap.exposure.allowDsh && (cap.dshSkillName || cap.dshToolName) && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                       "span",
                       {
                         className: "dsh-app-center-pill dsh-app-center-mono",
@@ -51770,29 +54021,29 @@ function AppDetail({
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-schemas", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-schema-box", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-cap-schema-label", children: t("detailCapabilitySchemaInput") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("pre", { className: "dsh-app-center-cap-schema-code", children: summarizeSchema(cap.inputSchema) })
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-schemas", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-schema-box", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-cap-schema-label", children: t("detailCapabilitySchemaInput") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("pre", { className: "dsh-app-center-cap-schema-code", children: summarizeSchema(cap.inputSchema) })
                     ] }),
-                    cap.outputSchema && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-cap-schema-box", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-cap-schema-label", children: t("detailCapabilitySchemaOutput") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("pre", { className: "dsh-app-center-cap-schema-code", children: summarizeSchema(cap.outputSchema) })
+                    cap.outputSchema && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-cap-schema-box", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-cap-schema-label", children: t("detailCapabilitySchemaOutput") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("pre", { className: "dsh-app-center-cap-schema-code", children: summarizeSchema(cap.outputSchema) })
                     ] })
                   ] })
                 ] }, cap.action)) })
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
             "section",
             {
               className: "dsh-app-center-detail-sessions",
               "aria-label": t("sessionsTitle"),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("detailProSessionsLabel") }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-tabstrip", role: "tablist", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("detailProSessionsLabel") }),
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-tabstrip", role: "tablist", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -51801,12 +54052,12 @@ function AppDetail({
                       className: "dsh-app-center-tab",
                       onClick: () => setSessionTab("build"),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("sessionsTabBuild") }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-tab-count", children: buildSessions.length })
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("sessionsTabBuild") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-tab-count", children: buildSessions.length })
                       ]
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -51815,17 +54066,17 @@ function AppDetail({
                       className: "dsh-app-center-tab",
                       onClick: () => setSessionTab("runtime"),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("sessionsTabRuntime") }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-tab-count", children: runtimeSessions.length })
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("sessionsTabRuntime") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-tab-count", children: runtimeSessions.length })
                       ]
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-session-body", children: activeSessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-session-empty", children: sessionTab === "build" ? t("sessionsEmptyBuild") : t("sessionsEmptyRuntime") }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dsh-app-center-session-list", children: activeSessions.map((session) => {
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-session-body", children: activeSessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-session-empty", children: sessionTab === "build" ? t("sessionsEmptyBuild") : t("sessionsEmptyRuntime") }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-session-list", children: activeSessions.map((session) => {
                   const displayTitle = session.title || session.initialPrompt || t("sessionUntitled");
                   const isBuildTab = sessionTab === "build";
                   if (isBuildTab) {
-                    return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                    return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                       "div",
                       {
                         role: "button",
@@ -51849,8 +54100,8 @@ function AppDetail({
                           }
                         },
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-session-left", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-session-left", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                               "span",
                               {
                                 className: "dsh-app-center-dot",
@@ -51858,7 +54109,7 @@ function AppDetail({
                                 "aria-hidden": "true"
                               }
                             ),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                               "span",
                               {
                                 className: "dsh-app-center-session-title",
@@ -51866,12 +54117,12 @@ function AppDetail({
                                 children: displayTitle
                               }
                             ),
-                            session.running && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("sessionRunning") })
+                            session.running && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("sessionRunning") })
                           ] }),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-session-right", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: formatUpdatedAt(session.updatedAt ?? session.createdAt) }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-session-action-pill", children: t("returnToBuildView") }),
-                            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-session-right", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: formatUpdatedAt(session.updatedAt ?? session.createdAt) }),
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-session-action-pill", children: t("returnToBuildView") }),
+                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                               "button",
                               {
                                 type: "button",
@@ -51882,7 +54133,7 @@ function AppDetail({
                                   e.stopPropagation();
                                   openSession(session.id);
                                 },
-                                children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ExternalLinkIcon, { size: 13 })
+                                children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ExternalLinkIcon, { size: 13 })
                               }
                             )
                           ] })
@@ -51891,15 +54142,15 @@ function AppDetail({
                       session.id
                     );
                   }
-                  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                     "button",
                     {
                       type: "button",
                       className: "dsh-app-center-session-row",
                       onClick: () => openSession(session.id),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-session-left", children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-session-left", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                             "span",
                             {
                               className: "dsh-app-center-dot",
@@ -51907,7 +54158,7 @@ function AppDetail({
                               "aria-hidden": "true"
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                             "span",
                             {
                               className: "dsh-app-center-session-title",
@@ -51915,11 +54166,11 @@ function AppDetail({
                               children: displayTitle
                             }
                           ),
-                          session.running && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("sessionRunning") })
+                          session.running && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("sessionRunning") })
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "dsh-app-center-session-right", children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: formatUpdatedAt(session.updatedAt ?? session.createdAt) }),
-                          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(ExternalLinkIcon, { size: 13 })
+                        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "dsh-app-center-session-right", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: formatUpdatedAt(session.updatedAt ?? session.createdAt) }),
+                          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ExternalLinkIcon, { size: 13 })
                         ] })
                       ]
                     },
@@ -51930,7 +54181,7 @@ function AppDetail({
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
           EditAppModal,
           {
             api,
@@ -51948,7 +54199,7 @@ function AppDetail({
             }
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
           "dialog",
           {
             ref: resetDialogRef,
@@ -51964,10 +54215,10 @@ function AppDetail({
                 setResetConfirmOpen(false);
               }
             },
-            children: pendingUpgrade && /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-content", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-header", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h2", { id: resetTitleId, className: "dsh-app-center-dialog-title", children: t("detailUpgradeResetUpstream") }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+            children: pendingUpgrade && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-dialog-content", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-dialog-header", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("h2", { id: resetTitleId, className: "dsh-app-center-dialog-title", children: t("detailUpgradeResetUpstream") }),
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                   "button",
                   {
                     type: "button",
@@ -51976,15 +54227,15 @@ function AppDetail({
                     title: t("dialogClose"),
                     disabled: busyAction === "resetUpstream",
                     onClick: () => setResetConfirmOpen(false),
-                    children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(CloseIcon, { size: 16 })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(CloseIcon, { size: 16 })
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "dsh-app-center-dialog-description", children: formatText(t, "detailUpgradeResetConfirm", {
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { className: "dsh-app-center-dialog-description", children: formatText(t, "detailUpgradeResetConfirm", {
                 toVersion: pendingUpgrade.toVersion
               }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-actions", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-dialog-actions", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                   "button",
                   {
                     type: "button",
@@ -51994,7 +54245,7 @@ function AppDetail({
                     children: t("cancel")
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -52002,8 +54253,8 @@ function AppDetail({
                     disabled: busyAction === "resetUpstream",
                     onClick: () => void handleResetToUpstream(),
                     children: [
-                      busyAction === "resetUpstream" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(RotateCcwIcon, { size: 12 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: busyAction === "resetUpstream" ? t("detailUpgradeResetting") : t("detailUpgradeResetUpstream") })
+                      busyAction === "resetUpstream" ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(RotateCcwIcon, { size: 12 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: busyAction === "resetUpstream" ? t("detailUpgradeResetting") : t("detailUpgradeResetUpstream") })
                     ]
                   }
                 )
@@ -52011,7 +54262,7 @@ function AppDetail({
             ] })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
           "dialog",
           {
             ref: dialogRef,
@@ -52025,10 +54276,10 @@ function AppDetail({
             onClick: (event) => {
               if (event.target === event.currentTarget) setConfirmOpen(false);
             },
-            children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-content", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-header", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h2", { id: confirmTitleId, className: "dsh-app-center-dialog-title", children: formatText(t, "uninstallConfirmTitle", { name: app.name }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+            children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-dialog-content", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-dialog-header", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("h2", { id: confirmTitleId, className: "dsh-app-center-dialog-title", children: formatText(t, "uninstallConfirmTitle", { name: app.name }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                   "button",
                   {
                     type: "button",
@@ -52036,13 +54287,13 @@ function AppDetail({
                     "aria-label": t("dialogClose"),
                     title: t("dialogClose"),
                     onClick: () => setConfirmOpen(false),
-                    children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(CloseIcon, { size: 16 })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(CloseIcon, { size: 16 })
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "dsh-app-center-dialog-description", children: t("uninstallConfirmBody") }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { className: "dsh-app-center-dialog-description", children: t("uninstallConfirmBody") }),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                   "input",
                   {
                     type: "checkbox",
@@ -52050,10 +54301,10 @@ function AppDetail({
                     onChange: (e) => setRemoveFiles(e.target.checked)
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("uninstallRemoveFiles") })
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("uninstallRemoveFiles") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dsh-app-center-dialog-actions", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-dialog-actions", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                   "button",
                   {
                     ref: cancelBtnRef,
@@ -52063,7 +54314,7 @@ function AppDetail({
                     children: t("cancel")
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
                   "button",
                   {
                     type: "button",
@@ -52083,10 +54334,10 @@ function AppDetail({
 }
 
 // src/client/AppList.tsx
-var import_react29 = require("react");
+var import_react30 = require("react");
 
 // src/client/hub-triggers.ts
-var import_react25 = __toESM(require("react"), 1);
+var import_react26 = __toESM(require("react"), 1);
 var HUB_SLASH_COMMANDS = [
   {
     id: "hub-cmd-new",
@@ -52173,32 +54424,32 @@ function renderSlashIcon(id) {
   const props = { size: 15, strokeWidth: 1.65, className: "dui-trigger-item-icon" };
   switch (id) {
     case "hub-cmd-new":
-      return import_react25.default.createElement(CirclePlus, props);
+      return import_react26.default.createElement(CirclePlus, props);
     case "hub-cmd-edit":
-      return import_react25.default.createElement(Pencil, props);
+      return import_react26.default.createElement(Pencil, props);
     case "hub-cmd-compose":
-      return import_react25.default.createElement(Layers, props);
+      return import_react26.default.createElement(Layers, props);
     case "hub-cmd-call":
-      return import_react25.default.createElement(Zap, props);
+      return import_react26.default.createElement(Zap, props);
     case "hub-cmd-import":
-      return import_react25.default.createElement(Download, props);
+      return import_react26.default.createElement(Download, props);
     case "hub-cmd-history":
-      return import_react25.default.createElement(RotateCcwClock, props);
+      return import_react26.default.createElement(RotateCcwClock, props);
     case "hub-cmd-settings":
-      return import_react25.default.createElement(Settings, props);
+      return import_react26.default.createElement(Settings, props);
     default:
-      return import_react25.default.createElement(Zap, props);
+      return import_react26.default.createElement(Zap, props);
   }
 }
 function renderAppMiniIcon(app) {
   const url2 = resolveAppIconUrl(app);
   if (!url2) {
-    return import_react25.default.createElement(AppFallbackIcon, { size: 15, className: "dui-trigger-item-icon" });
+    return import_react26.default.createElement(AppFallbackIcon, { size: 15, className: "dui-trigger-item-icon" });
   }
-  return import_react25.default.createElement(
+  return import_react26.default.createElement(
     "span",
     { className: "dsh-app-center-trigger-app-icon", "aria-hidden": "true" },
-    import_react25.default.createElement("img", { src: url2, alt: "" })
+    import_react26.default.createElement("img", { src: url2, alt: "" })
   );
 }
 function createAppContextChip(app) {
@@ -52406,16 +54657,139 @@ function activateTextareaTrigger(textarea, caret, action) {
 }
 
 // src/client/ModelSelector.tsx
-var import_react26 = __toESM(require("react"), 1);
-var import_jsx_runtime24 = require("react/jsx-runtime");
-function InlinePortal({ children }) {
-  return import_react26.default.createElement(import_react26.default.Fragment, null, children);
+var import_react27 = __toESM(require("react"), 1);
+var import_react_dom8 = require("react-dom");
+var import_jsx_runtime25 = require("react/jsx-runtime");
+var useIsomorphicLayoutEffect3 = typeof window !== "undefined" ? import_react27.useLayoutEffect : import_react27.useEffect;
+function ClientDocumentPortal({
+  children,
+  onKeyDown,
+  onKeyDownCapture
+}) {
+  const [layer] = (0, import_react27.useState)(() => {
+    if (typeof document === "undefined") return null;
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-document-portal", "");
+    wrapper.style.display = "contents";
+    return wrapper;
+  });
+  useIsomorphicLayoutEffect3(() => {
+    if (!onKeyDownCapture || typeof document === "undefined") return void 0;
+    const listen = (event) => onKeyDownCapture(event);
+    document.addEventListener("keydown", listen, true);
+    return () => document.removeEventListener("keydown", listen, true);
+  }, [onKeyDownCapture]);
+  useIsomorphicLayoutEffect3(() => {
+    if (!onKeyDown || typeof document === "undefined") return void 0;
+    const listen = (event) => onKeyDown(event);
+    document.addEventListener("keydown", listen, false);
+    return () => document.removeEventListener("keydown", listen, false);
+  }, [onKeyDown]);
+  const anchor2 = (0, import_react27.useCallback)(
+    (source) => {
+      if (!source || !layer || typeof document === "undefined") return;
+      const owner = source.closest("[data-plugin]")?.getAttribute("data-plugin") ?? null;
+      if (owner === null) layer.removeAttribute("data-plugin");
+      else layer.setAttribute("data-plugin", owner);
+      if (!layer.isConnected && document.body) {
+        document.body.append(layer);
+      }
+    },
+    [layer]
+  );
+  useIsomorphicLayoutEffect3(() => {
+    if (!layer || typeof document === "undefined" || !document.body) return void 0;
+    if (!layer.isConnected) document.body.append(layer);
+    return () => {
+      layer.remove();
+    };
+  }, [layer]);
+  if (!layer) {
+    return import_react27.default.createElement(import_react27.default.Fragment, null, children);
+  }
+  return import_react27.default.createElement(
+    import_react27.default.Fragment,
+    null,
+    import_react27.default.createElement("template", { ref: anchor2 }),
+    (0, import_react_dom8.createPortal)(children, layer)
+  );
 }
 function useDesktopMobile() {
   return false;
 }
-function useInlineDocumentPortal() {
-  return InlinePortal;
+function useClientDocumentPortal() {
+  return ClientDocumentPortal;
+}
+function useClientDocumentViewport() {
+  const [size, setSize2] = (0, import_react27.useState)(
+    () => typeof window !== "undefined" ? { width: window.innerWidth, height: window.innerHeight } : { width: 1280, height: 800 }
+  );
+  (0, import_react27.useEffect)(() => {
+    if (typeof window === "undefined") return void 0;
+    const update = () => {
+      setSize2(
+        (prev) => prev.width === window.innerWidth && prev.height === window.innerHeight ? prev : { width: window.innerWidth, height: window.innerHeight }
+      );
+    };
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return size;
+}
+function detectClientTopSafeInset(defaultMargin = 8) {
+  if (typeof document === "undefined") return defaultMargin;
+  let inset = defaultMargin;
+  const topbar = document.querySelector(
+    '.dsh-app-center-topbar, .dsh-app-center-embed-header, .dui-agent-header, [data-dsh-topbar="1"]'
+  );
+  if (topbar) {
+    const r = topbar.getBoundingClientRect();
+    if (r.height > 0 && r.top <= 12 && r.bottom > 0 && r.bottom < 120) {
+      inset = Math.max(inset, Math.ceil(r.bottom) + 8);
+    }
+  }
+  return inset;
+}
+function computeClientModelMenuPosition(input2) {
+  const margin = input2.margin ?? 8;
+  const topInset = Math.max(margin, Math.round(input2.topSafeInset ?? margin));
+  const gap = input2.gap ?? 6;
+  const vw = Math.max(180, Math.round(input2.viewportWidth || 1024));
+  const vh = Math.max(160, Math.round(input2.viewportHeight || 768));
+  const preferredWidth = input2.preferredWidth ?? 292;
+  const preferredMaxHeight = input2.preferredMaxHeight ?? 360;
+  const preferredPlacement = input2.preferredPlacement ?? "up";
+  const availW = Math.max(160, vw - margin * 2);
+  const width = Math.round(Math.min(preferredWidth, availW));
+  const preferredLeft = input2.triggerRect.right - width;
+  const maxLeft = Math.max(margin, vw - width - margin);
+  const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)));
+  const spaceAbove = input2.triggerRect.top - topInset - gap;
+  const spaceBelow = vh - input2.triggerRect.bottom - margin - gap;
+  const flipThreshold = Math.min(260, preferredMaxHeight);
+  let placement = preferredPlacement;
+  if (preferredPlacement === "up" && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
+    placement = "down";
+  } else if (preferredPlacement === "down" && spaceBelow < flipThreshold && spaceAbove > spaceBelow) {
+    placement = "up";
+  }
+  const minComfortableH = Math.min(96, Math.max(56, vh - topInset - margin));
+  if (placement === "up") {
+    const rawBottom = Math.round(vh - input2.triggerRect.top + gap);
+    const maxBottom = Math.max(margin, vh - topInset - minComfortableH);
+    const bottom = Math.max(margin, Math.min(rawBottom, maxBottom));
+    const maxHeight2 = Math.round(
+      Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - bottom - topInset))
+    );
+    return { left, bottom, width, maxHeight: maxHeight2, placement };
+  }
+  const rawTop = Math.round(input2.triggerRect.bottom + gap);
+  const maxTop = Math.max(topInset, vh - margin - minComfortableH);
+  const top = Math.max(topInset, Math.min(rawTop, maxTop));
+  const maxHeight = Math.round(
+    Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - top - margin))
+  );
+  return { left, top, width, maxHeight, placement };
 }
 var EMPTY_CATALOG2 = {
   default: null,
@@ -52476,15 +54850,15 @@ function NativeDshModelSelect({
   autoSelectDefault = true,
   onChange
 }) {
-  const onChangeRef = (0, import_react26.useRef)(onChange);
+  const onChangeRef = (0, import_react27.useRef)(onChange);
   onChangeRef.current = onChange;
-  const valueRef = (0, import_react26.useRef)(value);
+  const valueRef = (0, import_react27.useRef)(value);
   valueRef.current = value;
-  const listSnapshot = (0, import_react26.useSyncExternalStore)(
-    (0, import_react26.useCallback)((listener) => modelBridge.subscribeSessions(listener), [modelBridge]),
-    (0, import_react26.useCallback)(() => modelBridge.getSessionsSnapshot(), [modelBridge])
+  const listSnapshot = (0, import_react27.useSyncExternalStore)(
+    (0, import_react27.useCallback)((listener) => modelBridge.subscribeSessions(listener), [modelBridge]),
+    (0, import_react27.useCallback)(() => modelBridge.getSessionsSnapshot(), [modelBridge])
   );
-  const sessionInjected = (0, import_react26.useMemo)(() => {
+  const sessionInjected = (0, import_react27.useMemo)(() => {
     if (!sessionId || typeof entry.inject !== "function") return null;
     void listSnapshot?.byId?.[sessionId];
     try {
@@ -52496,7 +54870,7 @@ function NativeDshModelSelect({
     }
     return null;
   }, [entry, sessionId, listSnapshot]);
-  const localStore = (0, import_react26.useMemo)(
+  const localStore = (0, import_react27.useMemo)(
     () => createLocalDirectoryStore({
       current: value,
       routable: null,
@@ -52509,7 +54883,7 @@ function NativeDshModelSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [modelBridge]
   );
-  (0, import_react26.useEffect)(() => {
+  (0, import_react27.useEffect)(() => {
     if (sessionInjected) return;
     const snap = localStore.getSnapshot();
     if (value && !isSameSelection(snap.current, value)) {
@@ -52517,7 +54891,7 @@ function NativeDshModelSelect({
       localStore.patch({ current: value, routable });
     }
   }, [sessionInjected, value, localStore]);
-  const loadLocalCatalog = (0, import_react26.useCallback)(() => {
+  const loadLocalCatalog = (0, import_react27.useCallback)(() => {
     const cur = localStore.getSnapshot();
     if (cur.status === "loading") return;
     localStore.patch({ status: "loading", error: null });
@@ -52543,7 +54917,7 @@ function NativeDshModelSelect({
       });
     });
   }, [modelBridge, localStore, autoSelectDefault]);
-  (0, import_react26.useEffect)(() => {
+  (0, import_react27.useEffect)(() => {
     if (sessionInjected) {
       sessionInjected.load();
       return void 0;
@@ -52555,7 +54929,7 @@ function NativeDshModelSelect({
       }
     });
   }, [modelBridge, sessionInjected, loadLocalCatalog, localStore]);
-  (0, import_react26.useEffect)(() => {
+  (0, import_react27.useEffect)(() => {
     if (!sessionInjected) return void 0;
     const sync = () => {
       const cur = sessionInjected.directory.getSnapshot()?.current;
@@ -52566,7 +54940,7 @@ function NativeDshModelSelect({
     sync();
     return sessionInjected.directory.subscribe(sync);
   }, [sessionInjected]);
-  const selectLocal = (0, import_react26.useCallback)(
+  const selectLocal = (0, import_react27.useCallback)(
     async (selection) => {
       const snap = localStore.getSnapshot();
       const matchedModel = snap.groups.find((g) => g.id === selection.provider)?.models.find((m) => m.id === selection.model);
@@ -52597,18 +54971,18 @@ function NativeDshModelSelect({
     },
     [modelBridge, sessionId, localStore]
   );
-  const modelT = (0, import_react26.useMemo)(
+  const modelT = (0, import_react27.useMemo)(
     () => modelBridge.bindLocale(entry.locale || "model"),
     [modelBridge, entry.locale]
   );
-  const renderLabelSlot = (0, import_react26.useCallback)(
+  const renderLabelSlot = (0, import_react27.useCallback)(
     (slotKey, owner, opts) => {
       const labelEntries = modelBridge.getSlotEntries(slotKey);
       const labelEntry = labelEntries[0];
       if (labelEntry && typeof labelEntry.component === "function") {
         const LabelComp = labelEntry.component;
         const labelT = labelEntry.locale ? modelBridge.bindLocale(labelEntry.locale) : modelT;
-        return import_react26.default.createElement(LabelComp, { ...owner, t: labelT });
+        return import_react27.default.createElement(LabelComp, { ...owner, t: labelT });
       }
       if (opts && "fallback" in opts) return opts.fallback;
       const model = owner.model;
@@ -52616,7 +54990,7 @@ function NativeDshModelSelect({
     },
     [modelBridge, modelT]
   );
-  const resolveNativeText = (0, import_react26.useCallback)(
+  const resolveNativeText = (0, import_react27.useCallback)(
     (value2) => {
       try {
         const resolved = modelBridge.resolveLocaleText?.(value2);
@@ -52634,7 +55008,7 @@ function NativeDshModelSelect({
     load: loadLocalCatalog,
     select: selectLocal
   };
-  return import_react26.default.createElement(NativeComp, {
+  return import_react27.default.createElement(NativeComp, {
     locked: disabled,
     available: activeInjected.available,
     directory: activeInjected.directory,
@@ -52644,10 +55018,11 @@ function NativeDshModelSelect({
     t: modelT,
     renderSlot: renderLabelSlot,
     useMobile: useDesktopMobile,
-    useDocumentPortal: useInlineDocumentPortal
+    useDocumentPortal: useClientDocumentPortal,
+    useDocumentViewport: useClientDocumentViewport
   });
 }
-var NativeSelectorErrorBoundary = class extends import_react26.default.Component {
+var NativeSelectorErrorBoundary = class extends import_react27.default.Component {
   constructor(props) {
     super(props);
     this.state = { hasError: false };
@@ -52673,16 +55048,42 @@ function FallbackModelSelector({
   loadCatalogOverride,
   selectModelOverride
 }) {
-  const [catalog, setCatalog] = (0, import_react26.useState)(EMPTY_CATALOG2);
-  const [loading, setLoading] = (0, import_react26.useState)(false);
-  const [switching, setSwitching] = (0, import_react26.useState)(false);
-  const [open2, setOpen] = (0, import_react26.useState)(false);
-  const [pane, setPane] = (0, import_react26.useState)("root");
-  const [query, setQuery] = (0, import_react26.useState)("");
-  const [errorText, setErrorText] = (0, import_react26.useState)(null);
-  const rootRef = (0, import_react26.useRef)(null);
-  const searchRef = (0, import_react26.useRef)(null);
-  const loadCatalog = (0, import_react26.useCallback)(async () => {
+  const [catalog, setCatalog] = (0, import_react27.useState)(EMPTY_CATALOG2);
+  const [loading, setLoading] = (0, import_react27.useState)(false);
+  const [switching, setSwitching] = (0, import_react27.useState)(false);
+  const [open2, setOpen] = (0, import_react27.useState)(false);
+  const [query, setQuery] = (0, import_react27.useState)("");
+  const [errorText, setErrorText] = (0, import_react27.useState)(null);
+  const [menuPos, setMenuPos] = (0, import_react27.useState)(null);
+  const [inheritedTheme, setInheritedTheme] = (0, import_react27.useState)(void 0);
+  const rootRef = (0, import_react27.useRef)(null);
+  const triggerRef = (0, import_react27.useRef)(null);
+  const menuRef = (0, import_react27.useRef)(null);
+  const searchRef = (0, import_react27.useRef)(null);
+  const updateMenuPosition = (0, import_react27.useCallback)(() => {
+    if (typeof window === "undefined") return;
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    setMenuPos(
+      computeClientModelMenuPosition({
+        triggerRect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width
+        },
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        preferredPlacement: menuPlacement,
+        topSafeInset: detectClientTopSafeInset(8)
+      })
+    );
+    const theme = rootRef.current?.closest("[data-theme]")?.getAttribute("data-theme") || void 0;
+    setInheritedTheme(theme);
+  }, [menuPlacement]);
+  const loadCatalog = (0, import_react27.useCallback)(async () => {
     setLoading(true);
     setErrorText(null);
     try {
@@ -52697,25 +55098,48 @@ function FallbackModelSelector({
       setLoading(false);
     }
   }, [modelBridge, loadCatalogOverride, value, onChange, autoSelectDefault]);
-  (0, import_react26.useEffect)(() => {
+  (0, import_react27.useEffect)(() => {
     void loadCatalog();
   }, [modelBridge, loadCatalogOverride]);
-  (0, import_react26.useEffect)(() => {
+  useIsomorphicLayoutEffect3(() => {
+    if (!open2) {
+      setMenuPos(null);
+      return void 0;
+    }
+    updateMenuPosition();
+    const onReflow = (ev) => {
+      if (menuRef.current && ev.target instanceof Node && menuRef.current.contains(ev.target)) {
+        return;
+      }
+      updateMenuPosition();
+    };
+    window.addEventListener("resize", onReflow);
+    window.addEventListener("scroll", onReflow, true);
+    let ro = null;
+    if (triggerRef.current && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => updateMenuPosition());
+      ro.observe(triggerRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", onReflow);
+      window.removeEventListener("scroll", onReflow, true);
+      ro?.disconnect();
+    };
+  }, [open2, updateMenuPosition]);
+  (0, import_react27.useEffect)(() => {
     if (!open2) return void 0;
     const handlePointer = (ev) => {
-      if (rootRef.current && !rootRef.current.contains(ev.target)) {
-        setOpen(false);
-        setPane("root");
-      }
+      const target = ev.target;
+      if (!target) return;
+      if (rootRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const handleKey = (ev) => {
       if (ev.key === "Escape") {
         ev.preventDefault();
-        if (pane !== "root") {
-          setPane("root");
-        } else {
-          setOpen(false);
-        }
+        setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     document.addEventListener("mousedown", handlePointer);
@@ -52724,20 +55148,21 @@ function FallbackModelSelector({
       document.removeEventListener("mousedown", handlePointer);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [open2, pane]);
-  (0, import_react26.useEffect)(() => {
-    if (open2 && pane === "model") {
-      searchRef.current?.focus();
-    }
-  }, [open2, pane]);
+  }, [open2]);
   const effectiveSelection = value ?? catalog.default;
-  const allModels = (0, import_react26.useMemo)(
+  const allModels = (0, import_react27.useMemo)(
     () => catalog.groups.flatMap(
       (group) => group.models.map((model) => ({ group, model }))
     ),
     [catalog.groups]
   );
-  const currentMatch = (0, import_react26.useMemo)(() => {
+  const showSearch = allModels.length > 4;
+  (0, import_react27.useEffect)(() => {
+    if (open2 && showSearch) {
+      searchRef.current?.focus();
+    }
+  }, [open2, showSearch]);
+  const currentMatch = (0, import_react27.useMemo)(() => {
     if (!effectiveSelection) return void 0;
     return allModels.find(
       (item) => item.group.id === effectiveSelection.provider && item.model.id === effectiveSelection.model
@@ -52745,11 +55170,11 @@ function FallbackModelSelector({
   }, [allModels, effectiveSelection]);
   const currentReasoning = currentMatch?.model.reasoning;
   const effectiveEffortId = effectiveSelection?.reasoningEffort ?? currentReasoning?.defaultEffort;
-  const currentEffortLabel = (0, import_react26.useMemo)(() => {
+  const currentEffortLabel = (0, import_react27.useMemo)(() => {
     if (!currentReasoning || !effectiveEffortId) return void 0;
     return currentReasoning.efforts.find((e) => e.id === effectiveEffortId)?.name ?? effectiveEffortId;
   }, [currentReasoning, effectiveEffortId]);
-  const filteredGroups = (0, import_react26.useMemo)(() => {
+  const filteredGroups = (0, import_react27.useMemo)(() => {
     const q = query.trim().toLowerCase();
     if (!q) return catalog.groups;
     return catalog.groups.map((group) => ({
@@ -52759,14 +55184,15 @@ function FallbackModelSelector({
       )
     })).filter((group) => group.models.length > 0);
   }, [catalog.groups, query]);
-  const commitSelection = async (next) => {
+  const commitSelection = async (next, closeMenu = true) => {
     setErrorText(null);
     setSwitching(true);
     try {
       await applySessionModelSafely(next, { modelBridge, sessionId, selectModelOverride });
       await onChange(next);
-      setOpen(false);
-      setPane("root");
+      if (closeMenu) {
+        setOpen(false);
+      }
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : String(err));
     } finally {
@@ -52774,16 +55200,143 @@ function FallbackModelSelector({
     }
   };
   const triggerModelName = currentMatch?.model.name ?? effectiveSelection?.model ?? (loading ? t("modelLoading") : t("modelDefault"));
-  const showSearch = allModels.length > 4;
-  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+  const dialogHost = rootRef.current?.closest("dialog[open]") ?? null;
+  const portalTarget = dialogHost ?? (typeof document !== "undefined" ? document.body : null);
+  const isPortaled = Boolean(portalTarget);
+  const effectivePlacement = menuPos?.placement ?? menuPlacement;
+  const menuStyle = menuPos ? {
+    position: "fixed",
+    left: `${menuPos.left}px`,
+    right: "auto",
+    top: menuPos.top !== void 0 ? `${menuPos.top}px` : void 0,
+    bottom: menuPos.bottom !== void 0 ? `${menuPos.bottom}px` : void 0,
+    width: `${menuPos.width}px`,
+    maxHeight: `${menuPos.maxHeight}px`
+  } : void 0;
+  const menuEl = open2 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+    "div",
+    {
+      ref: menuRef,
+      className: isPortaled ? "dsh-app-center-model-menu dsh-app-center-model-menu-portaled" : "dsh-app-center-model-menu",
+      "data-theme": isPortaled ? inheritedTheme : void 0,
+      "data-placement": effectivePlacement,
+      style: menuStyle,
+      role: "menu",
+      "aria-label": t("modelMenuAria"),
+      children: [
+        showSearch && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "dsh-app-center-model-search-row", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          "input",
+          {
+            ref: searchRef,
+            type: "text",
+            className: "dsh-app-center-model-search",
+            value: query,
+            placeholder: t("modelSearchPlaceholder"),
+            onChange: (e) => setQuery(e.target.value)
+          }
+        ) }),
+        loading && catalog.groups.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "dsh-app-center-model-status", children: t("modelLoading") }),
+        errorText && /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dsh-app-center-model-err", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: errorText }),
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-app-center-model-retry",
+              onClick: () => void loadCatalog(),
+              children: t("retryAction")
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dsh-app-center-model-groups", children: [
+          filteredGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dsh-app-center-model-group", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "dsh-app-center-model-group-title", children: group.name }),
+            group.models.map((m) => {
+              const isSelected = effectiveSelection?.provider === group.id && effectiveSelection?.model === m.id;
+              return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitemradio",
+                  "aria-checked": isSelected,
+                  className: "dsh-app-center-model-opt",
+                  "data-selected": isSelected ? "true" : void 0,
+                  disabled: switching,
+                  onClick: () => {
+                    const nextEffort = isSelected ? effectiveSelection?.reasoningEffort ?? m.reasoning?.defaultEffort : m.reasoning?.defaultEffort;
+                    const keepOpenForEffort = Boolean(
+                      m.reasoning && m.reasoning.efforts.length > 0 && !isSelected
+                    );
+                    void commitSelection(
+                      {
+                        provider: group.id,
+                        model: m.id,
+                        ...nextEffort ? { reasoningEffort: nextEffort } : {}
+                      },
+                      !keepOpenForEffort
+                    );
+                  },
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "dsh-app-center-model-opt-name", title: m.name, children: m.name }),
+                    isSelected && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "dsh-app-center-model-check", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(CheckIcon, { size: 13 }) })
+                  ]
+                },
+                `${group.id}/${m.id}`
+              );
+            })
+          ] }, group.id)),
+          !loading && filteredGroups.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "dsh-app-center-model-status", children: t("modelEmpty") })
+        ] }),
+        currentReasoning && currentReasoning.efforts.length > 0 && effectiveSelection && /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dsh-app-center-model-effort-section", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "dsh-app-center-model-effort-title", children: t("modelEffortLabel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+            "div",
+            {
+              className: "dsh-app-center-model-effort-pills",
+              role: "group",
+              "aria-label": t("modelEffortLabel"),
+              children: currentReasoning.efforts.map((eff) => {
+                const isActive = effectiveEffortId === eff.id;
+                return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    className: "dsh-app-center-model-effort-pill",
+                    "data-active": isActive ? "true" : void 0,
+                    "aria-pressed": isActive,
+                    disabled: switching,
+                    title: eff.description || eff.name,
+                    onClick: () => {
+                      void commitSelection(
+                        {
+                          provider: effectiveSelection.provider,
+                          model: effectiveSelection.model,
+                          reasoningEffort: eff.id
+                        },
+                        true
+                      );
+                    },
+                    children: eff.name
+                  },
+                  eff.id
+                );
+              })
+            }
+          )
+        ] })
+      ]
+    }
+  ) : null;
+  return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
     "div",
     {
       ref: rootRef,
       className: compact ? "dsh-app-center-model-wrap dsh-app-center-model-wrap-compact" : "dsh-app-center-model-wrap",
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
           "button",
           {
+            ref: triggerRef,
             type: "button",
             className: "dsh-app-center-model-trigger",
             disabled: disabled || switching,
@@ -52793,18 +55346,17 @@ function FallbackModelSelector({
             onClick: () => {
               if (open2) {
                 setOpen(false);
-                setPane("root");
               } else {
                 setQuery("");
-                setPane(currentReasoning ? "root" : "model");
+                updateMenuPosition();
                 setOpen(true);
                 void loadCatalog();
               }
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-name", children: triggerModelName }),
-              currentEffortLabel && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-effort", children: currentEffortLabel }),
-              switching ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(QuietSpinner, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "dsh-app-center-model-name", children: triggerModelName }),
+              currentEffortLabel && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "dsh-app-center-model-effort", children: currentEffortLabel }),
+              switching ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(QuietSpinner, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
                 "svg",
                 {
                   className: "dsh-app-center-model-chevron",
@@ -52818,164 +55370,13 @@ function FallbackModelSelector({
                   strokeLinecap: "round",
                   strokeLinejoin: "round",
                   "aria-hidden": "true",
-                  children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("path", { d: "M4.5 6.25L8 9.75l3.5-3.5" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("path", { d: "M4.5 6.25L8 9.75l3.5-3.5" })
                 }
               )
             ]
           }
         ),
-        open2 && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
-          "div",
-          {
-            className: "dsh-app-center-model-menu",
-            "data-placement": menuPlacement,
-            role: "menu",
-            "aria-label": t("modelMenuAria"),
-            children: [
-              pane === "root" && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
-                  "button",
-                  {
-                    type: "button",
-                    role: "menuitem",
-                    className: "dsh-app-center-model-row",
-                    onClick: () => setPane("model"),
-                    children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-row-label", children: t("modelLabel") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-row-val", children: triggerModelName }),
-                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ChevronRightIcon, { size: 12 })
-                    ]
-                  }
-                ),
-                currentReasoning && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
-                  "button",
-                  {
-                    type: "button",
-                    role: "menuitem",
-                    className: "dsh-app-center-model-row",
-                    onClick: () => setPane("effort"),
-                    children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-row-label", children: t("modelEffortLabel") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-row-val", children: currentEffortLabel ?? t("modelEffortDefault") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ChevronRightIcon, { size: 12 })
-                    ]
-                  }
-                )
-              ] }),
-              pane === "model" && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
-                currentReasoning && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-model-pane-head", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
-                  "button",
-                  {
-                    type: "button",
-                    className: "dsh-app-center-model-back",
-                    onClick: () => setPane("root"),
-                    children: [
-                      "\u2039 ",
-                      t("modelLabel")
-                    ]
-                  }
-                ) }),
-                showSearch && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-model-search-row", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
-                  "input",
-                  {
-                    ref: searchRef,
-                    type: "text",
-                    className: "dsh-app-center-model-search",
-                    value: query,
-                    placeholder: t("modelSearchPlaceholder"),
-                    onChange: (e) => setQuery(e.target.value)
-                  }
-                ) }),
-                loading && catalog.groups.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-model-status", children: t("modelLoading") }),
-                errorText && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-model-err", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: errorText }),
-                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
-                    "button",
-                    {
-                      type: "button",
-                      className: "dsh-app-center-model-retry",
-                      onClick: () => void loadCatalog(),
-                      children: t("retryAction")
-                    }
-                  )
-                ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-model-groups", children: [
-                  filteredGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dsh-app-center-model-group", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-model-group-title", children: group.name }),
-                    group.models.map((m) => {
-                      const isSelected = effectiveSelection?.provider === group.id && effectiveSelection?.model === m.id;
-                      return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
-                        "button",
-                        {
-                          type: "button",
-                          role: "menuitemradio",
-                          "aria-checked": isSelected,
-                          className: "dsh-app-center-model-opt",
-                          "data-selected": isSelected ? "true" : void 0,
-                          disabled: switching,
-                          onClick: () => {
-                            const nextEffort = isSelected ? effectiveSelection?.reasoningEffort ?? m.reasoning?.defaultEffort : m.reasoning?.defaultEffort;
-                            void commitSelection({
-                              provider: group.id,
-                              model: m.id,
-                              ...nextEffort ? { reasoningEffort: nextEffort } : {}
-                            });
-                          },
-                          children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-opt-name", title: m.name, children: m.name }),
-                            isSelected && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-check", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(CheckIcon, { size: 13 }) })
-                          ]
-                        },
-                        `${group.id}/${m.id}`
-                      );
-                    })
-                  ] }, group.id)),
-                  !loading && filteredGroups.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-model-status", children: t("modelEmpty") })
-                ] })
-              ] }),
-              pane === "effort" && currentReasoning && effectiveSelection && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-model-pane-head", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
-                  "button",
-                  {
-                    type: "button",
-                    className: "dsh-app-center-model-back",
-                    onClick: () => setPane("root"),
-                    children: [
-                      "\u2039 ",
-                      t("modelEffortLabel")
-                    ]
-                  }
-                ) }),
-                /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dsh-app-center-model-groups", children: currentReasoning.efforts.map((eff) => {
-                  const isSelected = effectiveEffortId === eff.id;
-                  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
-                    "button",
-                    {
-                      type: "button",
-                      role: "menuitemradio",
-                      "aria-checked": isSelected,
-                      className: "dsh-app-center-model-opt",
-                      "data-selected": isSelected ? "true" : void 0,
-                      disabled: switching,
-                      onClick: () => {
-                        void commitSelection({
-                          provider: effectiveSelection.provider,
-                          model: effectiveSelection.model,
-                          reasoningEffort: eff.id
-                        });
-                      },
-                      children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-opt-name", children: eff.name }),
-                        isSelected && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dsh-app-center-model-check", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(CheckIcon, { size: 13 }) })
-                      ]
-                    },
-                    eff.id
-                  );
-                }) })
-              ] })
-            ]
-          }
-        )
+        menuEl && (portalTarget ? (0, import_react_dom8.createPortal)(menuEl, portalTarget) : menuEl)
       ]
     }
   );
@@ -52987,17 +55388,20 @@ function ModelSelector(props) {
     value,
     disabled = false,
     autoSelectDefault = true,
+    menuPlacement = "up",
     onChange,
     loadCatalogOverride,
     selectModelOverride
   } = props;
-  const nativeEntry = (0, import_react26.useMemo)(() => {
-    if (!modelBridge || loadCatalogOverride || selectModelOverride) return null;
+  const nativeEntry = (0, import_react27.useMemo)(() => {
+    if (!modelBridge || loadCatalogOverride || selectModelOverride || menuPlacement === "down") {
+      return null;
+    }
     return modelBridge.getNativeModelSlotEntry();
-  }, [modelBridge, loadCatalogOverride, selectModelOverride]);
-  const fallbackEl = /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(FallbackModelSelector, { ...props });
+  }, [modelBridge, loadCatalogOverride, selectModelOverride, menuPlacement]);
+  const fallbackEl = /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(FallbackModelSelector, { ...props });
   if (modelBridge && nativeEntry) {
-    return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(NativeSelectorErrorBoundary, { fallback: fallbackEl, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(NativeSelectorErrorBoundary, { fallback: fallbackEl, children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
       NativeDshModelSelect,
       {
         modelBridge,
@@ -53014,10 +55418,10 @@ function ModelSelector(props) {
 }
 
 // src/client/PermissionBanner.tsx
-var import_react27 = require("react");
-var import_jsx_runtime25 = require("react/jsx-runtime");
+var import_react28 = require("react");
+var import_jsx_runtime26 = require("react/jsx-runtime");
 function PermissionBanner({ t, approvals, onResolve }) {
-  const [busyId, setBusyId] = (0, import_react27.useState)(null);
+  const [busyId, setBusyId] = (0, import_react28.useState)(null);
   if (approvals.length === 0) return null;
   const handleDecision = async (approvalId, decision) => {
     setBusyId(approvalId);
@@ -53027,7 +55431,7 @@ function PermissionBanner({ t, approvals, onResolve }) {
       setBusyId(null);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
     "div",
     {
       className: "dsh-app-center-approval-stack",
@@ -53036,29 +55440,29 @@ function PermissionBanner({ t, approvals, onResolve }) {
       children: approvals.map((req) => {
         const busy = busyId === req.approvalId;
         const capLabel = t(`cap_${req.capability}`);
-        return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
           "div",
           {
             className: "dsh-app-center-tray dsh-app-center-approval-tray",
             role: "alert",
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dsh-app-center-tray-head", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dsh-app-center-approval-head", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(ShieldAlertIcon, { size: 15, className: "dsh-app-center-approval-icon" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: t("approvalBannerTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "dsh-app-center-tray-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "dsh-app-center-approval-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(ShieldAlertIcon, { size: 15, className: "dsh-app-center-approval-icon" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("approvalBannerTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: [
                     capLabel,
                     " \xB7 ",
                     t("approvalHighRisk")
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "dsh-app-center-pill", children: formatText(t, "approvalFromApp", { name: req.appName || req.appId }) })
+                  /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "dsh-app-center-pill", children: formatText(t, "approvalFromApp", { name: req.appName || req.appId }) })
                 ] }),
-                approvals.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: formatText(t, "approvalPendingCount", { count: approvals.length }) })
+                approvals.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: formatText(t, "approvalPendingCount", { count: approvals.length }) })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-approval-inner", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "dsh-app-center-approval-body", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "dsh-app-center-approval-summary", children: req.summary || req.action }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dsh-app-center-approval-actions", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-approval-inner", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "dsh-app-center-approval-body", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("p", { className: "dsh-app-center-approval-summary", children: req.summary || req.action }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "dsh-app-center-approval-actions", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
                     "button",
                     {
                       type: "button",
@@ -53068,7 +55472,7 @@ function PermissionBanner({ t, approvals, onResolve }) {
                       children: t("approvalDeny")
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
                     "button",
                     {
                       type: "button",
@@ -53078,7 +55482,7 @@ function PermissionBanner({ t, approvals, onResolve }) {
                       children: t("approvalAllowAlways")
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
                     "button",
                     {
                       type: "button",
@@ -53100,8 +55504,65 @@ function PermissionBanner({ t, approvals, onResolve }) {
 }
 
 // src/client/SmartRecommendations.tsx
-var import_react28 = require("react");
-var import_jsx_runtime26 = require("react/jsx-runtime");
+var import_react29 = require("react");
+var import_jsx_runtime27 = require("react/jsx-runtime");
+var SMART_REC_CACHE_PREFIX = "dsh-app-center.smart-recs.v1";
+var SMART_REC_CACHE_TTL_MS = 6 * 60 * 60 * 1e3;
+function buildAppsFingerprint(apps) {
+  return [...apps].map((a) => `${a.id}:${a.exposedActions?.length ?? 0}`).sort().join(",");
+}
+function readCachedRecommendations(cacheKey) {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(cacheKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0 || typeof parsed.savedAt !== "number") {
+      return null;
+    }
+    if (Date.now() - parsed.savedAt > SMART_REC_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function writeCachedRecommendations(cacheKey, items, generatedAt) {
+  if (typeof window === "undefined" || items.length === 0) return;
+  try {
+    const payload = {
+      items,
+      generatedAt,
+      savedAt: Date.now()
+    };
+    window.localStorage.setItem(cacheKey, JSON.stringify(payload));
+  } catch {
+  }
+}
+function hydrateDtoItems(dtos, apps) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const app of apps) byId.set(app.id, app);
+  return dtos.map((dto) => {
+    const chips = [];
+    for (const appId of dto.appIds) {
+      const matched = byId.get(appId);
+      if (matched) chips.push(createAppContextChip(matched));
+    }
+    return {
+      id: dto.id,
+      category: dto.category,
+      iconKind: dto.iconKind,
+      title: dto.title,
+      description: dto.description,
+      badge: dto.badge,
+      actionLabel: dto.actionLabel,
+      prompt: dto.prompt,
+      chips,
+      source: "ai"
+    };
+  });
+}
 function buildSmartRecommendations(apps, t) {
   const byId = /* @__PURE__ */ new Map();
   for (const app of apps) byId.set(app.id, app);
@@ -53110,7 +55571,7 @@ function buildSmartRecommendations(apps, t) {
   const pushCompose = (item) => {
     if (usedComposeIds.has(item.id) || compose.length >= 6) return;
     usedComposeIds.add(item.id);
-    compose.push(item);
+    compose.push({ ...item, source: "fallback" });
   };
   const ks = byId.get("knowledge-studio");
   const pr = byId.get("paper-reader");
@@ -53270,7 +55731,8 @@ function buildSmartRecommendations(apps, t) {
       category: "modify",
       iconKind: "pencil",
       badge: `@${app.name}`,
-      chips: [createAppContextChip(app)]
+      chips: [createAppContextChip(app)],
+      source: "fallback"
     });
   };
   const customApps = apps.filter((app) => !OFFICIAL_FLAGSHIP_IDS.has(app.id));
@@ -53356,7 +55818,8 @@ function buildSmartRecommendations(apps, t) {
       description: t("smartRecBuildClipDesc"),
       badge: t("smartRecBuildClipMeta"),
       prompt: t("smartRecBuildClipPrompt"),
-      chips: []
+      chips: [],
+      source: "fallback"
     },
     {
       id: "build-meeting-coach",
@@ -53366,7 +55829,8 @@ function buildSmartRecommendations(apps, t) {
       description: t("smartRecBuildMeetingDesc"),
       badge: t("smartRecBuildMeetingMeta"),
       prompt: t("smartRecBuildMeetingPrompt"),
-      chips: []
+      chips: [],
+      source: "fallback"
     },
     {
       id: "build-daily-brief",
@@ -53376,7 +55840,8 @@ function buildSmartRecommendations(apps, t) {
       description: t("smartRecBuildBriefDesc"),
       badge: t("smartRecBuildBriefMeta"),
       prompt: t("smartRecBuildBriefPrompt"),
-      chips: []
+      chips: [],
+      source: "fallback"
     },
     {
       id: "build-web-clipper",
@@ -53386,7 +55851,8 @@ function buildSmartRecommendations(apps, t) {
       description: t("smartRecBuildResearchDesc"),
       badge: t("smartRecBuildResearchMeta"),
       prompt: t("smartRecBuildResearchPrompt"),
-      chips: []
+      chips: [],
+      source: "fallback"
     },
     {
       id: "build-focus-rhythm",
@@ -53396,7 +55862,8 @@ function buildSmartRecommendations(apps, t) {
       description: t("smartRecBuildFocusDesc"),
       badge: t("smartRecBuildFocusMeta"),
       prompt: t("smartRecBuildFocusPrompt"),
-      chips: []
+      chips: [],
+      source: "fallback"
     },
     {
       id: "build-file-tidy",
@@ -53406,7 +55873,8 @@ function buildSmartRecommendations(apps, t) {
       description: t("smartRecBuildTidyDesc"),
       badge: t("smartRecBuildTidyMeta"),
       prompt: t("smartRecBuildTidyPrompt"),
-      chips: []
+      chips: [],
+      source: "fallback"
     }
   ];
   return { compose, modify, build };
@@ -53415,41 +55883,158 @@ function RecommendationIcon({ kind }) {
   const props = { size: 14, strokeWidth: 1.75, "aria-hidden": true };
   switch (kind) {
     case "layers":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Layers, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Layers, { ...props });
     case "zap":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Zap, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Zap, { ...props });
     case "pencil":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Pencil, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Pencil, { ...props });
     case "inbox":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Inbox, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Inbox, { ...props });
     case "mic":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Mic, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Mic, { ...props });
     case "compass":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Compass, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Compass, { ...props });
     case "book":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(BookOpen, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(BookOpen, { ...props });
     case "timer":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Timer, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Timer, { ...props });
     case "folder":
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Folder, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Folder, { ...props });
+    case "sparkles":
+    default:
+      return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Compass, { ...props });
   }
+}
+function toneForCategory(category) {
+  if (category === "compose") return "accent";
+  if (category === "modify") return "warning";
+  return "success";
+}
+function categoryLabel(category, t) {
+  if (category === "compose") return t("smartRecCatCompose");
+  if (category === "modify") return t("smartRecCatModify");
+  return t("smartRecCatBuild");
+}
+function defaultActionLabel(category, t) {
+  if (category === "compose") return t("smartRecActionCompose");
+  if (category === "modify") return t("smartRecActionModify");
+  return t("smartRecActionBuild");
 }
 function SmartRecommendations({
   open: open2,
   apps,
+  locale = "zh",
   t,
+  onGenerate,
   onSelect,
   onClose
 }) {
-  const [activeTab, setActiveTab] = (0, import_react28.useState)("all");
-  const groups = (0, import_react28.useMemo)(() => buildSmartRecommendations(apps, t), [apps, t]);
+  const [activeTab, setActiveTab] = (0, import_react29.useState)("all");
+  const [aiItems, setAiItems] = (0, import_react29.useState)([]);
+  const [loadingMode, setLoadingMode] = (0, import_react29.useState)("idle");
+  const appsFingerprint = (0, import_react29.useMemo)(() => buildAppsFingerprint(apps), [apps]);
+  const cacheKey = `${SMART_REC_CACHE_PREFIX}:${locale}:${appsFingerprint}`;
+  const hydratedCacheKeyRef = (0, import_react29.useRef)(null);
+  const fetchedKeyRef = (0, import_react29.useRef)(null);
+  const requestSeqRef = (0, import_react29.useRef)(0);
+  const onGenerateRef = (0, import_react29.useRef)(onGenerate);
+  onGenerateRef.current = onGenerate;
+  const appsRef = (0, import_react29.useRef)(apps);
+  appsRef.current = apps;
+  const aiItemsRef = (0, import_react29.useRef)(aiItems);
+  aiItemsRef.current = aiItems;
+  (0, import_react29.useEffect)(() => {
+    if (hydratedCacheKeyRef.current === cacheKey) return;
+    hydratedCacheKeyRef.current = cacheKey;
+    const cached2 = readCachedRecommendations(cacheKey);
+    if (cached2) {
+      setAiItems(hydrateDtoItems(cached2.items, appsRef.current));
+      fetchedKeyRef.current = cacheKey;
+    } else {
+      setAiItems([]);
+      fetchedKeyRef.current = null;
+    }
+  }, [cacheKey]);
+  const triggerGenerate = (0, import_react29.useCallback)(
+    async (refresh) => {
+      const genFn = onGenerateRef.current;
+      if (!genFn) return;
+      const seq = ++requestSeqRef.current;
+      setLoadingMode(refresh ? "refresh" : "initial");
+      try {
+        const excludeTitles = refresh ? aiItemsRef.current.map((item) => item.title) : void 0;
+        const result = await genFn({
+          locale,
+          refresh,
+          ...excludeTitles && excludeTitles.length > 0 ? { excludeTitles } : {}
+        });
+        if (requestSeqRef.current !== seq) return;
+        if (result.usedAi && Array.isArray(result.items) && result.items.length > 0) {
+          writeCachedRecommendations(cacheKey, result.items, result.generatedAt);
+          setAiItems(hydrateDtoItems(result.items, appsRef.current));
+        }
+      } catch {
+      } finally {
+        if (requestSeqRef.current === seq) {
+          setLoadingMode("idle");
+        }
+      }
+    },
+    [locale, cacheKey]
+  );
+  (0, import_react29.useEffect)(() => {
+    if (!open2 || !onGenerateRef.current) return;
+    if (fetchedKeyRef.current === cacheKey) return;
+    fetchedKeyRef.current = cacheKey;
+    void triggerGenerate(false);
+  }, [open2, cacheKey, triggerGenerate]);
+  const fallbackGroups = (0, import_react29.useMemo)(() => buildSmartRecommendations(apps, t), [apps, t]);
+  const groups = (0, import_react29.useMemo)(() => {
+    if (aiItems.length === 0) return fallbackGroups;
+    const mergeCategory = (aiList, fallbackList) => {
+      const merged = [...aiList];
+      const seen = new Set(aiList.map((i) => i.title.toLowerCase()));
+      for (const fb of fallbackList) {
+        if (merged.length >= 6) break;
+        if (!seen.has(fb.title.toLowerCase())) {
+          seen.add(fb.title.toLowerCase());
+          merged.push(fb);
+        }
+      }
+      return merged;
+    };
+    return {
+      compose: mergeCategory(
+        aiItems.filter((i) => i.category === "compose"),
+        fallbackGroups.compose
+      ),
+      modify: mergeCategory(
+        aiItems.filter((i) => i.category === "modify"),
+        fallbackGroups.modify
+      ),
+      build: mergeCategory(
+        aiItems.filter((i) => i.category === "build"),
+        fallbackGroups.build
+      )
+    };
+  }, [aiItems, fallbackGroups]);
   const hasInstalledRecs = groups.compose.length > 0 || groups.modify.length > 0;
   const effectiveTab = !hasInstalledRecs && (activeTab === "compose" || activeTab === "modify") ? "build" : activeTab;
-  const visibleItems = (0, import_react28.useMemo)(() => {
-    if (!hasInstalledRecs) return groups.build;
-    if (effectiveTab === "compose") return groups.compose;
-    if (effectiveTab === "modify") return groups.modify;
-    if (effectiveTab === "build") return groups.build;
+  const visibleItems = (0, import_react29.useMemo)(() => {
+    if (!hasInstalledRecs) return groups.build.slice(0, 6);
+    if (effectiveTab === "compose") return groups.compose.slice(0, 6);
+    if (effectiveTab === "modify") return groups.modify.slice(0, 6);
+    if (effectiveTab === "build") return groups.build.slice(0, 6);
+    if (aiItems.length >= 4) {
+      const picked2 = [...aiItems.slice(0, 6)];
+      if (picked2.length < 6) {
+        for (const fb of [...fallbackGroups.compose, ...fallbackGroups.modify, ...fallbackGroups.build]) {
+          if (picked2.length >= 6) break;
+          if (!picked2.some((p) => p.title === fb.title)) picked2.push(fb);
+        }
+      }
+      return picked2;
+    }
     const picked = [
       ...groups.compose.slice(0, 2),
       ...groups.modify.slice(0, 2),
@@ -53462,136 +56047,71 @@ function SmartRecommendations({
       }
     }
     return picked;
-  }, [effectiveTab, groups, hasInstalledRecs]);
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+  }, [effectiveTab, groups, hasInstalledRecs, aiItems, fallbackGroups]);
+  const tabs = (0, import_react29.useMemo)(() => {
+    if (!hasInstalledRecs) return [];
+    const out = [
+      {
+        id: "all",
+        label: t("smartRecTabAll")
+      }
+    ];
+    if (groups.compose.length > 0) {
+      out.push({ id: "compose", label: t("smartRecTabCompose") });
+    }
+    if (groups.modify.length > 0) {
+      out.push({ id: "modify", label: t("smartRecTabModify") });
+    }
+    out.push({ id: "build", label: t("smartRecTabBuild") });
+    return out;
+  }, [hasInstalledRecs, groups.compose.length, groups.modify.length, t]);
+  const isRefreshing = loadingMode !== "idle";
+  const showSkeleton = loadingMode === "refresh" || loadingMode === "initial" && aiItems.length === 0;
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
     "div",
     {
       className: "dsh-app-center-smart-recs-collapse",
       "data-open": open2 ? "true" : "false",
       "aria-hidden": !open2,
-      children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "dsh-app-center-smart-recs-inner", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
-        "div",
+      children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-smart-recs-inner", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        UiRecommendationGrid,
         {
-          className: "dsh-app-center-smart-recs",
-          role: "region",
-          "aria-label": t("smartRecHeading"),
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "dsh-app-center-smart-recs-head", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "dsh-app-center-smart-recs-tabs", role: "tablist", "aria-label": t("smartRecHeading"), children: hasInstalledRecs ? /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(import_jsx_runtime26.Fragment, { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
-                  "button",
-                  {
-                    type: "button",
-                    role: "tab",
-                    tabIndex: open2 ? 0 : -1,
-                    "aria-selected": effectiveTab === "all",
-                    className: "dsh-app-center-smart-rec-tab",
-                    "data-active": effectiveTab === "all" ? "true" : void 0,
-                    onMouseDown: (e) => e.preventDefault(),
-                    onClick: () => setActiveTab("all"),
-                    children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Sparkles, { size: 12, strokeWidth: 1.75, "aria-hidden": "true" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("smartRecTabAll") })
-                    ]
-                  }
-                ),
-                groups.compose.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-                  "button",
-                  {
-                    type: "button",
-                    role: "tab",
-                    tabIndex: open2 ? 0 : -1,
-                    "aria-selected": effectiveTab === "compose",
-                    className: "dsh-app-center-smart-rec-tab",
-                    "data-active": effectiveTab === "compose" ? "true" : void 0,
-                    onMouseDown: (e) => e.preventDefault(),
-                    onClick: () => setActiveTab("compose"),
-                    children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("smartRecTabCompose") })
-                  }
-                ),
-                groups.modify.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-                  "button",
-                  {
-                    type: "button",
-                    role: "tab",
-                    tabIndex: open2 ? 0 : -1,
-                    "aria-selected": effectiveTab === "modify",
-                    className: "dsh-app-center-smart-rec-tab",
-                    "data-active": effectiveTab === "modify" ? "true" : void 0,
-                    onMouseDown: (e) => e.preventDefault(),
-                    onClick: () => setActiveTab("modify"),
-                    children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("smartRecTabModify") })
-                  }
-                ),
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-                  "button",
-                  {
-                    type: "button",
-                    role: "tab",
-                    tabIndex: open2 ? 0 : -1,
-                    "aria-selected": effectiveTab === "build",
-                    className: "dsh-app-center-smart-rec-tab",
-                    "data-active": effectiveTab === "build" ? "true" : void 0,
-                    onMouseDown: (e) => e.preventDefault(),
-                    onClick: () => setActiveTab("build"),
-                    children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("smartRecTabBuild") })
-                  }
-                )
-              ] }) : /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("span", { className: "dsh-app-center-smart-rec-solo-label", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Sparkles, { size: 12, strokeWidth: 1.75, "aria-hidden": "true" }),
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("smartRecTabBuild") })
-              ] }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-                "button",
-                {
-                  type: "button",
-                  tabIndex: open2 ? 0 : -1,
-                  className: "dsh-app-center-smart-rec-close",
-                  "aria-label": t("smartRecClose"),
-                  title: t("smartRecClose"),
-                  onMouseDown: (e) => e.preventDefault(),
-                  onClick: onClose,
-                  children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(X, { size: 13, strokeWidth: 1.75, "aria-hidden": "true" })
-                }
-              )
-            ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "dsh-app-center-smart-recs-grid", children: visibleItems.map((item) => /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
-              "button",
+          className: "dsh-app-center-smart-recs-grid-shell",
+          variant: "card",
+          title: hasInstalledRecs ? void 0 : t("smartRecTabBuild"),
+          badge: aiItems.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(UiBadge, { tone: "accent", size: "sm", children: t("smartRecAiBadge") }) : void 0,
+          tabs,
+          activeTab: effectiveTab,
+          onTabChange: (id) => setActiveTab(id),
+          loading: showSkeleton,
+          skeletonCount: 6,
+          refreshLabel: isRefreshing ? t("smartRecRefreshing") : t("smartRecRefresh"),
+          refreshing: isRefreshing,
+          onRefresh: onGenerate ? () => void triggerGenerate(true) : void 0,
+          onClose,
+          closeLabel: t("smartRecClose"),
+          columns: 2,
+          compact: true,
+          children: visibleItems.map((item) => {
+            const tone = toneForCategory(item.category);
+            return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              UiRecommendationCard,
               {
-                type: "button",
+                variant: "card",
                 tabIndex: open2 ? 0 : -1,
-                className: "dsh-app-center-smart-rec-card",
+                tone,
+                icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(RecommendationIcon, { kind: item.iconKind }),
+                category: categoryLabel(item.category, t),
+                title: item.title,
+                description: item.description,
+                meta: item.badge || (item.source === "ai" ? t("smartRecAiBadge") : void 0),
+                actionLabel: item.actionLabel || defaultActionLabel(item.category, t),
                 onMouseDown: (e) => e.preventDefault(),
-                onClick: () => onSelect(item),
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "dsh-app-center-smart-rec-card-top", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-                      "span",
-                      {
-                        className: "dsh-app-center-smart-rec-icon",
-                        "data-category": item.category,
-                        "aria-hidden": "true",
-                        children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(RecommendationIcon, { kind: item.iconKind })
-                      }
-                    ),
-                    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "dsh-app-center-smart-rec-title", children: item.title }),
-                    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "dsh-app-center-smart-rec-badge dsh-app-center-num", children: item.badge }),
-                    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-                      ArrowUpRight,
-                      {
-                        size: 13,
-                        strokeWidth: 1.75,
-                        className: "dsh-app-center-smart-rec-arrow",
-                        "aria-hidden": "true"
-                      }
-                    )
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("p", { className: "dsh-app-center-smart-rec-desc", children: item.description })
-                ]
+                onClick: () => onSelect(item)
               },
               item.id
-            )) })
-          ]
+            );
+          })
         }
       ) })
     }
@@ -53599,7 +56119,7 @@ function SmartRecommendations({
 }
 
 // src/client/AppList.tsx
-var import_jsx_runtime27 = require("react/jsx-runtime");
+var import_jsx_runtime28 = require("react/jsx-runtime");
 function resolveBuiltinIconUrl(item) {
   if (item.iconDataUrl) return item.iconDataUrl;
   if (item.iconSvg && item.iconSvg.includes("<svg")) {
@@ -53630,6 +56150,7 @@ function AppList({
   onOpenSettings,
   onOpenInstallModal,
   onOpenHubWorkspace,
+  onGenerateSmartRecommendations,
   onStartHubChat,
   onInstallBuiltin,
   onResumeBuild,
@@ -53640,37 +56161,37 @@ function AppList({
   onIterateApp,
   onResolveApproval
 }) {
-  const [search, setSearch] = (0, import_react29.useState)("");
-  const [busyAppId, setBusyAppId] = (0, import_react29.useState)(null);
-  const [installingBuiltinId, setInstallingBuiltinId] = (0, import_react29.useState)(null);
-  const [prompt, setPrompt] = (0, import_react29.useState)("");
-  const [startingHub, setStartingHub] = (0, import_react29.useState)(false);
-  const [contextChips, setContextChips] = (0, import_react29.useState)([]);
-  const [selectedModel, setSelectedModel] = (0, import_react29.useState)(null);
-  const [recsOpen, setRecsOpen] = (0, import_react29.useState)(false);
-  const scrollRef = (0, import_react29.useRef)(null);
-  const heroSectionRef = (0, import_react29.useRef)(null);
-  const composerInputRef = (0, import_react29.useRef)(null);
-  const dismissedRecsInFocusRef = (0, import_react29.useRef)(false);
-  const triggerOpenOnDownRef = (0, import_react29.useRef)(null);
-  const locale = (0, import_react29.useMemo)(
+  const [search, setSearch] = (0, import_react30.useState)("");
+  const [busyAppId, setBusyAppId] = (0, import_react30.useState)(null);
+  const [installingBuiltinId, setInstallingBuiltinId] = (0, import_react30.useState)(null);
+  const [prompt, setPrompt] = (0, import_react30.useState)("");
+  const [startingHub, setStartingHub] = (0, import_react30.useState)(false);
+  const [contextChips, setContextChips] = (0, import_react30.useState)([]);
+  const [selectedModel, setSelectedModel] = (0, import_react30.useState)(null);
+  const [recsOpen, setRecsOpen] = (0, import_react30.useState)(false);
+  const scrollRef = (0, import_react30.useRef)(null);
+  const heroSectionRef = (0, import_react30.useRef)(null);
+  const composerInputRef = (0, import_react30.useRef)(null);
+  const dismissedRecsInFocusRef = (0, import_react30.useRef)(false);
+  const triggerOpenOnDownRef = (0, import_react30.useRef)(null);
+  const locale = (0, import_react30.useMemo)(
     () => t("cancel") === "Cancel" ? "en" : "zh",
     [t]
   );
-  const closeRecommendations = (0, import_react29.useCallback)((markDismissed = false) => {
+  const closeRecommendations = (0, import_react30.useCallback)((markDismissed = false) => {
     setRecsOpen(false);
     if (markDismissed) {
       dismissedRecsInFocusRef.current = true;
     }
   }, []);
-  const toggleRecommendations = (0, import_react29.useCallback)(() => {
+  const toggleRecommendations = (0, import_react30.useCallback)(() => {
     setRecsOpen((prev) => {
       const next = !prev;
       dismissedRecsInFocusRef.current = !next;
       return next;
     });
   }, []);
-  (0, import_react29.useEffect)(() => {
+  (0, import_react30.useEffect)(() => {
     if (!recsOpen) return void 0;
     const handlePointerDown = (ev) => {
       const target = ev.target;
@@ -53692,14 +56213,14 @@ function AppList({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [recsOpen]);
-  const readSkipSelfVerify = (0, import_react29.useCallback)(() => {
+  const readSkipSelfVerify = (0, import_react30.useCallback)(() => {
     try {
       return window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY) !== "true";
     } catch {
       return true;
     }
   }, []);
-  const focusHeroComposer = (0, import_react29.useCallback)((placeCaretAtEnd = true) => {
+  const focusHeroComposer = (0, import_react30.useCallback)((placeCaretAtEnd = true) => {
     scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     window.setTimeout(() => {
       const el = composerInputRef.current;
@@ -53711,7 +56232,7 @@ function AppList({
       }
     }, 40);
   }, []);
-  const insertHeroTrigger = (0, import_react29.useCallback)(
+  const insertHeroTrigger = (0, import_react30.useCallback)(
     (ch) => {
       setRecsOpen(false);
       dismissedRecsInFocusRef.current = true;
@@ -53734,13 +56255,13 @@ function AppList({
     },
     [prompt]
   );
-  const handleAddContextChip = (0, import_react29.useCallback)((chip) => {
+  const handleAddContextChip = (0, import_react30.useCallback)((chip) => {
     setContextChips((prev) => prev.some((c) => c.id === chip.id) ? prev : [...prev, chip]);
   }, []);
-  const handleRemoveContextChip = (0, import_react29.useCallback)((id) => {
+  const handleRemoveContextChip = (0, import_react30.useCallback)((id) => {
     setContextChips((prev) => prev.filter((c) => c.id !== id));
   }, []);
-  const handleSlashAction = (0, import_react29.useCallback)(
+  const handleSlashAction = (0, import_react30.useCallback)(
     (actionId) => {
       if (actionId === "import-app") {
         onOpenInstallModal();
@@ -53758,7 +56279,7 @@ function AppList({
     },
     [onOpenHubWorkspace, onOpenInstallModal, onOpenSettings]
   );
-  const hubTriggers = (0, import_react29.useMemo)(
+  const hubTriggers = (0, import_react30.useMemo)(
     () => buildAppCenterHubTriggers({
       apps,
       t,
@@ -53767,7 +56288,7 @@ function AppList({
     }),
     [apps, t, handleSlashAction]
   );
-  const handleSendHub = (0, import_react29.useCallback)(
+  const handleSendHub = (0, import_react30.useCallback)(
     async (rawText) => {
       const trimmed = rawText.trim();
       if (!trimmed || startingHub) return;
@@ -53790,7 +56311,7 @@ function AppList({
     },
     [apps, contextChips, onStartHubChat, readSkipSelfVerify, selectedModel, startingHub]
   );
-  const handleVoiceTranscript = (0, import_react29.useCallback)((text) => {
+  const handleVoiceTranscript = (0, import_react30.useCallback)((text) => {
     const clean = text.trim();
     if (!clean) return;
     setPrompt((prev) => {
@@ -53799,7 +56320,7 @@ function AppList({
     });
     composerInputRef.current?.focus();
   }, []);
-  const handleMentionApp = (0, import_react29.useCallback)(
+  const handleMentionApp = (0, import_react30.useCallback)(
     (event, app) => {
       event.stopPropagation();
       dismissedRecsInFocusRef.current = true;
@@ -53809,7 +56330,7 @@ function AppList({
     },
     [focusHeroComposer, handleAddContextChip]
   );
-  const handleRemixBuiltin = (0, import_react29.useCallback)(
+  const handleRemixBuiltin = (0, import_react30.useCallback)(
     (item) => {
       dismissedRecsInFocusRef.current = true;
       setRecsOpen(false);
@@ -53823,7 +56344,7 @@ function AppList({
     },
     [focusHeroComposer, t]
   );
-  const handleSelectRecommendation = (0, import_react29.useCallback)(
+  const handleSelectRecommendation = (0, import_react30.useCallback)(
     (item) => {
       dismissedRecsInFocusRef.current = true;
       setRecsOpen(false);
@@ -53833,7 +56354,7 @@ function AppList({
     },
     [focusHeroComposer]
   );
-  const handleInstallBuiltinClick = (0, import_react29.useCallback)(
+  const handleInstallBuiltinClick = (0, import_react30.useCallback)(
     async (item, overwrite = false) => {
       if (installingBuiltinId) return;
       setInstallingBuiltinId(item.id);
@@ -53845,26 +56366,26 @@ function AppList({
     },
     [installingBuiltinId, onInstallBuiltin]
   );
-  const installedById = (0, import_react29.useMemo)(() => {
+  const installedById = (0, import_react30.useMemo)(() => {
     const map2 = /* @__PURE__ */ new Map();
     for (const app of apps) map2.set(app.id, app);
     return map2;
   }, [apps]);
-  const filteredApps = (0, import_react29.useMemo)(() => {
+  const filteredApps = (0, import_react30.useMemo)(() => {
     const q = search.trim().toLowerCase();
     if (!q) return apps;
     return apps.filter(
       (app) => app.name.toLowerCase().includes(q) || app.id.toLowerCase().includes(q) || app.description && app.description.toLowerCase().includes(q)
     );
   }, [apps, search]);
-  const filteredBuiltins = (0, import_react29.useMemo)(() => {
+  const filteredBuiltins = (0, import_react30.useMemo)(() => {
     const q = search.trim().toLowerCase();
     if (!q) return builtinApps;
     return builtinApps.filter(
       (item) => item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.category && item.category.toLowerCase().includes(q) || item.highlights && item.highlights.some((h) => h.toLowerCase().includes(q))
     );
   }, [builtinApps, search]);
-  const runningHubCount = (0, import_react29.useMemo)(
+  const runningHubCount = (0, import_react30.useMemo)(
     () => activeBuilds.filter((b) => b.running).length,
     [activeBuilds]
   );
@@ -53900,8 +56421,8 @@ function AppList({
       void onLaunchApp(app);
     }
   };
-  const composerLeftSlot = /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-hub-composer-left", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+  const composerLeftSlot = /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-hub-composer-left", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
       "button",
       {
         type: "button",
@@ -53914,12 +56435,12 @@ function AppList({
         },
         onClick: () => insertHeroTrigger("@"),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-trigger-pill-glyph", "aria-hidden": "true", children: "@" }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubTriggerAppBtn") })
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-trigger-pill-glyph", "aria-hidden": "true", children: "@" }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubTriggerAppBtn") })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
       "button",
       {
         type: "button",
@@ -53932,12 +56453,12 @@ function AppList({
         },
         onClick: () => insertHeroTrigger("/"),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-trigger-pill-glyph", "aria-hidden": "true", children: "/" }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubTriggerCmdBtn") })
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-trigger-pill-glyph", "aria-hidden": "true", children: "/" }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubTriggerCmdBtn") })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
       "button",
       {
         type: "button",
@@ -53949,26 +56470,27 @@ function AppList({
         onMouseDown: (e) => e.preventDefault(),
         onClick: toggleRecommendations,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(SparklesIcon, { size: 12 }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubSmartRecBtn") })
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(SparklesIcon, { size: 12 }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubSmartRecBtn") })
         ]
       }
     ),
     renderSlot?.("app-center.create.composer.extra", {})
   ] });
-  const composerTrailingExtra = /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+  const composerTrailingExtra = /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_jsx_runtime28.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
       ModelSelector,
       {
         modelBridge,
         t,
         value: selectedModel,
         compact: true,
+        menuPlacement: "down",
         disabled: startingHub,
         onChange: setSelectedModel
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
       VoiceHoldButton,
       {
         speechBridge,
@@ -53982,10 +56504,10 @@ function AppList({
     )
   ] });
   const hasApps = apps.length > 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-view", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-topbar-left", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-view", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-topbar-left", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
           "h1",
           {
             id: headingId,
@@ -53995,7 +56517,7 @@ function AppList({
             children: t("title")
           }
         ),
-        runningHubCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+        runningHubCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
           "button",
           {
             type: "button",
@@ -54006,39 +56528,39 @@ function AppList({
               else onOpenHubWorkspace({ openHistory: true });
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(QuietSpinner, { size: 11 }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: formatText(t, "hubRunningSessionsPill", { count: runningHubCount }) })
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(QuietSpinner, { size: 11 }),
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: formatText(t, "hubRunningSessionsPill", { count: runningHubCount }) })
             ]
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-topbar-right", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-topbar-right", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
             onClick: () => onOpenHubWorkspace({ openHistory: true }),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(MessageSquareIcon, { size: 13 }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubHistoryBtn") }),
-              hubSessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-topbar-badge dsh-app-center-num", children: hubSessions.length })
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(MessageSquareIcon, { size: 13 }),
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubHistoryBtn") }),
+              hubSessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-topbar-badge dsh-app-center-num", children: hubSessions.length })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
             onClick: onOpenInstallModal,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(DownloadIcon, { size: 13 }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("installApp") })
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(DownloadIcon, { size: 13 }),
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("installApp") })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
           "button",
           {
             type: "button",
@@ -54046,15 +56568,15 @@ function AppList({
             "aria-label": t("settingsTitle"),
             title: t("settingsTitle"),
             onClick: onOpenSettings,
-            children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(GearIcon, { size: 15 })
+            children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(GearIcon, { size: 15 })
           }
         ),
         renderSlot?.("app-center.header.actions", { activeView: "list" })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { ref: scrollRef, className: "dsh-app-center-scroll dsh-app-center-home-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-container dsh-app-center-home-stack", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { ref: scrollRef, className: "dsh-app-center-scroll dsh-app-center-home-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-container dsh-app-center-home-stack", children: [
       renderSlot?.("app-center.home.banner", {}),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
         PermissionBanner,
         {
           t,
@@ -54062,14 +56584,14 @@ function AppList({
           onResolve: onResolveApproval
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
         "section",
         {
           ref: heroSectionRef,
           className: "dsh-app-center-hub-hero",
           "aria-label": t("hubHeroHeading"),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-hub-hero-head", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-hub-hero-head", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
               "button",
               {
                 type: "button",
@@ -54079,12 +56601,12 @@ function AppList({
                 title: t("hubSmartRecBtnTitle"),
                 onClick: toggleRecommendations,
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-hub-hero-title", children: t("hubHeroHeading") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-hub-hero-title-cue", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(ChevronDownIcon, { size: 14 }) })
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-hub-hero-title", children: t("hubHeroHeading") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-hub-hero-title-cue", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ChevronDownIcon, { size: 14 }) })
                 ]
               }
             ) }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
               "div",
               {
                 className: "dsh-app-center-hub-composer-wrap",
@@ -54099,7 +56621,7 @@ function AppList({
                     dismissedRecsInFocusRef.current = false;
                   }
                 },
-                children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                   ChatComposer,
                   {
                     variant: "hero",
@@ -54132,12 +56654,14 @@ function AppList({
                 )
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
               SmartRecommendations,
               {
                 open: recsOpen,
                 apps,
+                locale,
                 t,
+                onGenerate: onGenerateSmartRecommendations,
                 onSelect: handleSelectRecommendation,
                 onClose: () => closeRecommendations(true)
               }
@@ -54145,9 +56669,9 @@ function AppList({
           ]
         }
       ),
-      activeBuilds.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-active-builds", role: "region", "aria-live": "polite", children: activeBuilds.map((build) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-active-build-inner", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-active-build-left", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+      activeBuilds.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-active-builds", role: "region", "aria-live": "polite", children: activeBuilds.map((build) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-active-build-inner", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-active-build-left", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             "span",
             {
               className: "dsh-app-center-dot",
@@ -54155,9 +56679,9 @@ function AppList({
               "aria-hidden": "true"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-active-build-text", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-active-build-name", children: build.appName || build.title || t("hubDefaultTitle") }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-active-build-text", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-active-build-name", children: build.appName || build.title || t("hubDefaultTitle") }),
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
               "span",
               {
                 className: "dsh-app-center-pill",
@@ -54165,22 +56689,22 @@ function AppList({
                 children: build.phase === "question" ? t("activeBuildPhaseQuestion") : build.phase === "approval" ? t("activeBuildPhaseApproval") : build.phase === "subagent" ? t("activeBuildPhaseSubagent") : build.phase === "tool" ? t("activeBuildPhaseTool") : build.phase === "thinking" ? t("activeBuildPhaseThinking") : t("activeBuildRunning")
               }
             ),
-            (build.detail || build.initialPrompt || build.title) && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-active-build-meta", children: build.detail || build.initialPrompt || build.title })
+            (build.detail || build.initialPrompt || build.title) && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-active-build-meta", children: build.detail || build.initialPrompt || build.title })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
             onClick: () => onResumeBuild(build),
-            children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("activeBuildReturn") })
+            children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("activeBuildReturn") })
           }
         )
       ] }) }, build.sessionId)) }),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-home-tabs-bar", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-segmented", role: "tablist", "aria-label": t("title"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-home-tabs-bar", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-segmented", role: "tablist", "aria-label": t("title"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
             "button",
             {
               type: "button",
@@ -54190,13 +56714,13 @@ function AppList({
               "data-active": homeTab === "installed" ? "true" : void 0,
               onClick: () => onHomeTabChange("installed"),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(GridAppsIcon, { size: 13 }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubTabInstalled") }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-segmented-count dsh-app-center-num", children: apps.length })
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(GridAppsIcon, { size: 13 }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubTabInstalled") }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-segmented-count dsh-app-center-num", children: apps.length })
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
             "button",
             {
               type: "button",
@@ -54206,16 +56730,16 @@ function AppList({
               "data-active": homeTab === "discover" ? "true" : void 0,
               onClick: () => onHomeTabChange("discover"),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(CompassIcon, { size: 13 }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubTabDiscover") }),
-                builtinApps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-segmented-count dsh-app-center-num", children: builtinApps.length })
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(CompassIcon, { size: 13 }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubTabDiscover") }),
+                builtinApps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-segmented-count dsh-app-center-num", children: builtinApps.length })
               ]
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-search", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(SearchIcon, { size: 13, className: "dsh-app-center-search-icon" }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-search", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(SearchIcon, { size: 13, className: "dsh-app-center-search-icon" }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             "input",
             {
               type: "text",
@@ -54226,7 +56750,7 @@ function AppList({
               onChange: (e) => setSearch(e.target.value)
             }
           ),
-          search.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+          search.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             "button",
             {
               type: "button",
@@ -54234,48 +56758,48 @@ function AppList({
               "aria-label": t("searchEmptyClear"),
               title: t("searchEmptyClear"),
               onClick: () => setSearch(""),
-              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(CloseIcon, { size: 12 })
+              children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(CloseIcon, { size: 12 })
             }
           )
         ] })
       ] }),
-      homeTab === "installed" && /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-library-stack", role: "tabpanel", children: [
-        loading && !hasApps ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-loading-state", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(QuietSpinner, { size: 16 }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("loadingApps") })
-        ] }) : !hasApps ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-installed-empty", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(EmptyArt, {}),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: "dsh-app-center-installed-empty-title", children: t("hubInstalledEmptyTitle") }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { className: "dsh-app-center-installed-empty-desc", children: t("hubInstalledEmptyDesc") }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-installed-empty-actions", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+      homeTab === "installed" && /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-library-stack", role: "tabpanel", children: [
+        loading && !hasApps ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-loading-state", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(QuietSpinner, { size: 16 }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("loadingApps") })
+        ] }) : !hasApps ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-installed-empty", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(EmptyArt, {}),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "dsh-app-center-installed-empty-title", children: t("hubInstalledEmptyTitle") }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "dsh-app-center-installed-empty-desc", children: t("hubInstalledEmptyDesc") }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-installed-empty-actions", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
               "button",
               {
                 type: "button",
                 className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                 onClick: () => onHomeTabChange("discover"),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(CompassIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubGoDiscoverBtn") })
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(CompassIcon, { size: 13 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubGoDiscoverBtn") })
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
               "button",
               {
                 type: "button",
                 className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
                 onClick: onOpenInstallModal,
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(DownloadIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubDiscoverImportAction") })
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(DownloadIcon, { size: 13 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubDiscoverImportAction") })
                 ]
               }
             )
           ] })
-        ] }) }) : filteredApps.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-search-empty", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { children: t("searchEmptyTitle") }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        ] }) }) : filteredApps.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-search-empty", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { children: t("searchEmptyTitle") }),
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             "button",
             {
               type: "button",
@@ -54284,7 +56808,7 @@ function AppList({
               children: t("searchEmptyClear")
             }
           )
-        ] }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-app-grid", children: filteredApps.map((app) => {
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-app-grid", children: filteredApps.map((app) => {
           const iconUrl = resolveAppIconUrl(app);
           const mode = app.displayMode ?? "app";
           const isFloating = mode === "floating";
@@ -54295,18 +56819,18 @@ function AppList({
           );
           const modeLabel = t(`displayModeShort_${mode}`);
           const cardExtraSlot = renderSlot?.("app-center.app.card.actions", { app });
-          return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
             "article",
             {
               className: "dsh-app-center-app-card",
               onClick: () => onOpenDetail(app.id),
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-app-card-top", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-squircle dsh-app-center-squircle-md", "aria-hidden": "true", children: iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("img", { src: iconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(AppFallbackIcon, { size: 19 }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-app-info", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-app-name-row", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: "dsh-app-center-app-name", title: app.name, children: app.name }),
-                      app.running && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-app-card-top", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-squircle dsh-app-center-squircle-md", "aria-hidden": "true", children: iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("img", { src: iconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AppFallbackIcon, { size: 19 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-app-info", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-app-name-row", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "dsh-app-center-app-name", title: app.name, children: app.name }),
+                      app.running && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                         "span",
                         {
                           className: "dsh-app-center-dot",
@@ -54315,12 +56839,12 @@ function AppList({
                           "aria-label": t("runningBadge")
                         }
                       ),
-                      hasPendingUpgrade && /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(SparklesIcon, { size: 10 }),
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("myAppsPendingUpgradeBadge") })
+                      hasPendingUpgrade && /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(SparklesIcon, { size: 10 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("myAppsPendingUpgradeBadge") })
                       ] })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                       "p",
                       {
                         className: "dsh-app-center-app-desc",
@@ -54329,7 +56853,7 @@ function AppList({
                       }
                     )
                   ] }),
-                  isFloating ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                  isFloating ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                     "button",
                     {
                       type: "button",
@@ -54337,18 +56861,18 @@ function AppList({
                       disabled: isBusy,
                       "aria-busy": isBusy || void 0,
                       onClick: (e) => void handleOpenFloating(e, app),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("summonApp") })
+                      children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("summonApp") })
                     }
-                  ) : canSidebar ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                  ) : canSidebar ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                     "button",
                     {
                       type: "button",
                       className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm dsh-app-center-card-open-btn",
                       disabled: isBusy,
                       onClick: (e) => handleOpenSidebar(e, app),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("openApp") })
+                      children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("openApp") })
                     }
-                  ) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                  ) : /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                     "button",
                     {
                       type: "button",
@@ -54356,21 +56880,21 @@ function AppList({
                       disabled: isBusy,
                       "aria-busy": isBusy || void 0,
                       onClick: (e) => void handleLaunch(e, app),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: isBusy ? t("openingApp") : app.running ? t("focusApp") : t("openApp") })
+                      children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: isBusy ? t("openingApp") : app.running ? t("focusApp") : t("openApp") })
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-app-foot", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-status-inline", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-app-foot", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-status-inline", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                     "span",
                     {
                       className: "dsh-app-center-form-meta dsh-app-center-num",
-                      title: app.primaryShortcut ? `${modeLabel} \xB7 ${app.primaryShortcut}` : modeLabel,
-                      children: app.primaryShortcut ? `${modeLabel} \xB7 ${app.primaryShortcut}` : modeLabel
+                      title: app.primaryShortcut ? `${modeLabel} \xB7 ${formatShortcutDisplay(app.primaryShortcut)}` : modeLabel,
+                      children: app.primaryShortcut ? `${modeLabel} \xB7 ${formatShortcutDisplay(app.primaryShortcut)}` : modeLabel
                     }
                   ) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-app-foot-actions", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-app-foot-actions", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
                       "button",
                       {
                         type: "button",
@@ -54379,12 +56903,12 @@ function AppList({
                         title: formatText(t, "hubMentionAppTooltip", { name: app.name }),
                         onClick: (e) => handleMentionApp(e, app),
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "dsh-app-center-mono", "aria-hidden": "true", children: "@" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubMentionAppBtn") })
+                          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "dsh-app-center-mono", "aria-hidden": "true", children: "@" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubMentionAppBtn") })
                         ]
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                       "button",
                       {
                         type: "button",
@@ -54397,7 +56921,7 @@ function AppList({
                         children: t("chatModify")
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                       "button",
                       {
                         type: "button",
@@ -54409,10 +56933,10 @@ function AppList({
                           e.stopPropagation();
                           onOpenDetail(app.id);
                         },
-                        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(SlidersIcon, { size: 13 })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(SlidersIcon, { size: 13 })
                       }
                     ),
-                    cardExtraSlot && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    cardExtraSlot && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                       "span",
                       {
                         className: "dsh-app-center-slot-inline",
@@ -54429,15 +56953,15 @@ function AppList({
         }) }),
         renderSlot?.("app-center.home.sections", {})
       ] }),
-      homeTab === "discover" && /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-discover-stack", role: "tabpanel", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("section", { className: "dsh-app-center-discover-section", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-discover-head", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: "dsh-app-center-discover-title", children: t("hubDiscoverOfficialHeading") }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { className: "dsh-app-center-discover-sub", children: t("hubDiscoverOfficialSubtitle") })
+      homeTab === "discover" && /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-discover-stack", role: "tabpanel", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("section", { className: "dsh-app-center-discover-section", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-discover-head", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "dsh-app-center-discover-title", children: t("hubDiscoverOfficialHeading") }),
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "dsh-app-center-discover-sub", children: t("hubDiscoverOfficialSubtitle") })
           ] }) }),
-          filteredBuiltins.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-search-empty", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { children: t("hubDiscoverEmptySearch") }),
-            search && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+          filteredBuiltins.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-search-empty", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { children: t("hubDiscoverEmptySearch") }),
+            search && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
               "button",
               {
                 type: "button",
@@ -54446,23 +56970,23 @@ function AppList({
                 children: t("searchEmptyClear")
               }
             )
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-discover-grid", children: filteredBuiltins.map((item) => {
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-discover-grid", children: filteredBuiltins.map((item) => {
             const iconUrl = resolveBuiltinIconUrl(item);
             const installedApp = item.installedAppId ? installedById.get(item.installedAppId) : installedById.get(item.id);
             const isInstalling = installingBuiltinId === item.id;
             const modeShortKey = `displayModeShort_${item.suggestedDisplayMode}`;
             const modeLabel = t(modeShortKey);
-            return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("article", { className: "dsh-app-center-discover-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-discover-card-top", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dsh-app-center-squircle dsh-app-center-squircle-md", "aria-hidden": "true", children: iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("img", { src: iconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(AppFallbackIcon, { size: 19 }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-app-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-app-name-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h4", { className: "dsh-app-center-app-name", title: item.name, children: item.name }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: "dsh-app-center-discover-ver dsh-app-center-num", children: [
+            return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("article", { className: "dsh-app-center-discover-card", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-discover-card-top", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dsh-app-center-squircle dsh-app-center-squircle-md", "aria-hidden": "true", children: iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("img", { src: iconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AppFallbackIcon, { size: 19 }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-app-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-app-name-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h4", { className: "dsh-app-center-app-name", title: item.name, children: item.name }),
+                    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "dsh-app-center-discover-ver dsh-app-center-num", children: [
                       "v",
                       item.version
                     ] }),
-                    item.installed && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    item.installed && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                       "span",
                       {
                         className: "dsh-app-center-discover-status",
@@ -54471,7 +56995,7 @@ function AppList({
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                     "p",
                     {
                       className: "dsh-app-center-app-desc",
@@ -54481,17 +57005,17 @@ function AppList({
                   )
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-discover-foot", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-discover-foot", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                   "span",
                   {
                     className: "dsh-app-center-form-meta dsh-app-center-num",
-                    title: item.primaryShortcut ? `${modeLabel} \xB7 ${item.primaryShortcut}` : modeLabel,
+                    title: item.primaryShortcut ? `${modeLabel} \xB7 ${formatShortcutDisplay(item.primaryShortcut)}` : modeLabel,
                     children: modeLabel
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-discover-actions", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-discover-actions", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -54499,20 +57023,20 @@ function AppList({
                       title: formatText(t, "hubDiscoverRemixTooltip", { name: item.name }),
                       onClick: () => handleRemixBuiltin(item),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(WandIcon, { size: 12 }),
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubDiscoverRemixBtn") })
+                        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(WandIcon, { size: 12 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubDiscoverRemixBtn") })
                       ]
                     }
                   ),
-                  item.installed && !item.hasUpdate && installedApp ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                  item.installed && !item.hasUpdate && installedApp ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                     "button",
                     {
                       type: "button",
                       className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                       onClick: () => handleOpenInstalledSmart(installedApp),
-                      children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubDiscoverOpenBtn") })
+                      children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubDiscoverOpenBtn") })
                     }
-                  ) : item.installed && item.hasUpdate ? /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+                  ) : item.installed && item.hasUpdate ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -54524,11 +57048,11 @@ function AppList({
                       }),
                       onClick: () => void handleInstallBuiltinClick(item, true),
                       children: [
-                        isInstalling && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(QuietSpinner, { size: 12 }),
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: isInstalling ? t("builtinUpdating") : t("hubDiscoverUpdateShort") })
+                        isInstalling && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(QuietSpinner, { size: 12 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: isInstalling ? t("builtinUpdating") : t("hubDiscoverUpdateShort") })
                       ]
                     }
-                  ) : /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+                  ) : /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -54537,8 +57061,8 @@ function AppList({
                       "aria-busy": isInstalling || void 0,
                       onClick: () => void handleInstallBuiltinClick(item, false),
                       children: [
-                        isInstalling && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(QuietSpinner, { size: 12 }),
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: isInstalling ? t("builtinInstalling") : t("builtinInstallShort") })
+                        isInstalling && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(QuietSpinner, { size: 12 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: isInstalling ? t("builtinInstalling") : t("builtinInstallShort") })
                       ]
                     }
                   )
@@ -54547,38 +57071,38 @@ function AppList({
             ] }, item.id);
           }) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("section", { className: "dsh-app-center-import-card dsh-app-center-import-banner", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-import-banner-copy", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: "dsh-app-center-import-banner-title", children: t("hubDiscoverImportHeading") }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { className: "dsh-app-center-import-banner-desc", children: t("hubDiscoverImportDesc") }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "dsh-app-center-import-sources", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: "dsh-app-center-import-source-pill", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(GlobeIcon, { size: 11 }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "GitHub" })
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("section", { className: "dsh-app-center-import-card dsh-app-center-import-banner", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-import-banner-copy", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "dsh-app-center-import-banner-title", children: t("hubDiscoverImportHeading") }),
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "dsh-app-center-import-banner-desc", children: t("hubDiscoverImportDesc") }),
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "dsh-app-center-import-sources", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "dsh-app-center-import-source-pill", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(GlobeIcon, { size: 11 }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: "GitHub" })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: "dsh-app-center-import-source-pill", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(PackageIcon, { size: 11 }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "npm" })
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "dsh-app-center-import-source-pill", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(PackageIcon, { size: 11 }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: "npm" })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: "dsh-app-center-import-source-pill", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(ArchiveIcon, { size: 11 }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("installSourceKind_archive") })
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "dsh-app-center-import-source-pill", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ArchiveIcon, { size: 11 }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("installSourceKind_archive") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: "dsh-app-center-import-source-pill", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(FolderIcon, { size: 11 }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("installSourceKind_local") })
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "dsh-app-center-import-source-pill", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(FolderIcon, { size: 11 }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("installSourceKind_local") })
               ] })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
             "button",
             {
               type: "button",
               className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
               onClick: onOpenInstallModal,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(DownloadIcon, { size: 13 }),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: t("hubDiscoverImportAction") })
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(DownloadIcon, { size: 13 }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("hubDiscoverImportAction") })
               ]
             }
           )
@@ -54589,38 +57113,38 @@ function AppList({
 }
 
 // src/client/CreateStudio.tsx
-var import_react34 = require("react");
+var import_react35 = require("react");
 
 // src/client/BuildStreamView.tsx
-var import_react31 = require("react");
+var import_react32 = require("react");
 
 // src/client/TimelineView.tsx
-var import_react30 = require("react");
-var import_jsx_runtime28 = require("react/jsx-runtime");
+var import_react31 = require("react");
+var import_jsx_runtime29 = require("react/jsx-runtime");
 var NOOP_SUBSCRIBE2 = () => () => {
 };
 var EMPTY_SNAPSHOT = () => void 0;
 function useSessionTimelineProjection(sessionBridge, sessionId, fallbackTimeline) {
-  const listSnapshot = (0, import_react30.useSyncExternalStore)(
-    (0, import_react30.useCallback)(
+  const listSnapshot = (0, import_react31.useSyncExternalStore)(
+    (0, import_react31.useCallback)(
       (listener) => sessionBridge ? sessionBridge.subscribeSessions(listener) : NOOP_SUBSCRIBE2(),
       [sessionBridge]
     ),
-    (0, import_react30.useCallback)(
+    (0, import_react31.useCallback)(
       () => sessionBridge ? sessionBridge.getSessionsSnapshot() : void 0,
       [sessionBridge]
     )
   );
-  const face = (0, import_react30.useMemo)(() => {
+  const face = (0, import_react31.useMemo)(() => {
     try {
       return sessionBridge?.getTimelineFace(sessionId);
     } catch {
       return void 0;
     }
   }, [sessionBridge, sessionId, listSnapshot]);
-  const liveRaw = (0, import_react30.useSyncExternalStore)(
-    (0, import_react30.useCallback)((listener) => face ? face.subscribe(listener) : NOOP_SUBSCRIBE2(), [face]),
-    (0, import_react30.useCallback)(() => face ? face.getSnapshot() : EMPTY_SNAPSHOT(), [face])
+  const liveRaw = (0, import_react31.useSyncExternalStore)(
+    (0, import_react31.useCallback)((listener) => face ? face.subscribe(listener) : NOOP_SUBSCRIBE2(), [face]),
+    (0, import_react31.useCallback)(() => face ? face.getSnapshot() : EMPTY_SNAPSHOT(), [face])
   );
   const publishedRaw = listSnapshot?.projectionsBySession?.[sessionId]?.values?.timeline;
   const liveRunning = listSnapshot?.byId?.[sessionId]?.running;
@@ -54641,12 +57165,12 @@ function TimelineView2({
 }) {
   const { raw, liveRunning } = useSessionTimelineProjection(sessionBridge, sessionId, fallbackTimeline);
   const effectiveRunning = liveRunning ?? running;
-  const locale = (0, import_react30.useMemo)(
+  const locale = (0, import_react31.useMemo)(
     () => t("cancel") === "Cancel" ? "en" : "zh",
     [t]
   );
-  const parsed = (0, import_react30.useMemo)(() => parseTimelineData(raw), [raw]);
-  const activeTree = (0, import_react30.useMemo)(() => {
+  const parsed = (0, import_react31.useMemo)(() => parseTimelineData(raw), [raw]);
+  const activeTree = (0, import_react31.useMemo)(() => {
     if (!parsed || parsed.trees.length === 0) return null;
     if (parsed.activeTreeId) {
       const match = parsed.trees.find((tr) => tr.id === parsed.activeTreeId);
@@ -54654,15 +57178,15 @@ function TimelineView2({
     }
     return parsed.trees[parsed.trees.length - 1] ?? null;
   }, [parsed]);
-  const hasActiveTasks = (0, import_react30.useMemo)(
+  const hasActiveTasks = (0, import_react31.useMemo)(
     () => Boolean(activeTree && activeTree.tasks.some((task) => task.status !== "retired")),
     [activeTree]
   );
   if (!hasActiveTasks && !effectiveRunning) {
     if (suppressEmptyWorkingPill) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "dsh-app-center-idle-note", children: t("timelineIdleEmptyDesc") });
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("p", { className: "dsh-app-center-idle-note", children: t("timelineIdleEmptyDesc") });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
     TimelineView,
     {
       timeline: parsed ?? raw,
@@ -54679,7 +57203,7 @@ function TimelineView2({
 }
 
 // src/client/BuildStreamView.tsx
-var import_jsx_runtime29 = require("react/jsx-runtime");
+var import_jsx_runtime30 = require("react/jsx-runtime");
 function toDuiLiveActivity(activity) {
   if (!activity) return null;
   const phase = activity.phase === "tool" || activity.phase === "subagent" ? activity.phase : "thinking";
@@ -54757,9 +57281,10 @@ function BuildStreamView({
   triggers,
   contextChips,
   onRemoveContextChip,
-  onAddContextChip
+  onAddContextChip,
+  resolveImageUrl
 }) {
-  const locale = (0, import_react31.useMemo)(
+  const locale = (0, import_react32.useMemo)(
     () => t("cancel") === "Cancel" ? "en" : "zh",
     [t]
   );
@@ -54769,7 +57294,7 @@ function BuildStreamView({
     const trimmed = steerText.trim();
     onSteerChange(trimmed ? `${trimmed} ${text}` : text);
   };
-  const customTimelineNode = sessionBridge ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+  const customTimelineNode = sessionBridge ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
     TimelineView2,
     {
       sessionBridge,
@@ -54782,7 +57307,7 @@ function BuildStreamView({
       defaultCollapsed: isCompleted && !isRunning,
       autoCollapseOnComplete: true
     }
-  ) : fallbackTimeline !== void 0 && fallbackTimeline !== null ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+  ) : fallbackTimeline !== void 0 && fallbackTimeline !== null ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
     TimelineView2,
     {
       t,
@@ -54795,8 +57320,8 @@ function BuildStreamView({
       autoCollapseOnComplete: true
     }
   ) : null;
-  const composerTrailing = /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+  const composerTrailing = /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
       ModelSelector,
       {
         modelBridge,
@@ -54810,7 +57335,7 @@ function BuildStreamView({
         selectModelOverride
       }
     ),
-    (speechBridge || transcribeAudioOverride) && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+    (speechBridge || transcribeAudioOverride) && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
       VoiceHoldButton,
       {
         speechBridge,
@@ -54824,11 +57349,11 @@ function BuildStreamView({
       }
     )
   ] });
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
     "div",
     {
       className: compactMode ? "dsh-app-center-build-container dsh-app-center-build-container-compact" : "dsh-app-center-build-container",
-      children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
         AgentOutputView,
         {
           mode: "build",
@@ -54871,7 +57396,8 @@ function BuildStreamView({
           triggerPlacement: "above",
           contextChips,
           onRemoveContextChip,
-          onAddContextChip
+          onAddContextChip,
+          resolveImageUrl
         }
       )
     }
@@ -54879,8 +57405,8 @@ function BuildStreamView({
 }
 
 // src/client/SessionApprovalCard.tsx
-var import_react32 = require("react");
-var import_jsx_runtime30 = require("react/jsx-runtime");
+var import_react33 = require("react");
+var import_jsx_runtime31 = require("react/jsx-runtime");
 function resolveApprovalReason(resolveLocaleText, approval, t) {
   if (approval.displayReason !== void 0 && approval.displayReason !== null) {
     try {
@@ -54906,8 +57432,8 @@ function SessionApprovalCard({
   onOpenFullSession,
   onResolved
 }) {
-  const [busyOutcome, setBusyOutcome] = (0, import_react32.useState)(null);
-  const [errorText, setErrorText] = (0, import_react32.useState)(null);
+  const [busyOutcome, setBusyOutcome] = (0, import_react33.useState)(null);
+  const [errorText, setErrorText] = (0, import_react33.useState)(null);
   const handleAnswer = async (outcome) => {
     if (!approval || !approval.answerable || busyOutcome !== null) return;
     setBusyOutcome(outcome);
@@ -54923,27 +57449,27 @@ function SessionApprovalCard({
     }
   };
   if (!approval) {
-    return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
       "section",
       {
         className: "dsh-app-center-tray dsh-app-center-approval-tray",
         role: "alert",
         "aria-live": "polite",
-        children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-approval-card-inner", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dsh-app-center-approval-meta-row", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(ShieldAlertIcon, { size: 12 }),
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: t("sessionApprovalBadge") })
+        children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-approval-card-inner", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-approval-meta-row", children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(ShieldAlertIcon, { size: 12 }),
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("sessionApprovalBadge") })
           ] }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "dsh-app-center-approval-reason", children: t("sessionApprovalRemoteNotice") }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dsh-app-center-approval-card-foot", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", {}),
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-approval-reason", children: t("sessionApprovalRemoteNotice") }),
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-approval-card-foot", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", {}),
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
               "button",
               {
                 type: "button",
                 className: "dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm",
                 onClick: onOpenFullSession,
-                children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: t("sessionApprovalGoApprove") })
+                children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("sessionApprovalGoApprove") })
               }
             )
           ] })
@@ -54953,38 +57479,38 @@ function SessionApprovalCard({
   }
   const reasonText = resolveApprovalReason(resolveLocaleText, approval, t);
   const isBusy = busyOutcome !== null;
-  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
     "section",
     {
       className: "dsh-app-center-tray dsh-app-center-approval-tray",
       role: "alert",
       "aria-live": "polite",
-      children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-approval-card-inner", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dsh-app-center-approval-meta-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(ShieldAlertIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: t("sessionApprovalBadge") })
+      children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-approval-card-inner", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-approval-meta-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(ShieldAlertIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("sessionApprovalBadge") })
             ] }),
-            approval.toolName && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-mono", children: approval.toolName })
+            approval.toolName && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-mono", children: approval.toolName })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
             "button",
             {
               type: "button",
               className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
               onClick: onOpenFullSession,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(ExternalLinkIcon, { size: 12 }),
-                /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: t("studioViewFullSession") })
+                /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(ExternalLinkIcon, { size: 12 }),
+                /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("studioViewFullSession") })
               ]
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "dsh-app-center-approval-reason", children: reasonText }),
-        errorText && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "dsh-app-center-notice", "data-kind": "error", role: "alert", style: { margin: 0 }, children: errorText }),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dsh-app-center-approval-card-foot", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-approval-reason", children: reasonText }),
+        errorText && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-notice", "data-kind": "error", role: "alert", style: { margin: 0 }, children: errorText }),
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-approval-card-foot", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
             "button",
             {
               type: "button",
@@ -54992,12 +57518,12 @@ function SessionApprovalCard({
               disabled: isBusy || !approval.answerable,
               onClick: () => void handleAnswer("rejected"),
               children: [
-                busyOutcome === "rejected" && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(QuietSpinner, { size: 12 }),
-                /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: busyOutcome === "rejected" ? t("sessionApprovalResolving") : t("sessionApprovalReject") })
+                busyOutcome === "rejected" && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(QuietSpinner, { size: 12 }),
+                /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: busyOutcome === "rejected" ? t("sessionApprovalResolving") : t("sessionApprovalReject") })
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
             "button",
             {
               type: "button",
@@ -55005,8 +57531,8 @@ function SessionApprovalCard({
               disabled: isBusy || !approval.answerable,
               onClick: () => void handleAnswer("allowed-once"),
               children: [
-                busyOutcome === "allowed-once" && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(QuietSpinner, { size: 12 }),
-                /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: busyOutcome === "allowed-once" ? t("sessionApprovalResolving") : t("sessionApprovalAllowOnce") })
+                busyOutcome === "allowed-once" && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(QuietSpinner, { size: 12 }),
+                /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: busyOutcome === "allowed-once" ? t("sessionApprovalResolving") : t("sessionApprovalAllowOnce") })
               ]
             }
           )
@@ -55017,8 +57543,8 @@ function SessionApprovalCard({
 }
 
 // src/client/VisualAskCard.tsx
-var import_react33 = require("react");
-var import_jsx_runtime31 = require("react/jsx-runtime");
+var import_react34 = require("react");
+var import_jsx_runtime32 = require("react/jsx-runtime");
 var LOGICAL_PREVIEW_WIDTH = 900;
 function getInlineHtml(visual, directHtml) {
   if (typeof directHtml === "string" && directHtml.trim().length > 0) return directHtml;
@@ -55036,9 +57562,9 @@ function ScaledPrototypeFrame({
   variant = "card",
   fitMode = "fit"
 }) {
-  const containerRef = (0, import_react33.useRef)(null);
-  const [size, setSize2] = (0, import_react33.useState)({ width: 0, height: 0 });
-  (0, import_react33.useEffect)(() => {
+  const containerRef = (0, import_react34.useRef)(null);
+  const [size, setSize2] = (0, import_react34.useState)({ width: 0, height: 0 });
+  (0, import_react34.useEffect)(() => {
     const el = containerRef.current;
     if (!el) return void 0;
     const measure = () => {
@@ -55071,7 +57597,7 @@ function ScaledPrototypeFrame({
     variant === "tall" ? "dsh-app-center-scaled-viewport-tall" : "",
     variant === "compare" ? "dsh-app-center-scaled-viewport-compare" : ""
   ].filter(Boolean).join(" ");
-  return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { ref: containerRef, className: viewportClass, "data-mode": fitMode, children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { ref: containerRef, className: viewportClass, "data-mode": fitMode, children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
     "iframe",
     {
       className: "dsh-app-center-scaled-iframe",
@@ -55083,15 +57609,15 @@ function ScaledPrototypeFrame({
   ) });
 }
 function PrototypeFrame({ t, title, state, tall = false, onZoom }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
     "div",
     {
       className: "dsh-app-center-visual-frame-box",
       onClick: (e) => e.stopPropagation(),
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-visual-frame-toolbar", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: title }),
-          state?.status === "ready" && state.html && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-visual-frame-toolbar", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: title }),
+          state?.status === "ready" && state.html && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
             "button",
             {
               type: "button",
@@ -55101,13 +57627,13 @@ function PrototypeFrame({ t, title, state, tall = false, onZoom }) {
                 onZoom(title, state.html);
               },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(ExpandIcon, { size: 12 }),
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("askZoomIn") })
+                /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ExpandIcon, { size: 12 }),
+                /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("askZoomIn") })
               ]
             }
           )
         ] }),
-        !state || state.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: t("askLoadingVisual") }) : state.status === "error" || !state.html ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: formatText(t, "askVisualLoadError", { error: state.error ?? "empty" }) }) : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+        !state || state.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: t("askLoadingVisual") }) : state.status === "error" || !state.html ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: formatText(t, "askVisualLoadError", { error: state.error ?? "empty" }) }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
           ScaledPrototypeFrame,
           {
             html: state.html,
@@ -55129,17 +57655,17 @@ function VisualAskCard({
   transcribeAudioOverride,
   onSubmitted
 }) {
-  const [stepIndex, setStepIndex] = (0, import_react33.useState)(0);
-  const [activeTabIdx, setActiveTabIdx] = (0, import_react33.useState)(0);
-  const [selections, setSelections] = (0, import_react33.useState)({});
-  const [customNotes, setCustomNotes] = (0, import_react33.useState)({});
-  const [visualCache, setVisualCache] = (0, import_react33.useState)({});
-  const [submitting, setSubmitting] = (0, import_react33.useState)(false);
-  const [errorText, setErrorText] = (0, import_react33.useState)(null);
-  const [fullscreen, setFullscreen] = (0, import_react33.useState)(null);
-  const fsTitleId = (0, import_react33.useId)();
-  const fsDialogRef = (0, import_react33.useRef)(null);
-  (0, import_react33.useEffect)(() => {
+  const [stepIndex, setStepIndex] = (0, import_react34.useState)(0);
+  const [activeTabIdx, setActiveTabIdx] = (0, import_react34.useState)(0);
+  const [selections, setSelections] = (0, import_react34.useState)({});
+  const [customNotes, setCustomNotes] = (0, import_react34.useState)({});
+  const [visualCache, setVisualCache] = (0, import_react34.useState)({});
+  const [submitting, setSubmitting] = (0, import_react34.useState)(false);
+  const [errorText, setErrorText] = (0, import_react34.useState)(null);
+  const [fullscreen, setFullscreen] = (0, import_react34.useState)(null);
+  const fsTitleId = (0, import_react34.useId)();
+  const fsDialogRef = (0, import_react34.useRef)(null);
+  (0, import_react34.useEffect)(() => {
     const dialog = fsDialogRef.current;
     if (!dialog) return;
     if (fullscreen) {
@@ -55156,7 +57682,7 @@ function VisualAskCard({
       }
     }
   }, [fullscreen]);
-  (0, import_react33.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     setStepIndex(0);
     setActiveTabIdx(0);
     setSelections({});
@@ -55165,11 +57691,11 @@ function VisualAskCard({
     setErrorText(null);
     setFullscreen(null);
   }, [ask.key]);
-  (0, import_react33.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     setActiveTabIdx(0);
     setFullscreen(null);
   }, [stepIndex]);
-  (0, import_react33.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     if (!fullscreen) return void 0;
     const onKey = (ev) => {
       if (ev.key === "Escape") {
@@ -55180,7 +57706,7 @@ function VisualAskCard({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [fullscreen]);
-  const pathsToFetch = (0, import_react33.useMemo)(() => {
+  const pathsToFetch = (0, import_react34.useMemo)(() => {
     const paths = /* @__PURE__ */ new Set();
     for (const q of ask.questions) {
       const qDirect = q.html;
@@ -55196,7 +57722,7 @@ function VisualAskCard({
     }
     return [...paths];
   }, [ask]);
-  (0, import_react33.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     let cancelled = false;
     for (const visualPath of pathsToFetch) {
       setVisualCache((prev) => {
@@ -55223,7 +57749,7 @@ function VisualAskCard({
       cancelled = true;
     };
   }, [loadVisualOverride, pathsToFetch]);
-  const resolveVisualState = (0, import_react33.useCallback)(
+  const resolveVisualState = (0, import_react34.useCallback)(
     (visual, directPath, directHtml) => {
       const inline = getInlineHtml(visual, directHtml);
       if (inline) return { status: "ready", html: inline };
@@ -55326,7 +57852,7 @@ function VisualAskCard({
       setSubmitting(false);
     }
   };
-  const previewItems = (0, import_react33.useMemo)(() => {
+  const previewItems = (0, import_react34.useMemo)(() => {
     const items = [];
     if (questionVisualState !== void 0) {
       items.push({
@@ -55363,14 +57889,14 @@ function VisualAskCard({
     }
     toggleOption(opt.label);
   };
-  const renderOptions = () => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+  const renderOptions = () => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
     "div",
     {
       className: hasOptionVisuals ? "dsh-app-center-ask-option-grid" : "dsh-app-center-ask-option-list",
       children: options.map((opt, idx) => {
         const selected = currentSelected.includes(opt.label);
         const optVisual = optionVisualStates[idx];
-        return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
           "div",
           {
             role: isMulti ? "checkbox" : "radio",
@@ -55386,23 +57912,23 @@ function VisualAskCard({
               }
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-option-head", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-ask-option-label", children: opt.label }),
-                  opt.description && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-ask-option-desc", children: opt.description })
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-option-head", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-ask-option-label", children: opt.label }),
+                  opt.description && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-ask-option-desc", children: opt.description })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                   "span",
                   {
                     className: "dsh-app-center-ask-check",
                     "data-multi": isMulti ? "true" : void 0,
                     "data-selected": selected ? "true" : void 0,
                     "aria-hidden": "true",
-                    children: selected && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(CheckIcon, { size: 11 })
+                    children: selected && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CheckIcon, { size: 11 })
                   }
                 )
               ] }),
-              optVisual && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+              optVisual && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 PrototypeFrame,
                 {
                   t,
@@ -55424,10 +57950,10 @@ function VisualAskCard({
     const activeOpt = options[safeIdx];
     const activeVisual = optionVisualStates[safeIdx];
     if (!activeOpt) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-option-list", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-tabstrip", role: "tablist", children: options.map((opt, idx) => {
+    return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-option-list", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-tabstrip", role: "tablist", children: options.map((opt, idx) => {
         const isPicked = currentSelected.includes(opt.label);
-        return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
           "button",
           {
             type: "button",
@@ -55442,7 +57968,7 @@ function VisualAskCard({
               }
             },
             children: [
-              isMulti && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+              isMulti && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "span",
                 {
                   role: "checkbox",
@@ -55455,18 +57981,18 @@ function VisualAskCard({
                     setActiveTabIdx(idx);
                     toggleOption(opt.label);
                   },
-                  children: isPicked && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(CheckIcon, { size: 10 })
+                  children: isPicked && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CheckIcon, { size: 10 })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: opt.label }),
-              !isMulti && isPicked && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(CheckIcon, { size: 11 })
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: opt.label }),
+              !isMulti && isPicked && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CheckIcon, { size: 11 })
             ]
           },
           opt.label
         );
       }) }),
-      activeOpt.description && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-ask-option-desc", children: activeOpt.description }),
-      activeVisual && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      activeOpt.description && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-ask-option-desc", children: activeOpt.description }),
+      activeVisual && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         PrototypeFrame,
         {
           t,
@@ -55479,50 +58005,50 @@ function VisualAskCard({
     ] });
   };
   const activeFsItem = fullscreen ? previewItems.find((it) => it.id === fullscreen.activeId) ?? previewItems[0] : void 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("section", { className: "dsh-app-center-ask-section", "aria-live": "polite", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-meta-row", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: currentQuestion.header || t("askNeedConfirm") }),
-        hasAnyVisual && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-pill", children: t("askVisualBadge") }),
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-pill", children: isMulti ? t("askMultiSelectHint") : t("askSingleSelectHint") })
+  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("section", { className: "dsh-app-center-ask-section", "aria-live": "polite", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-meta-row", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: currentQuestion.header || t("askNeedConfirm") }),
+        hasAnyVisual && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-pill", children: t("askVisualBadge") }),
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-pill", children: isMulti ? t("askMultiSelectHint") : t("askSingleSelectHint") })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-nav", children: [
-        previewItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-nav", children: [
+        previewItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
             onClick: () => openFullscreen(void 0, "single"),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(ExpandIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("askZoomIn") })
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ExpandIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("askZoomIn") })
             ]
           }
         ),
-        comparableItems.length >= 2 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+        comparableItems.length >= 2 && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
             onClick: () => openFullscreen(void 0, "compare"),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(ExpandIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("askCompareAll") })
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ExpandIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("askCompareAll") })
             ]
           }
         ),
-        questions.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: formatText(t, "askStepProgress", {
+        questions.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: formatText(t, "askStepProgress", {
           current: stepIndex + 1,
           total: questions.length
         }) })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-title-block", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("h2", { className: "dsh-app-center-ask-question", children: currentQuestion.question }),
-      currentQuestion.detail && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-ask-detail", children: currentQuestion.detail })
+    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-title-block", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("h2", { className: "dsh-app-center-ask-question", children: currentQuestion.question }),
+      currentQuestion.detail && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-ask-detail", children: currentQuestion.detail })
     ] }),
-    previewItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-narrow-bar", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+    previewItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-narrow-bar", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
         "button",
         {
           type: "button",
@@ -55530,23 +58056,23 @@ function VisualAskCard({
           style: { flex: "1 1 auto" },
           onClick: () => openFullscreen(void 0, "single"),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(ExpandIcon, { size: 12 }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("askOpenFullscreen") })
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ExpandIcon, { size: 12 }),
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("askOpenFullscreen") })
           ]
         }
       ),
-      comparableItems.length >= 2 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      comparableItems.length >= 2 && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         "button",
         {
           type: "button",
           className: "dsh-app-center-button dsh-app-center-button-subtle",
           onClick: () => openFullscreen(void 0, "compare"),
-          children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("askCompareAll") })
+          children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("askCompareAll") })
         }
       )
     ] }),
-    effectiveLayout === "tabs" ? renderTabsView() : effectiveLayout === "split" && questionVisualState ? /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-split", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+    effectiveLayout === "tabs" ? renderTabsView() : effectiveLayout === "split" && questionVisualState ? /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-split", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         PrototypeFrame,
         {
           t,
@@ -55557,8 +58083,8 @@ function VisualAskCard({
         }
       ),
       renderOptions()
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_jsx_runtime31.Fragment, { children: [
-      questionVisualState && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
+      questionVisualState && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         PrototypeFrame,
         {
           t,
@@ -55570,8 +58096,8 @@ function VisualAskCard({
       ),
       options.length > 0 && renderOptions()
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-custom-row", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-custom-row", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         "input",
         {
           type: "text",
@@ -55581,7 +58107,7 @@ function VisualAskCard({
           onChange: (e) => updateCustom(e.target.value)
         }
       ),
-      (speechBridge || transcribeAudioOverride) && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      (speechBridge || transcribeAudioOverride) && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         VoiceHoldButton,
         {
           speechBridge,
@@ -55594,10 +58120,10 @@ function VisualAskCard({
         }
       )
     ] }),
-    errorText && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-notice", "data-kind": "error", role: "alert", children: errorText }),
-    /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-footer", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-nav", children: [
-        questions.length > 1 && stepIndex > 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+    errorText && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-notice", "data-kind": "error", role: "alert", children: errorText }),
+    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-footer", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-nav", children: [
+        questions.length > 1 && stepIndex > 0 && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
           "button",
           {
             type: "button",
@@ -55607,7 +58133,7 @@ function VisualAskCard({
             children: t("askPrev")
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
           "button",
           {
             type: "button",
@@ -55618,7 +58144,7 @@ function VisualAskCard({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-ask-nav", children: questions.length > 1 && stepIndex < questions.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-ask-nav", children: questions.length > 1 && stepIndex < questions.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         "button",
         {
           type: "button",
@@ -55627,7 +58153,7 @@ function VisualAskCard({
           onClick: () => setStepIndex((i) => Math.min(questions.length - 1, i + 1)),
           children: t("askNext")
         }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+      ) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
         "button",
         {
           type: "button",
@@ -55638,7 +58164,7 @@ function VisualAskCard({
         }
       ) })
     ] }),
-    fullscreen && activeFsItem && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+    fullscreen && activeFsItem && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
       "dialog",
       {
         ref: fsDialogRef,
@@ -55650,18 +58176,18 @@ function VisualAskCard({
           setFullscreen(null);
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-fs-header", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-fs-title-group", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: t("askVisualBadge") }),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("h3", { id: fsTitleId, className: "dsh-app-center-fs-title", title: currentQuestion.question, children: currentQuestion.question }),
-              questions.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-fs-header", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-fs-title-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "warn", children: t("askVisualBadge") }),
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("h3", { id: fsTitleId, className: "dsh-app-center-fs-title", title: currentQuestion.question, children: currentQuestion.question }),
+              questions.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: [
                 stepIndex + 1,
                 " / ",
                 questions.length
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-dialog-header-actions", children: [
-              fullscreen.mode === "compare" && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-dialog-header-actions", children: [
+              fullscreen.mode === "compare" && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "button",
                 {
                   type: "button",
@@ -55672,7 +58198,7 @@ function VisualAskCard({
                   children: fullscreen.fitMode === "fit" ? t("askCompareActual") : t("askCompareFit")
                 }
               ),
-              previewItems.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+              previewItems.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "button",
                 {
                   type: "button",
@@ -55683,7 +58209,7 @@ function VisualAskCard({
                   children: fullscreen.mode === "compare" ? t("askSingleView") : t("askCompareAll")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "button",
                 {
                   type: "button",
@@ -55691,16 +58217,16 @@ function VisualAskCard({
                   "aria-label": t("dialogClose"),
                   title: t("dialogClose"),
                   onClick: () => setFullscreen(null),
-                  children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(CloseIcon, { size: 16 })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CloseIcon, { size: 16 })
                 }
               )
             ] })
           ] }),
-          fullscreen.mode === "compare" ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+          fullscreen.mode === "compare" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
             "div",
             {
               className: comparableItems.length <= 3 ? "dsh-app-center-compare-body dsh-app-center-compare-body-fill" : "dsh-app-center-compare-body",
-              children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "div",
                 {
                   className: comparableItems.length <= 3 ? "dsh-app-center-compare-grid dsh-app-center-compare-grid-fill" : "dsh-app-center-compare-grid",
@@ -55709,28 +58235,28 @@ function VisualAskCard({
                   },
                   children: comparableItems.map(({ opt, state }) => {
                     const selected = currentSelected.includes(opt.label);
-                    return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+                    return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
                       "div",
                       {
                         className: "dsh-app-center-compare-pane",
                         "data-selected": selected ? "true" : void 0,
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-compare-head", children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-compare-title", title: opt.label, children: opt.label }),
-                            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+                          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-compare-head", children: [
+                            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-compare-title", title: opt.label, children: opt.label }),
+                            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
                               "button",
                               {
                                 type: "button",
                                 className: selected ? "dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm" : "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                                 onClick: () => toggleOption(opt.label),
                                 children: [
-                                  selected && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(CheckIcon, { size: 11 }),
-                                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: selected ? t("askSelectedOption") : t("askSelectThisOption") })
+                                  selected && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CheckIcon, { size: 11 }),
+                                  /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: selected ? t("askSelectedOption") : t("askSelectThisOption") })
                                 ]
                               }
                             )
                           ] }),
-                          !state || state.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: t("askLoadingVisual") }) : state.status === "error" || !state.html ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: formatText(t, "askVisualLoadError", { error: state.error ?? "empty" }) }) : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                          !state || state.status === "loading" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: t("askLoadingVisual") }) : state.status === "error" || !state.html ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: formatText(t, "askVisualLoadError", { error: state.error ?? "empty" }) }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                             ScaledPrototypeFrame,
                             {
                               html: state.html,
@@ -55747,12 +58273,12 @@ function VisualAskCard({
                 }
               )
             }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-fs-single", children: [
-            options.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_jsx_runtime31.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-fs-top-strip", role: isMulti ? "group" : "radiogroup", children: options.map((opt, idx) => {
+          ) : /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-fs-single", children: [
+            options.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-fs-top-strip", role: isMulti ? "group" : "radiogroup", children: options.map((opt, idx) => {
                 const selected = currentSelected.includes(opt.label);
                 const viewing = activeFsItem.id === `option-${idx}`;
-                return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+                return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -55763,33 +58289,33 @@ function VisualAskCard({
                     "data-selected": selected ? "true" : void 0,
                     onClick: () => handleFullscreenPickOption(opt, idx),
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                         "span",
                         {
                           className: "dsh-app-center-ask-check",
                           "data-multi": isMulti ? "true" : void 0,
                           "data-selected": selected ? "true" : void 0,
                           "aria-hidden": "true",
-                          children: selected && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(CheckIcon, { size: 10 })
+                          children: selected && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CheckIcon, { size: 10 })
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-fs-top-label", children: opt.label }),
-                      selected && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-fs-chip", children: t("askSelectedOption") })
+                      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-fs-top-label", children: opt.label }),
+                      selected && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-fs-chip", children: t("askSelectedOption") })
                     ]
                   },
                   `fs-top-${opt.label}`
                 );
               }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("aside", { className: "dsh-app-center-fs-sidebar", "aria-label": t("askOptionsHeading"), children: [
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-fs-sidebar-head", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: t("askOptionsHeading") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-num", children: options.length })
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("aside", { className: "dsh-app-center-fs-sidebar", "aria-label": t("askOptionsHeading"), children: [
+                /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-fs-sidebar-head", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("askOptionsHeading") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-num", children: options.length })
                 ] }),
-                currentQuestion.detail && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-fs-sidebar-detail", children: currentQuestion.detail }),
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-fs-option-list", role: isMulti ? "group" : "radiogroup", children: options.map((opt, idx) => {
+                currentQuestion.detail && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-fs-sidebar-detail", children: currentQuestion.detail }),
+                /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-fs-option-list", role: isMulti ? "group" : "radiogroup", children: options.map((opt, idx) => {
                   const selected = currentSelected.includes(opt.label);
                   const viewing = activeFsItem.id === `option-${idx}`;
-                  return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+                  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -55800,21 +58326,21 @@ function VisualAskCard({
                       "data-selected": selected ? "true" : void 0,
                       onClick: () => handleFullscreenPickOption(opt, idx),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-fs-option-top", children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-fs-option-top", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                             "span",
                             {
                               className: "dsh-app-center-ask-check",
                               "data-multi": isMulti ? "true" : void 0,
                               "data-selected": selected ? "true" : void 0,
                               "aria-hidden": "true",
-                              children: selected && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(CheckIcon, { size: 10 })
+                              children: selected && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(CheckIcon, { size: 10 })
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-fs-option-title", children: opt.label }),
-                          selected && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "dsh-app-center-fs-chip", children: t("askSelectedOption") })
+                          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-fs-option-title", children: opt.label }),
+                          selected && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-fs-chip", children: t("askSelectedOption") })
                         ] }),
-                        opt.description && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "dsh-app-center-fs-option-desc", children: opt.description })
+                        opt.description && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-fs-option-desc", children: opt.description })
                       ]
                     },
                     `fs-side-${opt.label}`
@@ -55822,7 +58348,7 @@ function VisualAskCard({
                 }) })
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-fs-stage", children: activeFsItem.state.status === "ready" && activeFsItem.state.html ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-fs-stage", children: activeFsItem.state.status === "ready" && activeFsItem.state.html ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
               "iframe",
               {
                 className: "dsh-app-center-lightbox-iframe",
@@ -55830,11 +58356,11 @@ function VisualAskCard({
                 srcDoc: activeFsItem.state.html,
                 title: activeFsItem.title
               }
-            ) : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: activeFsItem.state.status === "error" ? formatText(t, "askVisualLoadError", { error: activeFsItem.state.error ?? "empty" }) : t("askLoadingVisual") }) })
+            ) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-visual-placeholder", children: activeFsItem.state.status === "error" ? formatText(t, "askVisualLoadError", { error: activeFsItem.state.error ?? "empty" }) : t("askLoadingVisual") }) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-fs-footer", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-custom-row", style: { flex: "1 1 220px" }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-fs-footer", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-custom-row", style: { flex: "1 1 220px" }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "input",
                 {
                   type: "text",
@@ -55844,7 +58370,7 @@ function VisualAskCard({
                   onChange: (e) => updateCustom(e.target.value)
                 }
               ),
-              (speechBridge || transcribeAudioOverride) && /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+              (speechBridge || transcribeAudioOverride) && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 VoiceHoldButton,
                 {
                   speechBridge,
@@ -55857,8 +58383,8 @@ function VisualAskCard({
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "dsh-app-center-ask-nav", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-ask-nav", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "button",
                 {
                   type: "button",
@@ -55868,7 +58394,7 @@ function VisualAskCard({
                   children: t("askLetAiDecide")
                 }
               ),
-              questions.length > 1 && stepIndex < questions.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+              questions.length > 1 && stepIndex < questions.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "button",
                 {
                   type: "button",
@@ -55877,7 +58403,7 @@ function VisualAskCard({
                   onClick: () => setStepIndex((i) => Math.min(questions.length - 1, i + 1)),
                   children: t("askNext")
                 }
-              ) : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+              ) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                 "button",
                 {
                   type: "button",
@@ -55896,7 +58422,7 @@ function VisualAskCard({
 }
 
 // src/client/CreateStudio.tsx
-var import_jsx_runtime32 = require("react/jsx-runtime");
+var import_jsx_runtime33 = require("react/jsx-runtime");
 var NOOP_SUBSCRIBE3 = () => () => {
 };
 function isPendingApproval(item) {
@@ -55935,36 +58461,36 @@ function CreateStudio({
   onOpenAppDetail,
   onAppCreated
 }) {
-  const locale = (0, import_react34.useMemo)(
+  const locale = (0, import_react35.useMemo)(
     () => t("cancel") === "Cancel" ? "en" : "zh",
     [t]
   );
-  const [historyOpen, setHistoryOpen] = (0, import_react34.useState)(() => {
+  const [historyOpen, setHistoryOpen] = (0, import_react35.useState)(() => {
     if (initialOpenHistory === true) return true;
     if (typeof window !== "undefined") return window.innerWidth >= 960;
     return true;
   });
-  const [iterateTarget, setIterateTarget] = (0, import_react34.useState)(
+  const [iterateTarget, setIterateTarget] = (0, import_react35.useState)(
     () => iterateApp ?? null
   );
-  const [draftText, setDraftText] = (0, import_react34.useState)(initialIdea ?? "");
-  const [draftChips, setDraftChips] = (0, import_react34.useState)(() => {
+  const [draftText, setDraftText] = (0, import_react35.useState)(initialIdea ?? "");
+  const [draftChips, setDraftChips] = (0, import_react35.useState)(() => {
     if (!iterateApp) return [];
     const matched = apps.find((a) => a.id === iterateApp.appId);
     return matched ? [createAppContextChip(matched)] : [];
   });
-  const [starting, setStarting] = (0, import_react34.useState)(false);
-  const [selectedModel, setSelectedModel] = (0, import_react34.useState)(null);
-  const workspaceComposerInputRef = (0, import_react34.useRef)(null);
-  const triggerOpenOnDownRef = (0, import_react34.useRef)(null);
-  const readSkipSelfVerify = (0, import_react34.useCallback)(() => {
+  const [starting, setStarting] = (0, import_react35.useState)(false);
+  const [selectedModel, setSelectedModel] = (0, import_react35.useState)(null);
+  const workspaceComposerInputRef = (0, import_react35.useRef)(null);
+  const triggerOpenOnDownRef = (0, import_react35.useRef)(null);
+  const readSkipSelfVerify = (0, import_react35.useCallback)(() => {
     try {
       return window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY) !== "true";
     } catch {
       return true;
     }
   }, []);
-  const insertWorkspaceTrigger = (0, import_react34.useCallback)(
+  const insertWorkspaceTrigger = (0, import_react35.useCallback)(
     (ch) => {
       const el = workspaceComposerInputRef.current;
       const isSameOpen = triggerOpenOnDownRef.current === ch;
@@ -55985,7 +58511,7 @@ function CreateStudio({
     },
     [draftText]
   );
-  const [active, setActive] = (0, import_react34.useState)(() => {
+  const [active, setActive] = (0, import_react35.useState)(() => {
     if (initialSessionId) {
       return {
         appId: initialAppId || APP_CENTER_HUB_APP_ID,
@@ -56007,36 +58533,36 @@ function CreateStudio({
     }
     return null;
   });
-  const [pendingAsk, setPendingAsk] = (0, import_react34.useState)(null);
-  const [pollRunning, setPollRunning] = (0, import_react34.useState)(Boolean(initialSessionId));
-  const [fallbackTimeline, setFallbackTimeline] = (0, import_react34.useState)(void 0);
-  const [lastAssistantText, setLastAssistantText] = (0, import_react34.useState)(void 0);
-  const [sessionMessages, setSessionMessages] = (0, import_react34.useState)(() => {
+  const [pendingAsk, setPendingAsk] = (0, import_react35.useState)(null);
+  const [pollRunning, setPollRunning] = (0, import_react35.useState)(Boolean(initialSessionId));
+  const [fallbackTimeline, setFallbackTimeline] = (0, import_react35.useState)(void 0);
+  const [lastAssistantText, setLastAssistantText] = (0, import_react35.useState)(void 0);
+  const [sessionMessages, setSessionMessages] = (0, import_react35.useState)(() => {
     const seed = (initialPrompt || initialIdea || "").trim();
     return initialSessionId && seed ? [{ id: `hub-init-${initialSessionId}`, role: "user", text: seed }] : [];
   });
-  const [pendingInput, setPendingInput] = (0, import_react34.useState)([]);
-  const [liveActivity, setLiveActivity] = (0, import_react34.useState)(null);
-  const [bundleInstalled, setBundleInstalled] = (0, import_react34.useState)(false);
-  const [hadRunningTurn, setHadRunningTurn] = (0, import_react34.useState)(Boolean(initialSessionId));
-  const [lastError, setLastError] = (0, import_react34.useState)(null);
-  const [elapsedSec, setElapsedSec] = (0, import_react34.useState)(0);
-  const [steerText, setSteerText] = (0, import_react34.useState)("");
-  const [steerChips, setSteerChips] = (0, import_react34.useState)([]);
-  const [sendingSteer, setSendingSteer] = (0, import_react34.useState)(false);
-  const [stopping, setStopping] = (0, import_react34.useState)(false);
-  const [launching, setLaunching] = (0, import_react34.useState)(false);
-  const delegatePendingRef = (0, import_react34.useRef)(null);
-  const runStartedAtRef = (0, import_react34.useRef)(null);
-  const isRunningRef = (0, import_react34.useRef)(Boolean(initialSessionId));
-  const optimisticUserRef = (0, import_react34.useRef)(
+  const [pendingInput, setPendingInput] = (0, import_react35.useState)([]);
+  const [liveActivity, setLiveActivity] = (0, import_react35.useState)(null);
+  const [bundleInstalled, setBundleInstalled] = (0, import_react35.useState)(false);
+  const [hadRunningTurn, setHadRunningTurn] = (0, import_react35.useState)(Boolean(initialSessionId));
+  const [lastError, setLastError] = (0, import_react35.useState)(null);
+  const [elapsedSec, setElapsedSec] = (0, import_react35.useState)(0);
+  const [steerText, setSteerText] = (0, import_react35.useState)("");
+  const [steerChips, setSteerChips] = (0, import_react35.useState)([]);
+  const [sendingSteer, setSendingSteer] = (0, import_react35.useState)(false);
+  const [stopping, setStopping] = (0, import_react35.useState)(false);
+  const [launching, setLaunching] = (0, import_react35.useState)(false);
+  const delegatePendingRef = (0, import_react35.useRef)(null);
+  const runStartedAtRef = (0, import_react35.useRef)(null);
+  const isRunningRef = (0, import_react35.useRef)(Boolean(initialSessionId));
+  const optimisticUserRef = (0, import_react35.useRef)(
     initialSessionId && (initialPrompt || initialIdea || "").trim() ? {
       id: `hub-init-${initialSessionId}`,
       text: (initialPrompt || initialIdea || "").trim(),
       minCount: 1
     } : null
   );
-  const setStudioNotice = (0, import_react34.useCallback)(
+  const setStudioNotice = (0, import_react35.useCallback)(
     (next) => {
       if (next && next.text.trim()) {
         onNotify?.(next.kind, next.text);
@@ -56044,7 +58570,7 @@ function CreateStudio({
     },
     [onNotify]
   );
-  const refreshHubSessions = (0, import_react34.useCallback)(async () => {
+  const refreshHubSessions = (0, import_react35.useCallback)(async () => {
     try {
       const res = await api.listHubSessions();
       if (Array.isArray(res.sessions)) {
@@ -56053,12 +58579,12 @@ function CreateStudio({
     } catch {
     }
   }, [api, onHubSessionsUpdated]);
-  (0, import_react34.useEffect)(() => {
+  (0, import_react35.useEffect)(() => {
     void refreshHubSessions();
   }, [refreshHubSessions]);
-  const lastInitialSessionRef = (0, import_react34.useRef)(initialSessionId);
-  const lastIterateAppIdRef = (0, import_react34.useRef)(iterateApp?.appId);
-  (0, import_react34.useEffect)(() => {
+  const lastInitialSessionRef = (0, import_react35.useRef)(initialSessionId);
+  const lastIterateAppIdRef = (0, import_react35.useRef)(iterateApp?.appId);
+  (0, import_react35.useEffect)(() => {
     if (initialSessionId && initialSessionId !== lastInitialSessionRef.current) {
       lastInitialSessionRef.current = initialSessionId;
       setIterateTarget(null);
@@ -56086,7 +58612,7 @@ function CreateStudio({
       lastInitialSessionRef.current = void 0;
     }
   }, [initialSessionId, initialAppId, initialAppName, initialPrompt, initialIdea, t]);
-  (0, import_react34.useEffect)(() => {
+  (0, import_react35.useEffect)(() => {
     const nextIterId = iterateApp?.appId;
     if (nextIterId && nextIterId !== lastIterateAppIdRef.current) {
       lastIterateAppIdRef.current = nextIterId;
@@ -56098,26 +58624,26 @@ function CreateStudio({
       lastIterateAppIdRef.current = void 0;
     }
   }, [iterateApp, apps]);
-  const listSnapshot = (0, import_react34.useSyncExternalStore)(
-    (0, import_react34.useCallback)((listener) => sessionBridge.subscribeSessions(listener), [sessionBridge]),
-    (0, import_react34.useCallback)(() => sessionBridge.getSessionsSnapshot(), [sessionBridge])
+  const listSnapshot = (0, import_react35.useSyncExternalStore)(
+    (0, import_react35.useCallback)((listener) => sessionBridge.subscribeSessions(listener), [sessionBridge]),
+    (0, import_react35.useCallback)(() => sessionBridge.getSessionsSnapshot(), [sessionBridge])
   );
-  const pendingInteractionsMap = (0, import_react34.useSyncExternalStore)(
-    (0, import_react34.useCallback)(
+  const pendingInteractionsMap = (0, import_react35.useSyncExternalStore)(
+    (0, import_react35.useCallback)(
       (listener) => sessionBridge.subscribePendingInteractions(listener),
       [sessionBridge]
     ),
-    (0, import_react34.useCallback)(() => sessionBridge.getPendingInteractionsSnapshot(), [sessionBridge])
+    (0, import_react35.useCallback)(() => sessionBridge.getPendingInteractionsSnapshot(), [sessionBridge])
   );
   const activeSessionId = active?.sessionId;
   const embedService = sessionBridge.getBetterAskEmbedService();
   const hasBetterAskFactory = sessionBridge.hasBetterAskPanelFactory();
-  const embeddedPending = (0, import_react34.useSyncExternalStore)(
-    (0, import_react34.useCallback)(
+  const embeddedPending = (0, import_react35.useSyncExternalStore)(
+    (0, import_react35.useCallback)(
       (listener) => embedService?.subscribe ? embedService.subscribe(listener) : NOOP_SUBSCRIBE3(),
       [embedService]
     ),
-    (0, import_react34.useCallback)(
+    (0, import_react35.useCallback)(
       () => activeSessionId && embedService?.getPending ? embedService.getPending(activeSessionId) : null,
       [embedService, activeSessionId]
     )
@@ -56134,14 +58660,14 @@ function CreateStudio({
   const liveSessionRunning = activeSessionId ? listSnapshot?.byId?.[activeSessionId]?.running : void 0;
   const isRunning = liveSessionRunning ?? pollRunning;
   isRunningRef.current = isRunning;
-  (0, import_react34.useEffect)(() => {
+  (0, import_react35.useEffect)(() => {
     if (isRunning) setHadRunningTurn(true);
   }, [isRunning]);
-  const prevRunStateRef = (0, import_react34.useRef)({
+  const prevRunStateRef = (0, import_react35.useRef)({
     sessionId: activeSessionId,
     running: isRunning
   });
-  (0, import_react34.useEffect)(() => {
+  (0, import_react35.useEffect)(() => {
     const prev = prevRunStateRef.current;
     prevRunStateRef.current = { sessionId: activeSessionId, running: isRunning };
     if (activeSessionId && prev.sessionId === activeSessionId && prev.running && !isRunning) {
@@ -56149,7 +58675,7 @@ function CreateStudio({
       void refreshHubSessions();
     }
   }, [activeSessionId, isRunning, onAppCreated, refreshHubSessions]);
-  (0, import_react34.useEffect)(() => {
+  (0, import_react35.useEffect)(() => {
     if (!activeSessionId || !isRunning) {
       runStartedAtRef.current = null;
       return void 0;
@@ -56167,7 +58693,7 @@ function CreateStudio({
     const id = window.setInterval(tick, 1e3);
     return () => window.clearInterval(id);
   }, [activeSessionId, isRunning]);
-  (0, import_react34.useEffect)(() => {
+  (0, import_react35.useEffect)(() => {
     if (!activeSessionId) return void 0;
     let disposed = false;
     let timer;
@@ -56249,7 +58775,7 @@ function CreateStudio({
       if (timer !== void 0) window.clearTimeout(timer);
     };
   }, [api, activeSessionId]);
-  (0, import_react34.useEffect)(() => {
+  (0, import_react35.useEffect)(() => {
     if (!activeSessionId || hasBetterAskProvider) return void 0;
     const handle = sessionBridge.claimFallbackAskWaterfall(activeSessionId, setPendingAsk);
     delegatePendingRef.current = handle.delegate;
@@ -56258,7 +58784,7 @@ function CreateStudio({
       handle.dispose();
     };
   }, [sessionBridge, activeSessionId, hasBetterAskProvider]);
-  const handleSelectHistorySession = (0, import_react34.useCallback)(
+  const handleSelectHistorySession = (0, import_react35.useCallback)(
     (sessionId) => {
       if (sessionId === active?.sessionId) return;
       const found = hubSessions.find((s) => s.id === sessionId);
@@ -56288,7 +58814,7 @@ function CreateStudio({
     },
     [active?.sessionId, hubSessions, t]
   );
-  const handleStartNewConversationView = (0, import_react34.useCallback)(() => {
+  const handleStartNewConversationView = (0, import_react35.useCallback)(() => {
     optimisticUserRef.current = null;
     setIterateTarget(null);
     setActive(null);
@@ -56373,7 +58899,7 @@ function CreateStudio({
       setStarting(false);
     }
   };
-  const handleRenameHistorySession = (0, import_react34.useCallback)(
+  const handleRenameHistorySession = (0, import_react35.useCallback)(
     async (sessionId, nextTitle) => {
       try {
         await api.updateHubSession({ sessionId, title: nextTitle });
@@ -56389,7 +58915,7 @@ function CreateStudio({
     },
     [active?.sessionId, api, refreshHubSessions, setStudioNotice, t]
   );
-  const handlePinHistorySession = (0, import_react34.useCallback)(
+  const handlePinHistorySession = (0, import_react35.useCallback)(
     async (sessionId, pinned) => {
       try {
         await api.updateHubSession({ sessionId, pinned });
@@ -56401,7 +58927,7 @@ function CreateStudio({
     },
     [api, refreshHubSessions, setStudioNotice]
   );
-  const handleDeleteHistorySession = (0, import_react34.useCallback)(
+  const handleDeleteHistorySession = (0, import_react35.useCallback)(
     async (sessionId) => {
       try {
         await api.deleteHubSession({ sessionId });
@@ -56523,7 +59049,7 @@ function CreateStudio({
       setLaunching(false);
     }
   };
-  const loadVisualForSession = (0, import_react34.useCallback)(
+  const loadVisualForSession = (0, import_react35.useCallback)(
     async (visualPath) => {
       const res = await api.readVisualFile({
         sessionId: active?.sessionId,
@@ -56534,7 +59060,7 @@ function CreateStudio({
     },
     [api, active?.sessionId, active?.appId]
   );
-  const handleSlashAction = (0, import_react34.useCallback)(
+  const handleSlashAction = (0, import_react35.useCallback)(
     (actionId) => {
       if (actionId === "import-app") {
         onOpenInstallModal?.();
@@ -56552,7 +59078,7 @@ function CreateStudio({
     },
     [onOpenInstallModal, onOpenSettings]
   );
-  const workspaceTriggers = (0, import_react34.useMemo)(
+  const workspaceTriggers = (0, import_react35.useMemo)(
     () => buildAppCenterHubTriggers({
       apps,
       t,
@@ -56561,7 +59087,7 @@ function CreateStudio({
     }),
     [apps, t, handleSlashAction]
   );
-  const historyItems = (0, import_react34.useMemo)(
+  const historyItems = (0, import_react35.useMemo)(
     () => hubSessions.map((s) => ({
       id: s.id,
       title: s.title || s.appName || t("hubDefaultTitle"),
@@ -56582,7 +59108,7 @@ function CreateStudio({
   const statusDot = hasAnyApproval || hasAnyAsk ? "warn" : lastError ? "error" : isRunning ? "active" : isCompleted ? "done" : "idle";
   const statusLabel2 = hasAnyApproval ? t("studioStatusWaitingApproval") : hasAnyAsk ? t("studioStatusWaitingAsk") : lastError ? t("studioStatusError") : isRunning ? t("studioStatusWorking") : isCompleted ? t("studioStatusCompleted") : t("studioStatusIdle");
   const narrativeText = hasAnyApproval ? t("studioNarrativeApproval") : hasAnyAsk ? t("studioNarrativeAsk") : isCompleted ? t("studioNarrativeDone") : isRunning ? t("studioNarrativeWorking") : t("studioNarrativeIdle");
-  const approvalNode = hasAnyApproval ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+  const approvalNode = hasAnyApproval ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
     SessionApprovalCard,
     {
       resolveLocaleText: sessionBridge.resolveLocaleText,
@@ -56599,7 +59125,7 @@ function CreateStudio({
     setPollRunning(true);
     setHadRunningTurn(true);
   };
-  const legacyEmbedFallback = active && embedService?.EmbeddedQuestionPanel ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+  const legacyEmbedFallback = active && embedService?.EmbeddedQuestionPanel ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
     embedService.EmbeddedQuestionPanel,
     {
       sessionId: active.sessionId,
@@ -56608,7 +59134,7 @@ function CreateStudio({
       onLetAiDecide: letAiDecideHandler
     }
   ) : null;
-  const askNode = active && hasEmbeddedAsk ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-embed-ask", children: renderFactorySlot ? renderFactorySlot(
+  const askNode = active && hasEmbeddedAsk ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-embed-ask", children: renderFactorySlot ? renderFactorySlot(
     "better-ask-user.embedded-panel",
     {
       sessionId: active.sessionId,
@@ -56617,7 +59143,7 @@ function CreateStudio({
       onLetAiDecide: letAiDecideHandler
     },
     { fallback: legacyEmbedFallback }
-  ) : legacyEmbedFallback }) : active && pendingAsk ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+  ) : legacyEmbedFallback }) : active && pendingAsk ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
     VisualAskCard,
     {
       speechBridge,
@@ -56632,22 +59158,22 @@ function CreateStudio({
       }
     }
   ) : void 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-view", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-topbar-left", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-view", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-topbar-left", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
             onClick: onBack,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ArrowLeftIcon, { size: 13 }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("backToList") })
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ArrowLeftIcon, { size: 13 }),
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("backToList") })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           "button",
           {
             type: "button",
@@ -56656,55 +59182,55 @@ function CreateStudio({
             "aria-label": t("hubToggleHistoryTooltip"),
             title: t("hubToggleHistoryTooltip"),
             onClick: () => setHistoryOpen((prev) => !prev),
-            children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(LayoutSidebarIcon, { size: 14 })
+            children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(LayoutSidebarIcon, { size: 14 })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-breadcrumb-sep", "aria-hidden": "true", children: "/" }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-breadcrumb-current", title: activeTitle, children: active ? activeTitle : iterateTarget ? iterateTarget.appName : t("hubNewChatBtn") }),
-        active && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": statusTone2, children: [
-          isRunning && !hasAnyAsk && !hasAnyApproval && !lastError ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(QuietSpinner, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-dot", "data-state": statusDot, "aria-hidden": "true" }),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: statusLabel2 })
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-breadcrumb-sep", "aria-hidden": "true", children: "/" }),
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-breadcrumb-current", title: activeTitle, children: active ? activeTitle : iterateTarget ? iterateTarget.appName : t("hubNewChatBtn") }),
+        active && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": statusTone2, children: [
+          isRunning && !hasAnyAsk && !hasAnyApproval && !lastError ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(QuietSpinner, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-dot", "data-state": statusDot, "aria-hidden": "true" }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: statusLabel2 })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-topbar-right", children: [
-        active && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-topbar-right", children: [
+        active && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
             onClick: handleStartNewConversationView,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(PlusIcon, { size: 13 }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("hubNewChatBtn") })
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(PlusIcon, { size: 13 }),
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("hubNewChatBtn") })
             ]
           }
         ),
-        hasLinkedRealApp && active && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        hasLinkedRealApp && active && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
             onClick: () => onOpenAppDetail(active.appId),
-            children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("studioAppDetail") })
+            children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("studioAppDetail") })
           }
         ),
-        active && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+        active && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
             onClick: handleOpenFullSession,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ExternalLinkIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("studioViewFullSession") })
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ExternalLinkIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("studioViewFullSession") })
             ]
           }
         ),
         renderSlot?.("app-center.header.actions", { activeView: "create" })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-hub-workspace", "data-history-open": historyOpen ? "true" : "false", children: [
-      historyOpen && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("aside", { className: "dsh-app-center-hub-sidebar", "aria-label": t("hubHistoryBtn"), children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dui-root dsh-app-center-hub-sidebar-inner", children: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-hub-workspace", "data-history-open": historyOpen ? "true" : "false", children: [
+      historyOpen && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("aside", { className: "dsh-app-center-hub-sidebar", "aria-label": t("hubHistoryBtn"), children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dui-root dsh-app-center-hub-sidebar-inner", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
         SessionHistoryPanel,
         {
           sessions: historyItems,
@@ -56717,12 +59243,12 @@ function CreateStudio({
           onDeleteSession: handleDeleteHistorySession
         }
       ) }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("main", { className: "dsh-app-center-hub-main", children: !active ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dsh-app-center-hub-empty-stage", children: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-hub-empty-inner", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-hub-hero-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("h2", { className: "dsh-app-center-hub-hero-title", children: iterateTarget ? formatText(t, "iterateStudioHeading", { name: iterateTarget.appName }) : t("hubEmptyWorkspaceHeading") }),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "dsh-app-center-hub-hero-sub", children: iterateTarget ? t("iterateStudioSubtitle") : t("hubEmptyWorkspaceSubtitle") })
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("main", { className: "dsh-app-center-hub-main", children: !active ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-hub-empty-stage", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-hub-empty-inner", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-hub-hero-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("h2", { className: "dsh-app-center-hub-hero-title", children: iterateTarget ? formatText(t, "iterateStudioHeading", { name: iterateTarget.appName }) : t("hubEmptyWorkspaceHeading") }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "dsh-app-center-hub-hero-sub", children: iterateTarget ? t("iterateStudioSubtitle") : t("hubEmptyWorkspaceSubtitle") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
           ChatComposer,
           {
             variant: "hero",
@@ -56744,8 +59270,8 @@ function CreateStudio({
             ),
             onRemoveContextChip: (id) => setDraftChips((prev) => prev.filter((c) => c.id !== id)),
             showVoice: false,
-            leftSlot: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "dsh-app-center-hub-composer-left", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+            leftSlot: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-hub-composer-left", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -56758,12 +59284,12 @@ function CreateStudio({
                   },
                   onClick: () => insertWorkspaceTrigger("@"),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-trigger-pill-glyph", "aria-hidden": "true", children: "@" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("hubTriggerAppBtn") })
+                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-trigger-pill-glyph", "aria-hidden": "true", children: "@" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("hubTriggerAppBtn") })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -56776,26 +59302,27 @@ function CreateStudio({
                   },
                   onClick: () => insertWorkspaceTrigger("/"),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "dsh-app-center-trigger-pill-glyph", "aria-hidden": "true", children: "/" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { children: t("hubTriggerCmdBtn") })
+                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-trigger-pill-glyph", "aria-hidden": "true", children: "/" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("hubTriggerCmdBtn") })
                   ]
                 }
               ),
               renderSlot?.("app-center.create.composer.extra", {})
             ] }),
-            trailingExtra: /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+            trailingExtra: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                 ModelSelector,
                 {
                   modelBridge,
                   t,
                   value: selectedModel,
                   compact: true,
+                  menuPlacement: "down",
                   disabled: starting,
                   onChange: setSelectedModel
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                 VoiceHoldButton,
                 {
                   speechBridge,
@@ -56814,7 +59341,7 @@ function CreateStudio({
             ] })
           }
         )
-      ] }) }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+      ] }) }) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
         BuildStreamView,
         {
           sessionBridge,
@@ -56861,8 +59388,8 @@ function CreateStudio({
 }
 
 // src/client/InstallAppModal.tsx
-var import_react35 = require("react");
-var import_jsx_runtime33 = require("react/jsx-runtime");
+var import_react36 = require("react");
+var import_jsx_runtime34 = require("react/jsx-runtime");
 var DISPLAY_AI_CAPABILITIES2 = [
   "agent",
   "stt",
@@ -56886,23 +59413,23 @@ function InstallAppModal({
   onInstalled,
   onOpenInstalledApp
 }) {
-  const dialogRef = (0, import_react35.useRef)(null);
-  const titleId = (0, import_react35.useId)();
-  const [sourceType, setSourceType] = (0, import_react35.useState)("github");
-  const [location, setLocation] = (0, import_react35.useState)("");
-  const [refInput, setRefInput] = (0, import_react35.useState)("");
-  const [subpathInput, setSubpathInput] = (0, import_react35.useState)("");
-  const [inspecting, setInspecting] = (0, import_react35.useState)(false);
-  const [pickingPath, setPickingPath] = (0, import_react35.useState)(false);
-  const [confirming, setConfirming] = (0, import_react35.useState)(false);
-  const [error62, setError] = (0, import_react35.useState)(null);
-  const [preview, setPreview] = (0, import_react35.useState)(null);
-  const [selectedIndex, setSelectedIndex] = (0, import_react35.useState)(0);
-  const [displayMode, setDisplayMode] = (0, import_react35.useState)("sidebar");
-  const [customName, setCustomName] = (0, import_react35.useState)("");
-  const [overwrite, setOverwrite] = (0, import_react35.useState)(false);
-  const [installedApp, setInstalledApp] = (0, import_react35.useState)(null);
-  const cancelActiveStaging = (0, import_react35.useCallback)(
+  const dialogRef = (0, import_react36.useRef)(null);
+  const titleId = (0, import_react36.useId)();
+  const [sourceType, setSourceType] = (0, import_react36.useState)("github");
+  const [location, setLocation] = (0, import_react36.useState)("");
+  const [refInput, setRefInput] = (0, import_react36.useState)("");
+  const [subpathInput, setSubpathInput] = (0, import_react36.useState)("");
+  const [inspecting, setInspecting] = (0, import_react36.useState)(false);
+  const [pickingPath, setPickingPath] = (0, import_react36.useState)(false);
+  const [confirming, setConfirming] = (0, import_react36.useState)(false);
+  const [error62, setError] = (0, import_react36.useState)(null);
+  const [preview, setPreview] = (0, import_react36.useState)(null);
+  const [selectedIndex, setSelectedIndex] = (0, import_react36.useState)(0);
+  const [displayMode, setDisplayMode] = (0, import_react36.useState)("sidebar");
+  const [customName, setCustomName] = (0, import_react36.useState)("");
+  const [overwrite, setOverwrite] = (0, import_react36.useState)(false);
+  const [installedApp, setInstalledApp] = (0, import_react36.useState)(null);
+  const cancelActiveStaging = (0, import_react36.useCallback)(
     (stagingId) => {
       if (!stagingId) return;
       void api.cancelInstallStaging(stagingId).catch(() => {
@@ -56910,7 +59437,7 @@ function InstallAppModal({
     },
     [api]
   );
-  const resetModal = (0, import_react35.useCallback)(() => {
+  const resetModal = (0, import_react36.useCallback)(() => {
     setError(null);
     setPreview(null);
     setSelectedIndex(0);
@@ -56921,14 +59448,14 @@ function InstallAppModal({
     setInspecting(false);
     setConfirming(false);
   }, []);
-  const handleClose = (0, import_react35.useCallback)(() => {
+  const handleClose = (0, import_react36.useCallback)(() => {
     if (preview && !installedApp) {
       cancelActiveStaging(preview.stagingId);
     }
     resetModal();
     onClose();
   }, [preview, installedApp, cancelActiveStaging, resetModal, onClose]);
-  (0, import_react35.useEffect)(() => {
+  (0, import_react36.useEffect)(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open2 && !dialog.open) {
@@ -56938,7 +59465,7 @@ function InstallAppModal({
     }
   }, [open2]);
   const activeCandidate = preview?.candidates[selectedIndex] ?? preview?.candidates[0];
-  (0, import_react35.useEffect)(() => {
+  (0, import_react36.useEffect)(() => {
     if (!activeCandidate) return;
     setDisplayMode(
       activeCandidate.hasMainView ? activeCandidate.suggestedDisplayMode || "sidebar" : activeCandidate.suggestedDisplayMode === "floating" ? "floating" : "app"
@@ -57040,7 +59567,7 @@ function InstallAppModal({
   if (!open2) return null;
   const candidateIconUrl = activeCandidate ? resolveAppIconUrl(activeCandidate) : null;
   const candidateCaps = activeCandidate ? DISPLAY_AI_CAPABILITIES2.filter((key) => Boolean(activeCandidate.capabilities?.[key])) : [];
-  return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
     "dialog",
     {
       ref: dialogRef,
@@ -57054,10 +59581,10 @@ function InstallAppModal({
       onClick: (event) => {
         if (event.target === event.currentTarget) handleClose();
       },
-      children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-dialog-content", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-dialog-header", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("h2", { id: titleId, className: "dsh-app-center-dialog-title", children: t("installModalTitle") }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-dialog-content", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-dialog-header", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("h2", { id: titleId, className: "dsh-app-center-dialog-title", children: t("installModalTitle") }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
             "button",
             {
               type: "button",
@@ -57065,19 +59592,19 @@ function InstallAppModal({
               "aria-label": t("dialogClose"),
               title: t("dialogClose"),
               onClick: handleClose,
-              children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CloseIcon, { size: 16 })
+              children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CloseIcon, { size: 16 })
             }
           )
         ] }),
-        error62 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "dsh-app-center-notice dsh-app-center-modal-notice", "data-kind": "error", role: "alert", children: error62 }),
-        installedApp ? /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-install-done", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-completion-icon", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(CheckIcon, { size: 18 }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-install-done-text", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("h3", { className: "dsh-app-center-completion-title", children: formatText(t, "installSuccessTitle", { name: installedApp.name }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "dsh-app-center-completion-desc", children: t("installSuccessDesc") })
+        error62 && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-notice dsh-app-center-modal-notice", "data-kind": "error", role: "alert", children: error62 }),
+        installedApp ? /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-install-done", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-completion-icon", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CheckIcon, { size: 18 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-install-done-text", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("h3", { className: "dsh-app-center-completion-title", children: formatText(t, "installSuccessTitle", { name: installedApp.name }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-completion-desc", children: t("installSuccessDesc") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-dialog-actions", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-dialog-actions", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
               "button",
               {
                 type: "button",
@@ -57086,7 +59613,7 @@ function InstallAppModal({
                 children: t("dialogClose")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
               "button",
               {
                 type: "button",
@@ -57097,16 +59624,16 @@ function InstallAppModal({
                   onOpenInstalledApp(target);
                 },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(PlayIcon, { size: 12 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("installOpenNow") })
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(PlayIcon, { size: 12 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("installOpenNow") })
                 ]
               }
             )
           ] })
         ] }) : !preview ? (
           /* Step 1: Source selection & input */
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("form", { className: "dsh-app-center-modal-form", onSubmit: (e) => void handleInspect(e), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-tabstrip", role: "tablist", children: SOURCE_TABS.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("form", { className: "dsh-app-center-modal-form", onSubmit: (e) => void handleInspect(e), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-tabstrip", role: "tablist", children: SOURCE_TABS.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
               "button",
               {
                 type: "button",
@@ -57115,17 +59642,17 @@ function InstallAppModal({
                 className: "dsh-app-center-tab",
                 onClick: () => handleChangeSourceTab(tab.id),
                 children: [
-                  tab.id === "npm" && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(PackageIcon, { size: 13 }),
-                  tab.id === "archive" && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(ArchiveIcon, { size: 13 }),
-                  tab.id === "local" && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(FolderIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t(tab.labelKey) })
+                  tab.id === "npm" && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(PackageIcon, { size: 13 }),
+                  tab.id === "archive" && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(ArchiveIcon, { size: 13 }),
+                  tab.id === "local" && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(FolderIcon, { size: 13 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t(tab.labelKey) })
                 ]
               },
               tab.id
             )) }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-field-group", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-input-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-field-group", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-input-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                   "input",
                   {
                     type: "text",
@@ -57140,7 +59667,7 @@ function InstallAppModal({
                     }
                   }
                 ),
-                (sourceType === "archive" || sourceType === "local") && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+                (sourceType === "archive" || sourceType === "local") && /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -57148,16 +59675,16 @@ function InstallAppModal({
                     disabled: pickingPath || inspecting,
                     onClick: () => void handlePickLocal(sourceType === "archive" ? "archive" : "directory"),
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(FolderIcon, { size: 13 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: sourceType === "archive" ? t("installBrowseFile") : t("installBrowseFolder") })
+                      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(FolderIcon, { size: 13 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: sourceType === "archive" ? t("installBrowseFile") : t("installBrowseFolder") })
                     ]
                   }
                 )
               ] }),
-              sourceType === "github" && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-field-grid-2", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("label", { className: "dsh-app-center-field", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-field-label", children: t("installGithubRefLabel") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+              sourceType === "github" && /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-field-grid-2", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("label", { className: "dsh-app-center-field", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-field-label", children: t("installGithubRefLabel") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                     "input",
                     {
                       type: "text",
@@ -57169,9 +59696,9 @@ function InstallAppModal({
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("label", { className: "dsh-app-center-field", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-field-label", children: t("installGithubSubpathLabel") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("label", { className: "dsh-app-center-field", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-field-label", children: t("installGithubSubpathLabel") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                     "input",
                     {
                       type: "text",
@@ -57185,8 +59712,8 @@ function InstallAppModal({
                 ] })
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-dialog-actions", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-dialog-actions", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                 "button",
                 {
                   type: "button",
@@ -57196,7 +59723,7 @@ function InstallAppModal({
                   children: t("cancel")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
                 "button",
                 {
                   type: "submit",
@@ -57204,8 +59731,8 @@ function InstallAppModal({
                   disabled: inspecting || location.trim().length === 0,
                   "aria-busy": inspecting || void 0,
                   children: [
-                    inspecting && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(QuietSpinner, { size: 13 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: inspecting ? t("installInspecting") : t("installInspectAction") })
+                    inspecting && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(QuietSpinner, { size: 13 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: inspecting ? t("installInspecting") : t("installInspectAction") })
                   ]
                 }
               )
@@ -57213,10 +59740,10 @@ function InstallAppModal({
           ] })
         ) : (
           /* Step 2: Candidate preview & display mode configuration */
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-modal-form", children: [
-            preview.candidates.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-field", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-field-label", children: t("installCandidatesTitle") }),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-candidate-list", role: "radiogroup", children: preview.candidates.map((cand, idx) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-modal-form", children: [
+            preview.candidates.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-field", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-field-label", children: t("installCandidatesTitle") }),
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-candidate-list", role: "radiogroup", children: preview.candidates.map((cand, idx) => /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -57226,8 +59753,8 @@ function InstallAppModal({
                   "data-selected": selectedIndex === idx ? "true" : void 0,
                   onClick: () => setSelectedIndex(idx),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-candidate-option-name", children: cand.name }),
-                    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: "dsh-app-center-mono dsh-app-center-num", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-candidate-option-name", children: cand.name }),
+                    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-mono dsh-app-center-num", children: [
                       "v",
                       cand.version
                     ] })
@@ -57236,23 +59763,23 @@ function InstallAppModal({
                 `${cand.id}:${idx}`
               )) })
             ] }),
-            activeCandidate && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-install-preview-card", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-app-card-top", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-squircle", "aria-hidden": "true", children: candidateIconUrl ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("img", { src: candidateIconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(AppFallbackIcon, { size: 21 }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-app-info", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-app-name-row", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-app-name", children: activeCandidate.name }),
-                      /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: [
+            activeCandidate && /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_jsx_runtime34.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-install-preview-card", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-app-card-top", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-squircle", "aria-hidden": "true", children: candidateIconUrl ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("img", { src: candidateIconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AppFallbackIcon, { size: 21 }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-app-info", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-app-name-row", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-app-name", children: activeCandidate.name }),
+                      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: [
                         "v",
                         activeCandidate.version
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-pill", children: t(`installSourceKind_${activeCandidate.source.kind}`) })
+                      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-pill", children: t(`installSourceKind_${activeCandidate.source.kind}`) })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "dsh-app-center-app-desc", children: activeCandidate.description || t("noDescription") })
+                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-app-desc", children: activeCandidate.description || t("noDescription") })
                   ] })
                 ] }),
-                candidateCaps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-chip-row", children: candidateCaps.map((cap) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+                candidateCaps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-chip-row", children: candidateCaps.map((cap) => /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                   "span",
                   {
                     className: "dsh-app-center-chip",
@@ -57262,24 +59789,24 @@ function InstallAppModal({
                   cap
                 )) })
               ] }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-field", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-field-label", children: t("displayModeLabel") }),
-                !activeCandidate.hasMainView && activeCandidate.suggestedDisplayMode === "floating" ? /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-floating-confirm-card", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-floating-confirm-head", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(FloatingPanelIcon, { size: 11 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("installConfirmFloatingBadge") })
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-field", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-field-label", children: t("displayModeLabel") }),
+                !activeCandidate.hasMainView && activeCandidate.suggestedDisplayMode === "floating" ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-floating-confirm-card", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-floating-confirm-head", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(FloatingPanelIcon, { size: 11 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("installConfirmFloatingBadge") })
                   ] }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "dsh-app-center-floating-confirm-text", children: t("installConfirmFloatingNotice") })
-                ] }) }) : /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
-                  !activeCandidate.hasMainView && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "dsh-app-center-field-hint", children: t("displayModeNoMainViewHint") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dsh-app-center-display-grid", role: "radiogroup", "aria-label": t("displayModeLabel"), children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-floating-confirm-text", children: t("installConfirmFloatingNotice") })
+                ] }) }) : /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_jsx_runtime34.Fragment, { children: [
+                  !activeCandidate.hasMainView && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-field-hint", children: t("displayModeNoMainViewHint") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-display-grid", role: "radiogroup", "aria-label": t("displayModeLabel"), children: [
                     { mode: "sidebar", icon: LayoutSidebarIcon },
                     { mode: "app", icon: AppWindowIcon },
                     { mode: "both", icon: LayersIcon }
                   ].map(({ mode: itemMode, icon: IconComp }) => {
                     const disabledOption = !activeCandidate.hasMainView && itemMode !== "app";
                     const selected = displayMode === itemMode;
-                    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+                    return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
                       "button",
                       {
                         type: "button",
@@ -57290,8 +59817,8 @@ function InstallAppModal({
                         "data-selected": selected ? "true" : void 0,
                         onClick: () => setDisplayMode(itemMode),
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(IconComp, { size: 15 }),
-                          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-display-card-title", children: t(`displayMode_${itemMode}`) })
+                          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(IconComp, { size: 15 }),
+                          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-display-card-title", children: t(`displayMode_${itemMode}`) })
                         ]
                       },
                       itemMode
@@ -57299,9 +59826,9 @@ function InstallAppModal({
                   }) })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("label", { className: "dsh-app-center-field", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dsh-app-center-field-label", children: t("installCustomNameLabel") }),
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("label", { className: "dsh-app-center-field", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-field-label", children: t("installCustomNameLabel") }),
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                   "input",
                   {
                     type: "text",
@@ -57313,8 +59840,8 @@ function InstallAppModal({
                   }
                 )
               ] }),
-              activeCandidate.alreadyInstalled && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+              activeCandidate.alreadyInstalled && /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("label", { className: "dsh-app-center-checkbox-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                   "input",
                   {
                     type: "checkbox",
@@ -57323,11 +59850,11 @@ function InstallAppModal({
                     onChange: (e) => setOverwrite(e.target.checked)
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: t("installOverwriteLabel") })
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("installOverwriteLabel") })
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-dialog-actions dsh-app-center-dialog-actions-split", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-dialog-actions dsh-app-center-dialog-actions-split", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                 "button",
                 {
                   type: "button",
@@ -57337,8 +59864,8 @@ function InstallAppModal({
                   children: t("installBackToSource")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dsh-app-center-dialog-actions-group", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-dialog-actions-group", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
                   "button",
                   {
                     type: "button",
@@ -57348,7 +59875,7 @@ function InstallAppModal({
                     children: t("cancel")
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -57357,8 +59884,8 @@ function InstallAppModal({
                     "aria-busy": confirming || void 0,
                     onClick: () => void handleConfirm(),
                     children: [
-                      confirming && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(QuietSpinner, { size: 13 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { children: confirming ? t("installConfirming") : t("installConfirmAction") })
+                      confirming && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(QuietSpinner, { size: 13 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: confirming ? t("installConfirming") : t("installConfirmAction") })
                     ]
                   }
                 )
@@ -57372,8 +59899,8 @@ function InstallAppModal({
 }
 
 // src/client/Onboarding.tsx
-var import_react36 = require("react");
-var import_jsx_runtime34 = require("react/jsx-runtime");
+var import_react37 = require("react");
+var import_jsx_runtime35 = require("react/jsx-runtime");
 var MODE_RADIO_NAME = "dsh-app-center-mode";
 var PRESET_RADIO_NAME = "dsh-app-center-scope-preset";
 var MODE_OPTIONS = [
@@ -57391,38 +59918,38 @@ var MODE_OPTIONS = [
   }
 ];
 function BetterPtcVisualDemo({ t }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-demo-stage", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ptc-compare dsh-app-center-ptc-compare-v4", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-ptc-deadline-row", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ptc-deadline-badge dsh-app-center-num", children: t("onboardingPtcDeadlineLabel") }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ptc-tracks-wrap", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-ptc-deadline-line" }),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ptc-track", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ptc-track-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ptc-name", children: t("pluginScopePtcStandardLabel") }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "error", children: t("pluginScopePtcStandardResult") })
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-demo-stage", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ptc-compare dsh-app-center-ptc-compare-v4", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-ptc-deadline-row", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ptc-deadline-badge dsh-app-center-num", children: t("onboardingPtcDeadlineLabel") }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ptc-tracks-wrap", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-ptc-deadline-line" }),
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ptc-track", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ptc-track-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ptc-name", children: t("pluginScopePtcStandardLabel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "error", children: t("pluginScopePtcStandardResult") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ptc-bar dsh-app-center-ptc-bar-v4", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-run", style: { width: "18%" }, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("pluginScopePtcStandardStep1") }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-timeout", style: { width: "38%" }, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-num", children: t("pluginScopePtcStandardStep2") }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-abort", style: { width: "16%" }, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-num", children: t("onboardingPtcAbortLabel") }) })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ptc-bar dsh-app-center-ptc-bar-v4", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-run", style: { width: "18%" }, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("pluginScopePtcStandardStep1") }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-timeout", style: { width: "38%" }, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-num", children: t("pluginScopePtcStandardStep2") }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-abort", style: { width: "16%" }, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-num", children: t("onboardingPtcAbortLabel") }) })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ptc-track dsh-app-center-ptc-track-better", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ptc-track-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ptc-name", children: t("pluginScopePtcBetterLabel") }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "success", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CheckIcon, { size: 11 }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("pluginScopePtcBetterResult") })
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ptc-track dsh-app-center-ptc-track-better", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ptc-track-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ptc-name", children: t("pluginScopePtcBetterLabel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "success", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CheckIcon, { size: 11 }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("pluginScopePtcBetterResult") })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ptc-bar dsh-app-center-ptc-bar-v4", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-run", style: { width: "18%" }, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("pluginScopePtcBetterStep1") }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-paused", style: { width: "58%" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(PauseIcon, { size: 10 }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-num", children: t("onboardingPtcBetterPausedLong") })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ptc-bar dsh-app-center-ptc-bar-v4", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-run", style: { width: "18%" }, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("pluginScopePtcBetterStep1") }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-paused", style: { width: "58%" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(PauseIcon, { size: 10 }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-num", children: t("onboardingPtcBetterPausedLong") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-done", style: { width: "24%" }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CheckIcon, { size: 11 }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-num", children: t("onboardingPtcBetterResumeDone") })
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-ptc-seg dsh-app-center-ptc-seg-done", style: { width: "24%" }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CheckIcon, { size: 11 }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-num", children: t("onboardingPtcBetterResumeDone") })
           ] })
         ] })
       ] })
@@ -57430,31 +59957,31 @@ function BetterPtcVisualDemo({ t }) {
   ] }) });
 }
 function BetterAskVisualDemo({ t }) {
-  const [selectedOption, setSelectedOption] = (0, import_react36.useState)("a");
-  const [confirmedOption, setConfirmedOption] = (0, import_react36.useState)(null);
+  const [selectedOption, setSelectedOption] = (0, import_react37.useState)("a");
+  const [confirmedOption, setConfirmedOption] = (0, import_react37.useState)(null);
   const selectedLabel = selectedOption === "a" ? t("pluginScopeAskTabA") : t("pluginScopeAskTabB");
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-demo-stage", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-demo-card", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-demo-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-demo-head-left", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(SparklesIcon, { size: 10 }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("pluginScopeAskPreviewBadge") })
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-demo-stage", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-demo-card", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-demo-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-demo-head-left", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SparklesIcon, { size: 10 }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("pluginScopeAskPreviewBadge") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-demo-q", children: t("pluginScopeAskPreviewQ") })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-demo-q", children: t("pluginScopeAskPreviewQ") })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(PauseIcon, { size: 10 }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("pluginScopeAskPreviewTimer") })
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-pill dsh-app-center-num", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(PauseIcon, { size: 10 }),
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("pluginScopeAskPreviewTimer") })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
       "div",
       {
         className: "dsh-app-center-ask-demo-tabs",
         role: "radiogroup",
         "aria-label": t("pluginScopeAskPreviewQ"),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
             "button",
             {
               type: "button",
@@ -57467,12 +59994,12 @@ function BetterAskVisualDemo({ t }) {
                 setConfirmedOption(null);
               },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-demo-radio", "data-selected": selectedOption === "a" ? "true" : void 0 }),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("pluginScopeAskTabA") })
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-demo-radio", "data-selected": selectedOption === "a" ? "true" : void 0 }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("pluginScopeAskTabA") })
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
             "button",
             {
               type: "button",
@@ -57485,83 +60012,83 @@ function BetterAskVisualDemo({ t }) {
                 setConfirmedOption(null);
               },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-demo-radio", "data-selected": selectedOption === "b" ? "true" : void 0 }),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("pluginScopeAskTabB") })
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-demo-radio", "data-selected": selectedOption === "b" ? "true" : void 0 }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("pluginScopeAskTabB") })
               ]
             }
           )
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-ask-demo-wireframe", "aria-live": "polite", children: selectedOption === "a" ? /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-split", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-sidebar", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-nav dsh-app-center-ask-hifi-nav-active", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-dot", "data-tone": "accent" }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingAskDemoNav1") })
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-ask-demo-wireframe", "aria-live": "polite", children: selectedOption === "a" ? /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-split", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-sidebar", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-nav dsh-app-center-ask-hifi-nav-active", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-dot", "data-tone": "accent" }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingAskDemoNav1") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-nav", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-dot" }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingAskDemoNav2") })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-nav", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-dot" }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingAskDemoNav2") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-nav", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-dot" }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingAskDemoNav3") })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-nav", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-dot" }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingAskDemoNav3") })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-main", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-main-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-title", children: t("onboardingAskDemoDocTitle") }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-badge", "data-tone": "success", children: t("onboardingAskDemoSynced") })
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-main", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-main-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-title", children: t("onboardingAskDemoDocTitle") }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-badge", "data-tone": "success", children: t("onboardingAskDemoSynced") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-chart-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-bars", "aria-hidden": "true", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-bar", style: { height: "42%" } }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-bar", style: { height: "68%" } }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-bar", style: { height: "55%" } }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-bar dsh-app-center-ask-hifi-bar-peak", style: { height: "92%" } }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-bar", style: { height: "76%" } })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-chart-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-bars", "aria-hidden": "true", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-bar", style: { height: "42%" } }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-bar", style: { height: "68%" } }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-bar", style: { height: "55%" } }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-bar dsh-app-center-ask-hifi-bar-peak", style: { height: "92%" } }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-bar", style: { height: "76%" } })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-chart-meta", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-metric dsh-app-center-num", children: "14 / 16" }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: t("onboardingAskDemoChartLabel") })
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-chart-meta", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-metric dsh-app-center-num", children: "14 / 16" }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: t("onboardingAskDemoChartLabel") })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: t("pluginScopeAskPreviewNoteA") })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: t("pluginScopeAskPreviewNoteA") })
       ] })
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento-card dsh-app-center-ask-hifi-bento-accent", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento-top", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: t("onboardingAskDemoKpiTitle") }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-badge dsh-app-center-num", "data-tone": "success", children: t("onboardingAskDemoKpiDelta") })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento-card dsh-app-center-ask-hifi-bento-accent", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento-top", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: t("onboardingAskDemoKpiTitle") }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-badge dsh-app-center-num", "data-tone": "success", children: t("onboardingAskDemoKpiDelta") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-ask-hifi-kpi dsh-app-center-num", children: "98.4%" }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-ask-hifi-progress", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { style: { width: "84%" } }) })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-ask-hifi-kpi dsh-app-center-num", children: "98.4%" }),
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-ask-hifi-progress", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { style: { width: "84%" } }) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento-card", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento-top", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-title", children: t("onboardingAskDemoQueueTitle") }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-badge dsh-app-center-num", "data-tone": "warn", children: "3" })
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento-card", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-bento-top", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-title", children: t("onboardingAskDemoQueueTitle") }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-badge dsh-app-center-num", "data-tone": "warn", children: "3" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-hifi-tags", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-tag", "data-tone": "accent", children: t("onboardingAskDemoTag1") }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-hifi-tag", children: t("onboardingAskDemoTag2") })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-hifi-tags", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-tag", "data-tone": "accent", children: t("onboardingAskDemoTag1") }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-hifi-tag", children: t("onboardingAskDemoTag2") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: t("pluginScopeAskPreviewNoteB") })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: t("pluginScopeAskPreviewNoteB") })
       ] })
     ] }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-ask-demo-foot", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: confirmedOption ? formatText(t, "onboardingAskDemoConfirmedMsg", {
+    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-ask-demo-foot", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-ask-demo-caption", children: confirmedOption ? formatText(t, "onboardingAskDemoConfirmedMsg", {
         option: confirmedOption === "a" ? t("pluginScopeAskTabA") : t("pluginScopeAskTabB")
       }) : formatText(t, "onboardingAskDemoSelectedLabel", { option: selectedLabel }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
         "button",
         {
           type: "button",
           className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
           onClick: () => setConfirmedOption(selectedOption),
           children: [
-            confirmedOption === selectedOption ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CheckIcon, { size: 11 }) : null,
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingAskDemoConfirmBtn") })
+            confirmedOption === selectedOption ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CheckIcon, { size: 11 }) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingAskDemoConfirmBtn") })
           ]
         }
       )
@@ -57580,22 +60107,22 @@ function Onboarding({
   onCancel,
   onComplete
 }) {
-  const [step, setStep] = (0, import_react36.useState)(1);
-  const [selectedMode, setSelectedMode] = (0, import_react36.useState)(initialMode ?? "ordinary");
-  const [scopePreset, setScopePreset] = (0, import_react36.useState)(
+  const [step, setStep] = (0, import_react37.useState)(1);
+  const [selectedMode, setSelectedMode] = (0, import_react37.useState)(initialMode ?? "ordinary");
+  const [scopePreset, setScopePreset] = (0, import_react37.useState)(
     () => initialScopes.betterPtc === "all" || initialScopes.betterAsk === "all" ? "custom" : "default"
   );
-  const [scopes, setScopes] = (0, import_react36.useState)({
+  const [scopes, setScopes] = (0, import_react37.useState)({
     betterPtc: initialScopes.betterPtc,
     betterAsk: initialScopes.betterAsk,
     visualChat: initialScopes.visualChat
   });
-  const headingRef = (0, import_react36.useRef)(null);
-  const scrollBodyRef = (0, import_react36.useRef)(null);
-  (0, import_react36.useEffect)(() => {
+  const headingRef = (0, import_react37.useRef)(null);
+  const scrollBodyRef = (0, import_react37.useRef)(null);
+  (0, import_react37.useEffect)(() => {
     if (initialMode) setSelectedMode(initialMode);
   }, [initialMode]);
-  (0, import_react36.useEffect)(() => {
+  (0, import_react37.useEffect)(() => {
     setScopes({
       betterPtc: initialScopes.betterPtc,
       betterAsk: initialScopes.betterAsk,
@@ -57605,7 +60132,7 @@ function Onboarding({
       initialScopes.betterPtc === "all" || initialScopes.betterAsk === "all" ? "custom" : "default"
     );
   }, [initialScopes.betterPtc, initialScopes.betterAsk, initialScopes.visualChat]);
-  (0, import_react36.useEffect)(() => {
+  (0, import_react37.useEffect)(() => {
     headingRef.current?.focus();
     if (scrollBodyRef.current) {
       scrollBodyRef.current.scrollTop = 0;
@@ -57621,7 +60148,7 @@ function Onboarding({
       }));
     }
   };
-  const handleSubmit = (0, import_react36.useCallback)(
+  const handleSubmit = (0, import_react37.useCallback)(
     (event) => {
       event.preventDefault();
       if (submitting) return;
@@ -57638,16 +60165,16 @@ function Onboarding({
     },
     [step, selectedMode, scopePreset, scopes, submitting, onComplete]
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
     "form",
     {
       className: "dsh-app-center-onboarding-shell",
       onSubmit: handleSubmit,
       "aria-labelledby": headingId,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-onboarding-body", ref: scrollBodyRef, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-onboarding dsh-app-center-onboarding-wide", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-stepper-bar", children: [
-            canCancel && onCancel ? /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-onboarding-body", ref: scrollBodyRef, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-onboarding dsh-app-center-onboarding-wide", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-stepper-bar", children: [
+            canCancel && onCancel ? /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
               "button",
               {
                 type: "button",
@@ -57655,18 +60182,18 @@ function Onboarding({
                 disabled: submitting,
                 onClick: onCancel,
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(ArrowLeftIcon, { size: 13 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingCancelReturn") })
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ArrowLeftIcon, { size: 13 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingCancelReturn") })
                 ]
               }
-            ) : /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-stepper-spacer", "aria-hidden": "true" }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+            ) : /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-stepper-spacer", "aria-hidden": "true" }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
               "ol",
               {
                 className: "dsh-app-center-stepper",
                 "aria-label": formatText(t, "onboardingStepProgress", { step, total: 2 }),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -57675,13 +60202,13 @@ function Onboarding({
                       disabled: submitting,
                       onClick: () => setStep(1),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-stepper-index dsh-app-center-num", children: step > 1 ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CheckIcon, { size: 11 }) : "1" }),
-                        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingStep1Label") })
+                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-stepper-index dsh-app-center-num", children: step > 1 ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CheckIcon, { size: 11 }) : "1" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingStep1Label") })
                       ]
                     }
                   ) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("li", { className: "dsh-app-center-stepper-line", "aria-hidden": "true" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("li", { className: "dsh-app-center-stepper-line", "aria-hidden": "true" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -57690,19 +60217,19 @@ function Onboarding({
                       disabled: submitting,
                       onClick: () => setStep(2),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-stepper-index dsh-app-center-num", children: "2" }),
-                        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingStep2Label") })
+                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-stepper-index dsh-app-center-num", children: "2" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingStep2Label") })
                       ]
                     }
                   ) })
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-stepper-meta dsh-app-center-num", children: formatText(t, "onboardingStepProgress", { step, total: 2 }) })
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-stepper-meta dsh-app-center-num", children: formatText(t, "onboardingStepProgress", { step, total: 2 }) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-onboarding-hero", children: [
-            isUpgrade && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-onboarding-badge-row", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("onboardingUpdateBadge") }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-onboarding-hero", children: [
+            isUpgrade && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-onboarding-badge-row", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("onboardingUpdateBadge") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
               "h1",
               {
                 id: headingId,
@@ -57712,20 +60239,20 @@ function Onboarding({
                 children: step === 1 ? t("onboardingStep1Title") : t("onboardingStep2Title")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-onboarding-subtitle", children: step === 1 ? t("onboardingStep1Subtitle") : t("onboardingStep2Subtitle") })
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "dsh-app-center-onboarding-subtitle", children: step === 1 ? t("onboardingStep1Subtitle") : t("onboardingStep2Subtitle") })
           ] }),
-          error62 && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-notice", "data-kind": "error", role: "alert", children: error62 }),
-          step === 1 ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("fieldset", { className: "dsh-app-center-choices", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("legend", { className: "dsh-app-center-sr-only", children: t("modeLabel") }),
-            MODE_OPTIONS.map((option) => /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+          error62 && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "dsh-app-center-notice", "data-kind": "error", role: "alert", children: error62 }),
+          step === 1 ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("fieldset", { className: "dsh-app-center-choices", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("legend", { className: "dsh-app-center-sr-only", children: t("modeLabel") }),
+            MODE_OPTIONS.map((option) => /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
               "label",
               {
                 className: "dsh-app-center-choice",
                 "data-selected": selectedMode === option.value ? "true" : void 0,
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-choice-head", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-choice-title", children: t(option.label) }),
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-choice-head", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-title", children: t(option.label) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                       "input",
                       {
                         type: "radio",
@@ -57737,27 +60264,27 @@ function Onboarding({
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-choice-hint", children: t(option.hint) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-choice-description", children: t(option.description) })
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-hint", children: t(option.hint) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-description", children: t(option.description) })
                 ]
               },
               option.value
             ))
-          ] }) }) : /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-scope-stack", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("fieldset", { className: "dsh-app-center-choices", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("legend", { className: "dsh-app-center-sr-only", children: t("onboardingStep2Label") }),
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+          ] }) }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-scope-stack", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("fieldset", { className: "dsh-app-center-choices", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("legend", { className: "dsh-app-center-sr-only", children: t("onboardingStep2Label") }),
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
                 "label",
                 {
                   className: "dsh-app-center-choice",
                   "data-selected": scopePreset === "default" ? "true" : void 0,
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-choice-head", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-choice-title-row", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-choice-title", children: t("onboardingStep2PresetDefaultTitle") }),
-                        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("onboardingStep2PresetDefaultBadge") })
+                    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-choice-head", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-choice-title-row", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-title", children: t("onboardingStep2PresetDefaultTitle") }),
+                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "business", children: t("onboardingStep2PresetDefaultBadge") })
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                         "input",
                         {
                           type: "radio",
@@ -57770,19 +60297,19 @@ function Onboarding({
                         }
                       )
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-choice-description", children: t("onboardingStep2PresetDefaultDesc") })
+                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-description", children: t("onboardingStep2PresetDefaultDesc") })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
                 "label",
                 {
                   className: "dsh-app-center-choice",
                   "data-selected": scopePreset === "custom" ? "true" : void 0,
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-choice-head", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-choice-title", children: t("onboardingStep2PresetCustomTitle") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-choice-head", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-title", children: t("onboardingStep2PresetCustomTitle") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                         "input",
                         {
                           type: "radio",
@@ -57795,27 +60322,27 @@ function Onboarding({
                         }
                       )
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-choice-description", children: t("onboardingStep2PresetCustomDesc") })
+                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-description", children: t("onboardingStep2PresetCustomDesc") })
                   ]
                 }
               )
             ] }) }),
-            scopePreset === "default" ? /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-scope-summary-bar", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-chip", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CheckIcon, { size: 11 }),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingStep2DefaultSummaryPtc") })
+            scopePreset === "default" ? /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-scope-summary-bar", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-chip", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CheckIcon, { size: 11 }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingStep2DefaultSummaryPtc") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-chip", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CheckIcon, { size: 11 }),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingStep2DefaultSummaryAsk") })
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-chip", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CheckIcon, { size: 11 }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingStep2DefaultSummaryAsk") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-chip", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(CheckIcon, { size: 11 }),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: t("onboardingStep2DefaultSummaryGenui") })
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-chip", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(CheckIcon, { size: 11 }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("onboardingStep2DefaultSummaryGenui") })
               ] })
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-settings-card dsh-app-center-scope-checks-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("label", { className: "dsh-app-center-checkbox-row dsh-app-center-scope-check-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-card dsh-app-center-scope-checks-card", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("label", { className: "dsh-app-center-checkbox-row dsh-app-center-scope-check-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                   "input",
                   {
                     type: "checkbox",
@@ -57827,13 +60354,13 @@ function Onboarding({
                     }))
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-scope-check-text", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-scope-check-label", children: t("onboardingStep2CheckPtc") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-scope-check-desc", children: t("pluginScopePtcDesc") })
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-scope-check-text", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-scope-check-label", children: t("onboardingStep2CheckPtc") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-scope-check-desc", children: t("pluginScopePtcDesc") })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("label", { className: "dsh-app-center-checkbox-row dsh-app-center-scope-check-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("label", { className: "dsh-app-center-checkbox-row dsh-app-center-scope-check-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                   "input",
                   {
                     type: "checkbox",
@@ -57845,30 +60372,30 @@ function Onboarding({
                     }))
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "dsh-app-center-scope-check-text", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-scope-check-label", children: t("onboardingStep2CheckAsk") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dsh-app-center-scope-check-desc", children: t("pluginScopeAskDesc") })
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-scope-check-text", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-scope-check-label", children: t("onboardingStep2CheckAsk") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-scope-check-desc", children: t("pluginScopeAskDesc") })
                 ] })
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-scope-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-scope-card-head", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-scope-card-info", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("h2", { className: "dsh-app-center-scope-card-title", children: t("pluginScopePtcTitle") }),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-scope-card-desc", children: t("pluginScopePtcDesc") })
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-scope-card", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-scope-card-head", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-scope-card-info", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h2", { className: "dsh-app-center-scope-card-title", children: t("pluginScopePtcTitle") }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "dsh-app-center-scope-card-desc", children: t("pluginScopePtcDesc") })
               ] }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(BetterPtcVisualDemo, { t })
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(BetterPtcVisualDemo, { t })
             ] }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-scope-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dsh-app-center-scope-card-head", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-scope-card-info", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("h2", { className: "dsh-app-center-scope-card-title", children: t("pluginScopeAskTitle") }),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "dsh-app-center-scope-card-desc", children: t("pluginScopeAskDesc") })
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-scope-card", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-scope-card-head", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-scope-card-info", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h2", { className: "dsh-app-center-scope-card-title", children: t("pluginScopeAskTitle") }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "dsh-app-center-scope-card-desc", children: t("pluginScopeAskDesc") })
               ] }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(BetterAskVisualDemo, { t })
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(BetterAskVisualDemo, { t })
             ] }) })
           ] })
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("footer", { className: "dsh-app-center-onboarding-footer", children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dsh-app-center-onboarding-footer-inner", children: [
-          step === 2 ? /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("footer", { className: "dsh-app-center-onboarding-footer", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-onboarding-footer-inner", children: [
+          step === 2 ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             "button",
             {
               type: "button",
@@ -57877,8 +60404,8 @@ function Onboarding({
               onClick: () => setStep(1),
               children: t("onboardingPrev")
             }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", {}),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+          ) : /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", {}),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
             "button",
             {
               type: "submit",
@@ -57886,8 +60413,8 @@ function Onboarding({
               disabled: submitting,
               "aria-busy": submitting || void 0,
               children: [
-                submitting && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(QuietSpinner, { size: 14 }),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { children: step === 1 ? t("onboardingNext") : submitting ? t("onboardingSaving") : t("onboardingFinish") })
+                submitting && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(QuietSpinner, { size: 14 }),
+                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: step === 1 ? t("onboardingNext") : submitting ? t("onboardingSaving") : t("onboardingFinish") })
               ]
             }
           )
@@ -57898,8 +60425,8 @@ function Onboarding({
 }
 
 // src/client/SettingsView.tsx
-var import_react37 = require("react");
-var import_jsx_runtime35 = require("react/jsx-runtime");
+var import_react38 = require("react");
+var import_jsx_runtime36 = require("react/jsx-runtime");
 function SettingsView({
   api,
   modelBridge,
@@ -57934,29 +60461,29 @@ function SettingsView({
   onVoiceUpdated,
   onDefaultCuaPolicyUpdated
 }) {
-  const [showAdvanced, setShowAdvanced] = (0, import_react37.useState)(false);
-  const [syncingVoice, setSyncingVoice] = (0, import_react37.useState)(false);
-  const [savingPolicy, setSavingPolicy] = (0, import_react37.useState)(false);
-  const [savingModelRole, setSavingModelRole] = (0, import_react37.useState)(null);
-  const [savingConcurrency, setSavingConcurrency] = (0, import_react37.useState)(false);
-  const [concurrencyInput, setConcurrencyInput] = (0, import_react37.useState)(() => String(llmMaxConcurrency));
-  const [savingScopeKey, setSavingScopeKey] = (0, import_react37.useState)(null);
-  const [helperBusy, setHelperBusy] = (0, import_react37.useState)(false);
-  const [openingPermission, setOpeningPermission] = (0, import_react37.useState)(null);
-  const [hotkeyBusy, setHotkeyBusy] = (0, import_react37.useState)(false);
-  const [hotkeyConflicts, setHotkeyConflicts] = (0, import_react37.useState)(
+  const [showAdvanced, setShowAdvanced] = (0, import_react38.useState)(false);
+  const [syncingVoice, setSyncingVoice] = (0, import_react38.useState)(false);
+  const [savingPolicy, setSavingPolicy] = (0, import_react38.useState)(false);
+  const [savingModelRole, setSavingModelRole] = (0, import_react38.useState)(null);
+  const [savingConcurrency, setSavingConcurrency] = (0, import_react38.useState)(false);
+  const [concurrencyInput, setConcurrencyInput] = (0, import_react38.useState)(() => String(llmMaxConcurrency));
+  const [savingScopeKey, setSavingScopeKey] = (0, import_react38.useState)(null);
+  const [helperBusy, setHelperBusy] = (0, import_react38.useState)(false);
+  const [openingPermission, setOpeningPermission] = (0, import_react38.useState)(null);
+  const [hotkeyBusy, setHotkeyBusy] = (0, import_react38.useState)(false);
+  const [hotkeyConflicts, setHotkeyConflicts] = (0, import_react38.useState)(
     helper?.hotkeyConflicts ?? []
   );
-  const [localCatalog, setLocalCatalog] = (0, import_react37.useState)([]);
-  const [openingTarget, setOpeningTarget] = (0, import_react37.useState)(null);
-  const [autoVerifyEnabled, setAutoVerifyEnabled] = (0, import_react37.useState)(() => {
+  const [localCatalog, setLocalCatalog] = (0, import_react38.useState)([]);
+  const [openingTarget, setOpeningTarget] = (0, import_react38.useState)(null);
+  const [autoVerifyEnabled, setAutoVerifyEnabled] = (0, import_react38.useState)(() => {
     try {
       return window.localStorage?.getItem(APP_CENTER_AUTO_VERIFY_STORAGE_KEY) === "true";
     } catch {
       return false;
     }
   });
-  const setNotice = (0, import_react37.useCallback)(
+  const setNotice = (0, import_react38.useCallback)(
     (next) => {
       if (next && next.text.trim()) {
         onNotify?.(next.kind, next.text);
@@ -57976,7 +60503,7 @@ function SettingsView({
       text: next ? t("settingsAutoVerifySavedOn") : t("settingsAutoVerifySavedOff")
     });
   };
-  const refreshHelperAndHotkeys = (0, import_react37.useCallback)(async () => {
+  const refreshHelperAndHotkeys = (0, import_react38.useCallback)(async () => {
     try {
       const [hRes, kRes, catRes] = await Promise.all([
         api.getHelperStatus().catch(() => null),
@@ -57994,7 +60521,7 @@ function SettingsView({
     } catch {
     }
   }, [api, onHelperUpdated, onHotkeysUpdated]);
-  (0, import_react37.useEffect)(() => {
+  (0, import_react38.useEffect)(() => {
     void refreshHelperAndHotkeys();
   }, [refreshHelperAndHotkeys]);
   const handleEnsureHelper = async () => {
@@ -58063,7 +60590,7 @@ function SettingsView({
       setHotkeyBusy(false);
     }
   };
-  (0, import_react37.useEffect)(() => {
+  (0, import_react38.useEffect)(() => {
     setConcurrencyInput(String(llmMaxConcurrency));
   }, [llmMaxConcurrency]);
   const commitLlmConcurrency = async (rawNext) => {
@@ -58189,7 +60716,7 @@ function SettingsView({
   const helperPermissionRows = [
     {
       kind: "microphone",
-      icon: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(MicIcon, { size: 13 }),
+      icon: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(MicIcon, { size: 13 }),
       label: t("helperMicLabel"),
       hint: t("helperPermMicHint"),
       granted: micGranted,
@@ -58197,7 +60724,7 @@ function SettingsView({
     },
     {
       kind: "screen-recording",
-      icon: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(MonitorIcon, { size: 13 }),
+      icon: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(MonitorIcon, { size: 13 }),
       label: t("helperScreenRecordingLabel"),
       hint: t("helperPermScreenHint"),
       granted: screenGranted,
@@ -58205,7 +60732,7 @@ function SettingsView({
     },
     {
       kind: "accessibility",
-      icon: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(AccessibilityIcon, { size: 13 }),
+      icon: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(AccessibilityIcon, { size: 13 }),
       label: t("helperAccessibilityLabel"),
       hint: t("helperPermAccessibilityHint"),
       granted: accessibilityGranted,
@@ -58220,31 +60747,31 @@ function SettingsView({
   });
   const bridgeOnline = bridge?.running === true;
   const micPermLabel = helper?.micPermission === "authorized" ? t("helperPermAuthorized") : helper?.micPermission === "denied" ? t("helperPermDenied") : helper?.micPermission === "notDetermined" ? t("helperPermNotDetermined") : t("helperPermUnknown");
-  return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-view", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-topbar-left", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("nav", { className: "dsh-app-center-breadcrumb", "aria-label": "Breadcrumb", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-view", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-topbar-left", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("nav", { className: "dsh-app-center-breadcrumb", "aria-label": "Breadcrumb", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
             onClick: onBack,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ArrowLeftIcon, { size: 13 }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("backToList") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ArrowLeftIcon, { size: 13 }),
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("backToList") })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-breadcrumb-sep", "aria-hidden": "true", children: "/" }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h1", { className: "dsh-app-center-breadcrumb-current", style: { margin: 0, fontSize: "inherit" }, children: t("settingsTitle") })
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-breadcrumb-sep", "aria-hidden": "true", children: "/" }),
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h1", { className: "dsh-app-center-breadcrumb-current", style: { margin: 0, fontSize: "inherit" }, children: t("settingsTitle") })
       ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-topbar-right", children: renderSlot?.("app-center.header.actions", { activeView: "settings" }) })
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-topbar-right", children: renderSlot?.("app-center.header.actions", { activeView: "settings" }) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-container-settings dsh-app-center-settings", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsCreationModeTitle") }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "dsh-app-center-settings-group-hint", children: t("settingsCreationModeHint") }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-container-settings dsh-app-center-settings", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsCreationModeTitle") }),
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { className: "dsh-app-center-settings-group-hint", children: t("settingsCreationModeHint") }),
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
           "div",
           {
             className: "dsh-app-center-choices",
@@ -58252,7 +60779,7 @@ function SettingsView({
             "aria-label": t("settingsCreationModeTitle"),
             children: ["ordinary", "professional"].map((option) => {
               const selected = mode === option;
-              return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+              return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -58264,9 +60791,9 @@ function SettingsView({
                     if (!selected) onModeChange(option);
                   },
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-choice-head", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-title", children: t(option === "ordinary" ? "modeOrdinary" : "modeProfessional") }),
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("span", { className: "dsh-app-center-choice-head", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-choice-title", children: t(option === "ordinary" ? "modeOrdinary" : "modeProfessional") }),
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                         "span",
                         {
                           className: "dsh-app-center-radio-dot",
@@ -58275,7 +60802,7 @@ function SettingsView({
                         }
                       )
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-choice-description", children: t(
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-choice-description", children: t(
                       option === "ordinary" ? "onboardingOrdinaryDescription" : "onboardingProfessionalDescription"
                     ) })
                   ]
@@ -58285,12 +60812,12 @@ function SettingsView({
             })
           }
         ) }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-card", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("skipSelfVerifyLabel") }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("skipSelfVerifyHint") })
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-card", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("skipSelfVerifyLabel") }),
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("skipSelfVerifyHint") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
             "button",
             {
               type: "button",
@@ -58299,25 +60826,25 @@ function SettingsView({
               "aria-label": t("skipSelfVerifyLabel"),
               className: "dsh-app-center-switch",
               onClick: handleToggleAutoVerify,
-              children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-switch-thumb", "aria-hidden": "true" })
+              children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-switch-thumb", "aria-hidden": "true" })
             }
           )
         ] }) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsAssistantSection") }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsAssistantVoiceTitle") }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsAssistantSection") }),
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsAssistantVoiceTitle") }),
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                   "span",
                   {
                     className: "dsh-app-center-status-inline",
                     "data-tone": voiceReady ? "success" : "muted",
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                         "span",
                         {
                           className: "dsh-app-center-dot",
@@ -58325,14 +60852,14 @@ function SettingsView({
                           "aria-hidden": "true"
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: voiceReady ? t("settingsAssistantReady") : t("settingsVoiceNotReady") })
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: voiceReady ? t("settingsAssistantReady") : t("settingsVoiceNotReady") })
                     ]
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: voiceReady ? t("settingsAssistantVoiceReadyDesc") : t("settingsAssistantVoiceNeedsSyncDesc") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: voiceReady ? t("settingsAssistantVoiceReadyDesc") : t("settingsAssistantVoiceNeedsSyncDesc") })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
               "button",
               {
                 type: "button",
@@ -58340,23 +60867,23 @@ function SettingsView({
                 disabled: syncingVoice,
                 onClick: () => void handleSyncVoice(),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(RefreshIcon, { size: 12 }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: syncingVoice ? t("settingsSyncingVoice") : t("settingsSyncVoice") })
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(RefreshIcon, { size: 12 }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: syncingVoice ? t("settingsSyncingVoice") : t("settingsSyncVoice") })
                 ]
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsAssistantHelperTitle") }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsAssistantHelperTitle") }),
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                   "span",
                   {
                     className: "dsh-app-center-status-inline",
                     "data-tone": helperConsumerStatus === "ready" ? "success" : "muted",
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                         "span",
                         {
                           className: "dsh-app-center-dot",
@@ -58364,15 +60891,15 @@ function SettingsView({
                           "aria-hidden": "true"
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: helperConsumerStatus === "ready" ? t("settingsAssistantReady") : helperConsumerStatus === "auth" ? t("settingsAssistantNeedsAuth") : t("settingsAssistantNotStarted") })
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: helperConsumerStatus === "ready" ? t("settingsAssistantReady") : helperConsumerStatus === "auth" ? t("settingsAssistantNeedsAuth") : t("settingsAssistantNotStarted") })
                     ]
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: helperConsumerStatus === "ready" ? t("helperPermAllReadyDesc") : helperConsumerStatus === "auth" ? t("helperPermMissingDesc") : t("settingsAssistantHelperStoppedDesc") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: helperConsumerStatus === "ready" ? t("helperPermAllReadyDesc") : helperConsumerStatus === "auth" ? t("helperPermMissingDesc") : t("settingsAssistantHelperStoppedDesc") })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -58381,12 +60908,12 @@ function SettingsView({
                   title: t("helperRefreshBtn"),
                   onClick: () => void refreshHelperAndHotkeys(),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(RefreshIcon, { size: 12 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("helperRefreshBtn") })
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(RefreshIcon, { size: 12 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("helperRefreshBtn") })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -58395,21 +60922,21 @@ function SettingsView({
                   "aria-busy": helperBusy || void 0,
                   onClick: () => void handleEnsureHelper(),
                   children: [
-                    helperBusy ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ShieldCheckIcon, { size: 12 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: helperBusy ? t("helperInstalling") : helper?.running ? t("helperRestartBtn") : t("helperInstallStartBtn") })
+                    helperBusy ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ShieldCheckIcon, { size: 12 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: helperBusy ? t("helperInstalling") : helper?.running ? t("helperRestartBtn") : t("helperInstallStartBtn") })
                   ]
                 }
               )
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-helper-perms", role: "list", children: helperPermissionRows.map((perm) => /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-helper-perms", role: "list", children: helperPermissionRows.map((perm) => /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
             "div",
             {
               role: "listitem",
               className: "dsh-app-center-helper-perm-row",
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-helper-perm-left", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-helper-perm-left", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "span",
                     {
                       className: "dsh-app-center-helper-perm-icon",
@@ -58418,13 +60945,13 @@ function SettingsView({
                       children: perm.icon
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-helper-perm-info", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-helper-perm-label", children: perm.label }),
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-helper-perm-hint", children: perm.hint })
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-helper-perm-info", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-helper-perm-label", children: perm.label }),
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-helper-perm-hint", children: perm.hint })
                   ] })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-helper-perm-right", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-helper-perm-right", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "span",
                     {
                       className: "dsh-app-center-pill",
@@ -58432,7 +60959,7 @@ function SettingsView({
                       children: perm.statusText
                     }
                   ),
-                  !perm.granted && /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+                  !perm.granted && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -58440,8 +60967,8 @@ function SettingsView({
                       disabled: openingPermission !== null,
                       onClick: () => void handleOpenPermission(perm.kind),
                       children: [
-                        openingPermission === perm.kind ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(QuietSpinner, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ExternalLinkIcon, { size: 11 }),
-                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("helperPermGrantBtn") })
+                        openingPermission === perm.kind ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(QuietSpinner, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ExternalLinkIcon, { size: 11 }),
+                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("helperPermGrantBtn") })
                       ]
                     }
                   )
@@ -58452,13 +60979,13 @@ function SettingsView({
           )) })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-group-head", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("h2", { className: "dsh-app-center-settings-label dsh-app-center-settings-label-icon", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(GlobeIcon, { size: 13 }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("settingsSectionSystemHotkeys") })
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-group-head", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("h2", { className: "dsh-app-center-settings-label dsh-app-center-settings-label-icon", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(GlobeIcon, { size: 13 }),
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("settingsSectionSystemHotkeys") })
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "dsh-app-center-settings-group-hint", children: t("hotkeysSystemSectionDesc") }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { className: "dsh-app-center-settings-group-hint", children: t("hotkeysSystemSectionDesc") }),
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
           HotkeyManager,
           {
             api,
@@ -58478,13 +61005,13 @@ function SettingsView({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-group-head", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("h2", { className: "dsh-app-center-settings-label dsh-app-center-settings-label-icon", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(KeyboardIcon, { size: 13 }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("settingsSectionAppHotkeys") })
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-group-head", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("h2", { className: "dsh-app-center-settings-label dsh-app-center-settings-label-icon", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(KeyboardIcon, { size: 13 }),
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("settingsSectionAppHotkeys") })
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "dsh-app-center-settings-group-hint", children: t("hotkeysAppSectionDesc") }),
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { className: "dsh-app-center-settings-group-hint", children: t("hotkeysAppSectionDesc") }),
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
           HotkeyManager,
           {
             api,
@@ -58504,8 +61031,8 @@ function SettingsView({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("section", { className: "dsh-app-center-advanced-disclosure", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { className: "dsh-app-center-advanced-disclosure", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
           "button",
           {
             type: "button",
@@ -58513,29 +61040,29 @@ function SettingsView({
             "aria-expanded": showAdvanced,
             onClick: () => setShowAdvanced((prev) => !prev),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-advanced-trigger-left", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-advanced-trigger-title", children: showAdvanced ? t("settingsAdvancedToggleHide") : t("settingsAdvancedToggleShow") }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-advanced-trigger-desc", children: t("settingsAdvancedHint") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("span", { className: "dsh-app-center-advanced-trigger-left", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-advanced-trigger-title", children: showAdvanced ? t("settingsAdvancedToggleHide") : t("settingsAdvancedToggleShow") }),
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-advanced-trigger-desc", children: t("settingsAdvancedHint") })
               ] }),
-              showAdvanced ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ChevronDownIcon, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(ChevronRightIcon, { size: 14 })
+              showAdvanced ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ChevronDownIcon, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ChevronRightIcon, { size: 14 })
             ]
           }
         ),
-        showAdvanced && /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-advanced-body", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-group-head", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsSectionAppModels") }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "dsh-app-center-settings-group-hint", children: t("settingsAppModelsHint") }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-card dsh-app-center-settings-card-overflow", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsPrimaryModelTitle") }),
-                    !appModels?.configured.primary && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-subtle-tag", children: t("settingsModelDefaultTag") })
+        showAdvanced && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-advanced-body", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-group-head", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsSectionAppModels") }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { className: "dsh-app-center-settings-group-hint", children: t("settingsAppModelsHint") }),
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-card dsh-app-center-settings-card-overflow", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsPrimaryModelTitle") }),
+                    !appModels?.configured.primary && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-subtle-tag", children: t("settingsModelDefaultTag") })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("settingsPrimaryModelDesc") })
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("settingsPrimaryModelDesc") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-model-controls", children: [
-                  appModels?.configured.primary && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-model-controls", children: [
+                  appModels?.configured.primary && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58545,7 +61072,7 @@ function SettingsView({
                       children: t("settingsModelReset")
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-model-picker", "data-composer-card": "", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-model-picker", "data-composer-card": "", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     ModelSelector,
                     {
                       modelBridge,
@@ -58559,16 +61086,16 @@ function SettingsView({
                   ) })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsAuxiliaryModelTitle") }),
-                    !appModels?.configured.auxiliary && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-subtle-tag", children: t("settingsModelDefaultTag") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsAuxiliaryModelTitle") }),
+                    !appModels?.configured.auxiliary && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-subtle-tag", children: t("settingsModelDefaultTag") })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("settingsAuxiliaryModelDesc") })
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("settingsAuxiliaryModelDesc") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-model-controls", children: [
-                  appModels?.configured.auxiliary && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-model-controls", children: [
+                  appModels?.configured.auxiliary && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58578,7 +61105,7 @@ function SettingsView({
                       children: t("settingsModelReset")
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-model-picker", "data-composer-card": "", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-model-picker", "data-composer-card": "", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     ModelSelector,
                     {
                       modelBridge,
@@ -58592,20 +61119,20 @@ function SettingsView({
                   ) })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsLlmConcurrencyTitle") }),
-                    llmMaxConcurrency === DEFAULT_LLM_MAX_CONCURRENCY && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-subtle-tag", children: t("settingsModelDefaultTag") }),
-                    llmQueue && (llmQueue.active > 0 || llmQueue.queued > 0) && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-num", "data-tone": "business", children: formatText(t, "settingsLlmConcurrencyQueueStatus", {
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("settingsLlmConcurrencyTitle") }),
+                    llmMaxConcurrency === DEFAULT_LLM_MAX_CONCURRENCY && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-subtle-tag", children: t("settingsModelDefaultTag") }),
+                    llmQueue && (llmQueue.active > 0 || llmQueue.queued > 0) && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-pill dsh-app-center-num", "data-tone": "business", children: formatText(t, "settingsLlmConcurrencyQueueStatus", {
                       active: llmQueue.active,
                       queued: llmQueue.queued
                     }) })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("settingsLlmConcurrencyDesc") })
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("settingsLlmConcurrencyDesc") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-model-controls", children: [
-                  llmMaxConcurrency !== DEFAULT_LLM_MAX_CONCURRENCY && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-model-controls", children: [
+                  llmMaxConcurrency !== DEFAULT_LLM_MAX_CONCURRENCY && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58615,14 +61142,14 @@ function SettingsView({
                       children: t("settingsLlmConcurrencyReset")
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                     "div",
                     {
                       className: "dsh-app-center-stepper-control",
                       role: "group",
                       "aria-label": t("settingsLlmConcurrencyTitle"),
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                           "button",
                           {
                             type: "button",
@@ -58633,7 +61160,7 @@ function SettingsView({
                             children: "\u2212"
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                           "input",
                           {
                             type: "text",
@@ -58670,7 +61197,7 @@ function SettingsView({
                             }
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                           "button",
                           {
                             type: "button",
@@ -58688,16 +61215,16 @@ function SettingsView({
               ] })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsSectionPlugins") }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopePtcTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("pluginScopePtcDesc") })
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsSectionPlugins") }),
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopePtcTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("pluginScopePtcDesc") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-mode-switch", role: "group", "aria-label": t("pluginScopePtcTitle"), children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-mode-switch", role: "group", "aria-label": t("pluginScopePtcTitle"), children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58708,7 +61235,7 @@ function SettingsView({
                       children: t("scopeAppCenterOnly")
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58721,13 +61248,13 @@ function SettingsView({
                   )
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopeAskTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("pluginScopeAskDesc") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopeAskTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("pluginScopeAskDesc") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-mode-switch", role: "group", "aria-label": t("pluginScopeAskTitle"), children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-mode-switch", role: "group", "aria-label": t("pluginScopeAskTitle"), children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58738,7 +61265,7 @@ function SettingsView({
                       children: t("scopeAppCenterOnly")
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58751,37 +61278,37 @@ function SettingsView({
                   )
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopeGenuiTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("pluginScopeGenuiDesc") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopeGenuiTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-settings-row-desc-wrap", children: t("pluginScopeGenuiDesc") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "success", children: t("pluginScopeGenuiBadge") })
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-pill", "data-tone": "success", children: t("pluginScopeGenuiBadge") })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsReopenOnboardingTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("settingsReopenOnboardingDesc") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsReopenOnboardingTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("settingsReopenOnboardingDesc") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                   "button",
                   {
                     type: "button",
                     className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                     onClick: onReopenOnboarding,
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(SparklesIcon, { size: 12 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("settingsReopenOnboardingBtn") })
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(SparklesIcon, { size: 12 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("settingsReopenOnboardingBtn") })
                     ]
                   }
                 )
               ] })
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-group-head", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsTechDiagnosticsTitle") }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-group-head", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h2", { className: "dsh-app-center-settings-label", children: t("settingsTechDiagnosticsTitle") }),
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -58789,20 +61316,20 @@ function SettingsView({
                   disabled: helperBusy,
                   onClick: () => void refreshHelperAndHotkeys(),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(RefreshIcon, { size: 12 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("helperRefreshBtn") })
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(RefreshIcon, { size: 12 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("helperRefreshBtn") })
                   ]
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsCuaPolicyTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("settingsCuaPolicyDesc") })
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsCuaPolicyTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("settingsCuaPolicyDesc") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-mode-switch", role: "group", "aria-label": t("settingsCuaPolicyTitle"), children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-mode-switch", role: "group", "aria-label": t("settingsCuaPolicyTitle"), children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58813,7 +61340,7 @@ function SettingsView({
                       children: t("settingsCuaAsk")
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
@@ -58826,17 +61353,17 @@ function SettingsView({
                   )
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("helperStatusTitle") }),
-                    /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-title-line", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-settings-row-title", children: t("helperStatusTitle") }),
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                       "span",
                       {
                         className: "dsh-app-center-status-inline dsh-app-center-num",
                         "data-tone": helper?.running ? "success" : "muted",
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                             "span",
                             {
                               className: "dsh-app-center-dot",
@@ -58844,12 +61371,12 @@ function SettingsView({
                               "aria-hidden": "true"
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: helper?.running && helper.pid ? formatText(t, "helperStatusRunning", { pid: helper.pid }) : helper?.installed ? t("helperStatusInstalledStopped") : t("helperStatusNotInstalled") })
+                          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: helper?.running && helper.pid ? formatText(t, "helperStatusRunning", { pid: helper.pid }) : helper?.installed ? t("helperStatusInstalledStopped") : t("helperStatusNotInstalled") })
                         ]
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-num", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-num", children: [
                     helper?.error ? helper.error : formatText(t, "helperStatsSummary", {
                       hotkeys: helper?.hotkeys?.length ?? hotkeys.filter((b) => b.enabled).length,
                       panels: helper?.floatingPanels?.length ?? 0
@@ -58858,19 +61385,19 @@ function SettingsView({
                     helper?.binarySha ? ` \xB7 ${helper.binarySha.slice(0, 8)}` : ""
                   ] })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-chip-row", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-pill", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("span", { className: "dsh-app-center-chip-row", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("span", { className: "dsh-app-center-pill", children: [
                     t("helperMicLabel"),
                     ": ",
                     micPermLabel
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-pill", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("span", { className: "dsh-app-center-pill", children: [
                     t("helperScreenRecordingLabel"),
                     ":",
                     " ",
                     screenGranted ? t("helperPermAuthorized") : t("helperPermUntrusted")
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "dsh-app-center-pill", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("span", { className: "dsh-app-center-pill", children: [
                     t("helperAccessibilityLabel"),
                     ":",
                     " ",
@@ -58878,29 +61405,29 @@ function SettingsView({
                   ] })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsSttTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: sttSub })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsSttTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: sttSub })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", style: { textAlign: "right" }, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsTtsTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: ttsSub })
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", style: { textAlign: "right" }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsTtsTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: ttsSub })
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsBridgeTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", children: bridgeOnline && bridge?.httpUrl ? bridge.httpUrl : bridgeOnline ? t("settingsBridgeReady") : t("settingsBridgeOffline") })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsBridgeTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", children: bridgeOnline && bridge?.httpUrl ? bridge.httpUrl : bridgeOnline ? t("settingsBridgeReady") : t("settingsBridgeOffline") })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                     "span",
                     {
                       className: "dsh-app-center-status-inline",
                       "data-tone": bridgeOnline ? "success" : "muted",
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                           "span",
                           {
                             className: "dsh-app-center-dot",
@@ -58908,27 +61435,27 @@ function SettingsView({
                             "aria-hidden": "true"
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: bridgeOnline ? t("settingsBridgeReady") : t("settingsBridgeOffline") })
+                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: bridgeOnline ? t("settingsBridgeReady") : t("settingsBridgeOffline") })
                       ]
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "button",
                     {
                       type: "button",
                       className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                       onClick: onOpenTroubleshoot,
-                      children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("settingsOpenTroubleshoot") })
+                      children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("settingsOpenTroubleshoot") })
                     }
                   )
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsAppsDirTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", title: paths?.appsDir, children: paths?.appsDir || "~/.dsh/app-center/apps" })
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsAppsDirTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", title: paths?.appsDir, children: paths?.appsDir || "~/.dsh/app-center/apps" })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -58936,16 +61463,16 @@ function SettingsView({
                     disabled: openingTarget !== null,
                     onClick: () => void handleOpenFinder("appsDir"),
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(FolderIcon, { size: 12 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("settingsOpenInFinder") })
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(FolderIcon, { size: 12 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("settingsOpenInFinder") })
                     ]
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsApplicationsDirTitle") }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("settingsApplicationsDirTitle") }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "div",
                     {
                       className: "dsh-app-center-settings-row-desc dsh-app-center-mono",
@@ -58954,7 +61481,7 @@ function SettingsView({
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -58962,8 +61489,8 @@ function SettingsView({
                     disabled: openingTarget !== null,
                     onClick: () => void handleOpenFinder("applicationsDir"),
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(FolderIcon, { size: 12 }),
-                      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { children: t("settingsOpenInFinder") })
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(FolderIcon, { size: 12 }),
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: t("settingsOpenInFinder") })
                     ]
                   }
                 )
@@ -58978,8 +61505,8 @@ function SettingsView({
 }
 
 // src/client/Toast.tsx
-var import_react38 = require("react");
-var import_jsx_runtime36 = require("react/jsx-runtime");
+var import_react39 = require("react");
+var import_jsx_runtime37 = require("react/jsx-runtime");
 var TOAST_MAX_VISIBLE = 3;
 var TOAST_STATUS_DURATION_MS = 3200;
 var TOAST_ERROR_DURATION_MS = 5500;
@@ -59009,11 +61536,11 @@ function enqueueToastItem(current, kind, rawText) {
   return next.slice(-TOAST_MAX_VISIBLE);
 }
 function useLocalToasts() {
-  const [toasts, setToasts] = (0, import_react38.useState)([]);
-  const pushToast = (0, import_react38.useCallback)((kind, text) => {
+  const [toasts, setToasts] = (0, import_react39.useState)([]);
+  const pushToast = (0, import_react39.useCallback)((kind, text) => {
     setToasts((prev) => enqueueToastItem(prev, kind, text));
   }, []);
-  const dismissToast = (0, import_react38.useCallback)((id) => {
+  const dismissToast = (0, import_react39.useCallback)((id) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
   return { toasts, pushToast, dismissToast };
@@ -59023,8 +61550,8 @@ function ToastCard({
   onDismiss,
   closeLabel
 }) {
-  const [paused, setPaused] = (0, import_react38.useState)(false);
-  (0, import_react38.useEffect)(() => {
+  const [paused, setPaused] = (0, import_react39.useState)(false);
+  (0, import_react39.useEffect)(() => {
     if (paused) return void 0;
     const duration3 = toast.kind === "error" ? TOAST_ERROR_DURATION_MS : TOAST_STATUS_DURATION_MS;
     const timer = window.setTimeout(() => {
@@ -59032,7 +61559,7 @@ function ToastCard({
     }, duration3);
     return () => window.clearTimeout(timer);
   }, [toast.id, toast.kind, toast.createdAt, paused, onDismiss]);
-  return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
     "div",
     {
       className: "dsh-app-center-toast",
@@ -59043,17 +61570,17 @@ function ToastCard({
       onFocus: () => setPaused(true),
       onBlur: () => setPaused(false),
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
           "span",
           {
             className: "dsh-app-center-toast-icon",
             "data-kind": toast.kind,
             "aria-hidden": "true",
-            children: toast.kind === "error" ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ShieldAlertIcon, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(CheckIcon, { size: 12 })
+            children: toast.kind === "error" ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(ShieldAlertIcon, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(CheckIcon, { size: 12 })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "dsh-app-center-toast-text", children: toast.text }),
-        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "dsh-app-center-toast-text", children: toast.text }),
+        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
           "button",
           {
             type: "button",
@@ -59061,7 +61588,7 @@ function ToastCard({
             "aria-label": closeLabel,
             title: closeLabel,
             onClick: () => onDismiss(toast.id),
-            children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(CloseIcon, { size: 12 })
+            children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(CloseIcon, { size: 12 })
           }
         )
       ]
@@ -59074,13 +61601,13 @@ function ToastViewport({
   closeLabel = "Close"
 }) {
   if (toasts.length === 0) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
     "div",
     {
       className: "dsh-app-center-toast-viewport",
       "aria-live": "polite",
       "aria-relevant": "additions text",
-      children: toasts.map((toast) => /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+      children: toasts.map((toast) => /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
         ToastCard,
         {
           toast,
@@ -59094,8 +61621,8 @@ function ToastViewport({
 }
 
 // src/client/TroubleshootView.tsx
-var import_react39 = require("react");
-var import_jsx_runtime37 = require("react/jsx-runtime");
+var import_react40 = require("react");
+var import_jsx_runtime38 = require("react/jsx-runtime");
 function statusTone(status) {
   if (status === "ok") return "success";
   if (status === "warn") return "warn";
@@ -59110,11 +61637,11 @@ function TroubleshootView({
   onBack,
   onFixed
 }) {
-  const [report, setReport] = (0, import_react39.useState)(null);
-  const [checking, setChecking] = (0, import_react39.useState)(true);
-  const [fixing, setFixing] = (0, import_react39.useState)(false);
-  const [showTechDetails, setShowTechDetails] = (0, import_react39.useState)(false);
-  const setNotice = (0, import_react39.useCallback)(
+  const [report, setReport] = (0, import_react40.useState)(null);
+  const [checking, setChecking] = (0, import_react40.useState)(true);
+  const [fixing, setFixing] = (0, import_react40.useState)(false);
+  const [showTechDetails, setShowTechDetails] = (0, import_react40.useState)(false);
+  const setNotice = (0, import_react40.useCallback)(
     (next) => {
       if (next && next.text.trim()) {
         onNotify?.(next.kind, next.text);
@@ -59122,7 +61649,7 @@ function TroubleshootView({
     },
     [onNotify]
   );
-  const runCheck = (0, import_react39.useCallback)(async () => {
+  const runCheck = (0, import_react40.useCallback)(async () => {
     setChecking(true);
     try {
       const next = await api.runDiagnostics();
@@ -59134,7 +61661,7 @@ function TroubleshootView({
       setChecking(false);
     }
   }, [api, t]);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     void runCheck();
   }, [runCheck]);
   const handleAutoFix = async (checkIds) => {
@@ -59159,26 +61686,26 @@ function TroubleshootView({
   const hasFixableIssue = Boolean(
     report?.checks.some((c) => c.status !== "ok" && c.fixable)
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-view", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "dsh-app-center-topbar-left", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("nav", { className: "dsh-app-center-breadcrumb", "aria-label": "Breadcrumb", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-view", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("header", { className: "dsh-app-center-topbar", "data-window-drag": "", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "dsh-app-center-topbar-left", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("nav", { className: "dsh-app-center-breadcrumb", "aria-label": "Breadcrumb", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
           "button",
           {
             type: "button",
             className: "dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm",
             onClick: onBack,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(ArrowLeftIcon, { size: 13 }),
-              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: t("backToList") })
+              /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(ArrowLeftIcon, { size: 13 }),
+              /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { children: t("backToList") })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "dsh-app-center-breadcrumb-sep", "aria-hidden": "true", children: "/" }),
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("h1", { className: "dsh-app-center-breadcrumb-current", style: { margin: 0, fontSize: "inherit" }, children: t("troubleshootTitle") })
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { className: "dsh-app-center-breadcrumb-sep", "aria-hidden": "true", children: "/" }),
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("h1", { className: "dsh-app-center-breadcrumb-current", style: { margin: 0, fontSize: "inherit" }, children: t("troubleshootTitle") })
       ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-topbar-right", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-topbar-right", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
           "button",
           {
             type: "button",
@@ -59186,12 +61713,12 @@ function TroubleshootView({
             disabled: checking || fixing,
             onClick: () => void runCheck(),
             children: [
-              checking ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(RefreshIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: checking ? t("troubleshootChecking") : t("troubleshootRecheck") })
+              checking ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(RefreshIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { children: checking ? t("troubleshootChecking") : t("troubleshootRecheck") })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
           "button",
           {
             type: "button",
@@ -59199,26 +61726,26 @@ function TroubleshootView({
             disabled: checking || fixing || !report,
             onClick: () => void handleAutoFix(),
             children: [
-              fixing ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(CheckIcon, { size: 12 }),
-              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: fixing ? t("troubleshootFixing") : t("troubleshootAutoFixAll") })
+              fixing ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(CheckIcon, { size: 12 }),
+              /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { children: fixing ? t("troubleshootFixing") : t("troubleshootAutoFixAll") })
             ]
           }
         )
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "dsh-app-center-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-container-settings dsh-app-center-settings", children: [
-      initialError && /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-tray-inner", style: { padding: "14px 16px" }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-chip-row", style: { marginBottom: "6px" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(ShieldAlertIcon, { size: 14 }),
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("strong", { children: t("troubleshootIncomingTitle") }),
-          fromAppId && /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { className: "dsh-app-center-pill", children: fromAppId })
+    /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "dsh-app-center-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-container-settings dsh-app-center-settings", children: [
+      initialError && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "dsh-app-center-tray", children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-tray-inner", style: { padding: "14px 16px" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-chip-row", style: { marginBottom: "6px" }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(ShieldAlertIcon, { size: 14 }),
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("strong", { children: t("troubleshootIncomingTitle") }),
+          fromAppId && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { className: "dsh-app-center-pill", children: fromAppId })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("p", { style: { margin: 0, fontSize: "12.5px", opacity: 0.85 }, children: initialError })
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("p", { style: { margin: 0, fontSize: "12.5px", opacity: 0.85 }, children: initialError })
       ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-settings-group-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("h2", { className: "dsh-app-center-settings-label", children: report ? report.overall === "ok" ? t("troubleshootOverallOk") : t("troubleshootOverallAttention") : t("troubleshootChecking") }),
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("section", { className: "dsh-app-center-settings-group", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-settings-group-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("h2", { className: "dsh-app-center-settings-label", children: report ? report.overall === "ok" ? t("troubleshootOverallOk") : t("troubleshootOverallAttention") : t("troubleshootChecking") }),
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
             "button",
             {
               type: "button",
@@ -59228,17 +61755,17 @@ function TroubleshootView({
             }
           )
         ] }),
-        checking && !report ? /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-loading-state", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(QuietSpinner, { size: 16 }),
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: t("troubleshootChecking") })
-        ] }) : report ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "dsh-app-center-settings-card", children: report.checks.map((item) => /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "dsh-app-center-settings-row-title", children: item.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: item.summary }),
-            showTechDetails && item.detail && /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", style: { marginTop: "4px" }, children: item.detail })
+        checking && !report ? /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-loading-state", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(QuietSpinner, { size: 16 }),
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { children: t("troubleshootChecking") })
+        ] }) : report ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "dsh-app-center-settings-card", children: report.checks.map((item) => /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "dsh-app-center-settings-row-title", children: item.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: item.summary }),
+            showTechDetails && item.detail && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { className: "dsh-app-center-settings-row-desc dsh-app-center-mono", style: { marginTop: "4px" }, children: item.detail })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
-            item.status !== "ok" && item.fixable && /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "dsh-app-center-chip-row", children: [
+            item.status !== "ok" && item.fixable && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
               "button",
               {
                 type: "button",
@@ -59248,13 +61775,13 @@ function TroubleshootView({
                 children: t("troubleshootFixOne")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
               "span",
               {
                 className: "dsh-app-center-status-inline",
                 "data-tone": statusTone(item.status),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
                     "span",
                     {
                       className: "dsh-app-center-dot",
@@ -59262,20 +61789,20 @@ function TroubleshootView({
                       "aria-hidden": "true"
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: item.status === "ok" ? t("troubleshootStatusOk") : item.status === "warn" ? t("troubleshootStatusWarn") : t("troubleshootStatusError") })
+                  /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("span", { children: item.status === "ok" ? t("troubleshootStatusOk") : item.status === "warn" ? t("troubleshootStatusWarn") : t("troubleshootStatusError") })
                 ]
               }
             )
           ] })
         ] }, item.id)) }) : null,
-        report && !hasFixableIssue && report.overall === "ok" && /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("p", { className: "dsh-app-center-settings-row-desc", style: { marginTop: "8px" }, children: t("troubleshootAllGoodHint") })
+        report && !hasFixableIssue && report.overall === "ok" && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("p", { className: "dsh-app-center-settings-row-desc", style: { marginTop: "8px" }, children: t("troubleshootAllGoodHint") })
       ] })
     ] }) })
   ] });
 }
 
 // src/client/AppCenterPage.tsx
-var import_jsx_runtime38 = require("react/jsx-runtime");
+var import_jsx_runtime39 = require("react/jsx-runtime");
 function deriveDraftName(idea, fallback) {
   const cleaned = idea.trim().replace(/\s+/g, " ");
   if (!cleaned) return fallback;
@@ -59293,7 +61820,7 @@ function AppCenterPage({
   sessionBridge,
   askInterceptor
 }) {
-  const t = (0, import_react40.useCallback)(
+  const t = (0, import_react41.useCallback)(
     (key, params) => slotT(key, params),
     [slotT]
   );
@@ -59327,23 +61854,23 @@ function AppCenterPage({
   const installModalOpen = useStore((s) => s.installModalOpen);
   const editingApp = useStore((s) => s.editingApp);
   const toasts = useStore((s) => s.toasts);
-  const notify = (0, import_react40.useCallback)(
+  const notify = (0, import_react41.useCallback)(
     (kind, text) => {
       actions.pushToast(kind, text);
     },
     [actions]
   );
-  const [onboardingSubmitting, setOnboardingSubmitting] = (0, import_react40.useState)(false);
-  const [onboardingError, setOnboardingError] = (0, import_react40.useState)(null);
-  const headingRef = (0, import_react40.useRef)(null);
-  const focusHeadingRef = (0, import_react40.useRef)(false);
-  const headingId = (0, import_react40.useId)();
-  (0, import_react40.useEffect)(() => {
+  const [onboardingSubmitting, setOnboardingSubmitting] = (0, import_react41.useState)(false);
+  const [onboardingError, setOnboardingError] = (0, import_react41.useState)(null);
+  const headingRef = (0, import_react41.useRef)(null);
+  const focusHeadingRef = (0, import_react41.useRef)(false);
+  const headingId = (0, import_react41.useId)();
+  (0, import_react41.useEffect)(() => {
     if (!hydrated) {
       void api.refreshState(false);
     }
   }, [api, hydrated]);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     if (!pendingNav || typeof pendingNav.view !== "string") return;
     actions.setPendingNav(null);
     void api.consumePendingNav().catch(() => {
@@ -59369,13 +61896,13 @@ function AppCenterPage({
     }
   }, [pendingNav, apps, actions, api]);
   const needsOnboarding = reopenedOnboarding || mode === null || onboardingCompletedVersion < currentOnboardingVersion;
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     if (!needsOnboarding && focusHeadingRef.current && headingRef.current !== null) {
       focusHeadingRef.current = false;
       headingRef.current.focus();
     }
   }, [needsOnboarding]);
-  const chooseMode = (0, import_react40.useCallback)(
+  const chooseMode = (0, import_react41.useCallback)(
     (next) => {
       const hadMode = mode !== null;
       const saved = writeStoredMode(next);
@@ -59396,7 +61923,7 @@ function AppCenterPage({
     },
     [api, actions, mode, t]
   );
-  const handleCompleteOnboarding = (0, import_react40.useCallback)(
+  const handleCompleteOnboarding = (0, import_react41.useCallback)(
     async (payload) => {
       setOnboardingSubmitting(true);
       setOnboardingError(null);
@@ -59425,7 +61952,7 @@ function AppCenterPage({
     },
     [api, actions, currentOnboardingVersion, t]
   );
-  const handleStartHubChat = (0, import_react40.useCallback)(
+  const handleStartHubChat = (0, import_react41.useCallback)(
     async (payload) => {
       const effectiveMode = mode ?? "ordinary";
       try {
@@ -59454,7 +61981,7 @@ function AppCenterPage({
     },
     [api, actions, mode, t]
   );
-  const handleInstallBuiltin = (0, import_react40.useCallback)(
+  const handleInstallBuiltin = (0, import_react41.useCallback)(
     async (item, overwrite = false) => {
       try {
         const res = await api.installBuiltinApp({
@@ -59482,10 +62009,10 @@ function AppCenterPage({
     },
     [api, actions, t]
   );
-  const handleAppCreatedSilentRefresh = (0, import_react40.useCallback)(() => {
+  const handleAppCreatedSilentRefresh = (0, import_react41.useCallback)(() => {
     void api.refreshState(true);
   }, [api]);
-  const handleOpenHubWorkspace = (0, import_react40.useCallback)(
+  const handleOpenHubWorkspace = (0, import_react41.useCallback)(
     (opts) => {
       actions.setView({
         kind: "create",
@@ -59495,7 +62022,11 @@ function AppCenterPage({
     },
     [actions]
   );
-  const handleResumeBuild = (0, import_react40.useCallback)(
+  const handleGenerateSmartRecommendations = (0, import_react41.useCallback)(
+    (input2) => api.generateSmartRecommendations(input2),
+    [api]
+  );
+  const handleResumeBuild = (0, import_react41.useCallback)(
     (build) => {
       actions.setView({
         kind: "create",
@@ -59507,7 +62038,7 @@ function AppCenterPage({
     },
     [actions]
   );
-  const handleOpenBuildSession = (0, import_react40.useCallback)(
+  const handleOpenBuildSession = (0, import_react41.useCallback)(
     (appId, appName, sessionId, initialPrompt) => {
       actions.setView({
         kind: "create",
@@ -59519,7 +62050,7 @@ function AppCenterPage({
     },
     [actions]
   );
-  const handleLaunchApp = (0, import_react40.useCallback)(
+  const handleLaunchApp = (0, import_react41.useCallback)(
     async (app) => {
       try {
         await api.launchApp(app.id);
@@ -59532,7 +62063,7 @@ function AppCenterPage({
     },
     [api, actions, t]
   );
-  const handleOpenSidebarApp = (0, import_react40.useCallback)(
+  const handleOpenSidebarApp = (0, import_react41.useCallback)(
     (app) => {
       const ok = api.selectSidebarApp(app.id);
       if (!ok) {
@@ -59543,7 +62074,7 @@ function AppCenterPage({
     },
     [api]
   );
-  const handleOpenFloatingApp = (0, import_react40.useCallback)(
+  const handleOpenFloatingApp = (0, import_react41.useCallback)(
     async (app) => {
       try {
         await api.openAppFloating({ appId: app.id });
@@ -59555,7 +62086,7 @@ function AppCenterPage({
     },
     [api, actions, t]
   );
-  const handleOpenSmartApp = (0, import_react40.useCallback)(
+  const handleOpenSmartApp = (0, import_react41.useCallback)(
     (app) => {
       if (app.displayMode === "floating") {
         void handleOpenFloatingApp(app);
@@ -59567,7 +62098,7 @@ function AppCenterPage({
     },
     [handleOpenFloatingApp, handleOpenSidebarApp, handleLaunchApp]
   );
-  const handleQuitApp = (0, import_react40.useCallback)(
+  const handleQuitApp = (0, import_react41.useCallback)(
     async (app) => {
       try {
         await api.quitApp(app.id);
@@ -59580,7 +62111,7 @@ function AppCenterPage({
     },
     [api, actions, t]
   );
-  const handleIterateApp = (0, import_react40.useCallback)(
+  const handleIterateApp = (0, import_react41.useCallback)(
     (app) => {
       actions.setView({
         kind: "create",
@@ -59589,7 +62120,7 @@ function AppCenterPage({
     },
     [actions]
   );
-  const handleResolveApproval = (0, import_react40.useCallback)(
+  const handleResolveApproval = (0, import_react41.useCallback)(
     async (approvalId, decision) => {
       try {
         await api.resolveApproval({ approvalId, decision });
@@ -59605,15 +62136,15 @@ function AppCenterPage({
   const onboardingHeadingId = `${headingId}-onboarding`;
   if (needsOnboarding) {
     const isUpgrade = !reopenedOnboarding && (mode !== null || onboardingCompletedVersion > 0 && onboardingCompletedVersion < currentOnboardingVersion);
-    return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
       "section",
       {
         className: "dsh-app-center-page",
         "data-app-center": "onboarding",
         "aria-labelledby": onboardingHeadingId,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("style", { children: CSS }),
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("style", { children: CSS }),
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
             Onboarding,
             {
               t,
@@ -59631,7 +62162,7 @@ function AppCenterPage({
               onComplete: handleCompleteOnboarding
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
             ToastViewport,
             {
               toasts,
@@ -59643,15 +62174,15 @@ function AppCenterPage({
       }
     );
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
     "section",
     {
       className: "dsh-app-center-page",
       "data-app-center": view.kind,
       "aria-labelledby": view.kind === "list" ? headingId : void 0,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("style", { children: CSS }),
-        view.kind === "list" && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("style", { children: CSS }),
+        view.kind === "list" && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           AppList,
           {
             modelBridge,
@@ -59675,6 +62206,7 @@ function AppCenterPage({
             },
             onOpenInstallModal: () => actions.setInstallModalOpen(true),
             onOpenHubWorkspace: handleOpenHubWorkspace,
+            onGenerateSmartRecommendations: handleGenerateSmartRecommendations,
             onStartHubChat: handleStartHubChat,
             onInstallBuiltin: handleInstallBuiltin,
             onResumeBuild: handleResumeBuild,
@@ -59688,7 +62220,7 @@ function AppCenterPage({
             onResolveApproval: handleResolveApproval
           }
         ),
-        view.kind === "settings" && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        view.kind === "settings" && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           SettingsView,
           {
             api,
@@ -59731,7 +62263,7 @@ function AppCenterPage({
             onDefaultCuaPolicyUpdated: (nextPolicy) => actions.setDefaultCuaPolicy(nextPolicy)
           }
         ),
-        view.kind === "troubleshoot" && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        view.kind === "troubleshoot" && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           TroubleshootView,
           {
             api,
@@ -59748,7 +62280,7 @@ function AppCenterPage({
             }
           }
         ),
-        view.kind === "detail" && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        view.kind === "detail" && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           AppDetail,
           {
             api,
@@ -59781,7 +62313,7 @@ function AppCenterPage({
             onOpenBuildSession: handleOpenBuildSession
           }
         ),
-        view.kind === "create" && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        view.kind === "create" && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           CreateStudio,
           {
             api,
@@ -59821,7 +62353,7 @@ function AppCenterPage({
             onAppCreated: handleAppCreatedSilentRefresh
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           InstallAppModal,
           {
             api,
@@ -59836,7 +62368,7 @@ function AppCenterPage({
             }
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           EditAppModal,
           {
             api,
@@ -59854,7 +62386,7 @@ function AppCenterPage({
             }
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
           ToastViewport,
           {
             toasts,
@@ -59879,8 +62411,9 @@ var APP_CENTER_MAIN_CHILDREN = {
 };
 
 // src/client/EmbeddedAppView.tsx
-var import_react41 = require("react");
-var import_jsx_runtime39 = require("react/jsx-runtime");
+var import_react42 = require("react");
+var import_react_dom9 = require("react-dom");
+var import_jsx_runtime40 = require("react/jsx-runtime");
 var IFRAME_SCREENSHOT_TIMEOUT_MS = 1800;
 var DEFAULT_UNIFIED_TOPBAR_HEIGHT = 44;
 var NOOP_SUBSCRIBE4 = () => () => {
@@ -59907,11 +62440,37 @@ function detectCurrentDshTheme() {
   }
   return "light";
 }
-function estimateHostClusterWidth(hasFloating, hasUpgradePill) {
-  let width = 136;
-  if (hasFloating) width += 28;
+function estimateHostClusterWidth(_hasFloating, hasUpgradePill) {
+  let width = 76;
   if (hasUpgradePill) width += 126;
   return width;
+}
+function measureHostLeftTrafficInset(shellEl, iframeEl) {
+  if (typeof window === "undefined" || typeof document === "undefined") return 0;
+  const isMac = document.documentElement.dataset.platform === "darwin" || /mac/i.test(navigator.platform || navigator.userAgent || "");
+  if (!isMac) return 0;
+  const target = iframeEl ?? shellEl;
+  if (!target) return 0;
+  const rect = target.getBoundingClientRect();
+  if (rect.width <= 0 || rect.top >= 44) return 0;
+  if (rect.left >= 120) return 0;
+  let reservedRight = 84;
+  try {
+    const candidates = document.querySelectorAll(
+      'button, [role="button"]'
+    );
+    for (let i = 0; i < candidates.length; i += 1) {
+      const btn = candidates[i];
+      if (shellEl && shellEl.contains(btn)) continue;
+      const r = btn.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (r.top < 44 && r.bottom > 0 && r.left >= 0 && r.left < 160 && r.right <= 200) {
+        reservedRight = Math.max(reservedRight, Math.ceil(r.right + 10));
+      }
+    }
+  } catch {
+  }
+  return Math.max(0, Math.ceil(reservedRight - rect.left));
 }
 function EmbeddedAppView({
   api,
@@ -59924,20 +62483,27 @@ function EmbeddedAppView({
   subscribeStore,
   onboardingRequired: onboardingRequiredProp
 }) {
-  const iframeRef = (0, import_react41.useRef)(null);
-  const hostClusterRef = (0, import_react41.useRef)(null);
-  const [reloadNonce, setReloadNonce] = (0, import_react41.useState)(0);
-  const [launchingStandalone, setLaunchingStandalone] = (0, import_react41.useState)(false);
-  const [openingFloating, setOpeningFloating] = (0, import_react41.useState)(false);
-  const [startingUpgrade, setStartingUpgrade] = (0, import_react41.useState)(false);
-  const [hasFloatingRuntime, setHasFloatingRuntime] = (0, import_react41.useState)(
+  const shellRef = (0, import_react42.useRef)(null);
+  const iframeRef = (0, import_react42.useRef)(null);
+  const hostClusterRef = (0, import_react42.useRef)(null);
+  const moreMenuRef = (0, import_react42.useRef)(null);
+  const moreBtnRef = (0, import_react42.useRef)(null);
+  const morePopoverRef = (0, import_react42.useRef)(null);
+  const [moreMenuOpen, setMoreMenuOpen] = (0, import_react42.useState)(false);
+  const [moreMenuStyle, setMoreMenuStyle] = (0, import_react42.useState)(null);
+  const [reloadNonce, setReloadNonce] = (0, import_react42.useState)(0);
+  const [launchingStandalone, setLaunchingStandalone] = (0, import_react42.useState)(false);
+  const [openingFloating, setOpeningFloating] = (0, import_react42.useState)(false);
+  const [startingUpgrade, setStartingUpgrade] = (0, import_react42.useState)(false);
+  const [hasFloatingRuntime, setHasFloatingRuntime] = (0, import_react42.useState)(
     app.formFactor === "floating"
   );
-  const [iframeDeclaredUnified, setIframeDeclaredUnified] = (0, import_react41.useState)(false);
-  const [unifiedTopbarHeight, setUnifiedTopbarHeight] = (0, import_react41.useState)(DEFAULT_UNIFIED_TOPBAR_HEIGHT);
-  const [measuredHostInset, setMeasuredHostInset] = (0, import_react41.useState)(null);
+  const [iframeDeclaredUnified, setIframeDeclaredUnified] = (0, import_react42.useState)(false);
+  const [unifiedTopbarHeight, setUnifiedTopbarHeight] = (0, import_react42.useState)(DEFAULT_UNIFIED_TOPBAR_HEIGHT);
+  const [measuredHostInset, setMeasuredHostInset] = (0, import_react42.useState)(null);
+  const [measuredLeftInset, setMeasuredLeftInset] = (0, import_react42.useState)(0);
   const { toasts, pushToast, dismissToast } = useLocalToasts();
-  const setNotice = (0, import_react41.useCallback)(
+  const setNotice = (0, import_react42.useCallback)(
     (next) => {
       if (next && next.text.trim()) {
         pushToast(next.kind, next.text);
@@ -59945,21 +62511,21 @@ function EmbeddedAppView({
     },
     [pushToast]
   );
-  const liveOnboardingRequired = (0, import_react41.useSyncExternalStore)(
+  const liveOnboardingRequired = (0, import_react42.useSyncExternalStore)(
     subscribeStore ?? NOOP_SUBSCRIBE4,
     () => getOnboardingRequired ? getOnboardingRequired() : false,
     () => false
   );
   const onboardingRequired = onboardingRequiredProp ?? liveOnboardingRequired;
-  const [quickEditOpen, setQuickEditOpen] = (0, import_react41.useState)(false);
-  const [quickEditCapturing, setQuickEditCapturing] = (0, import_react41.useState)(false);
-  const [quickEditScreenshot, setQuickEditScreenshot] = (0, import_react41.useState)(void 0);
-  const [quickEditSubmitting, setQuickEditSubmitting] = (0, import_react41.useState)(false);
-  const [quickEditError, setQuickEditError] = (0, import_react41.useState)(null);
-  const [activeBuildSessionId, setActiveBuildSessionId] = (0, import_react41.useState)(null);
-  const [activeBuildRunning, setActiveBuildRunning] = (0, import_react41.useState)(false);
-  const prevBuildRunningRef = (0, import_react41.useRef)(false);
-  const locale = (0, import_react41.useMemo)(
+  const [quickEditOpen, setQuickEditOpen] = (0, import_react42.useState)(false);
+  const [quickEditCapturing, setQuickEditCapturing] = (0, import_react42.useState)(false);
+  const [quickEditScreenshot, setQuickEditScreenshot] = (0, import_react42.useState)(void 0);
+  const [quickEditSubmitting, setQuickEditSubmitting] = (0, import_react42.useState)(false);
+  const [quickEditError, setQuickEditError] = (0, import_react42.useState)(null);
+  const [activeBuildSessionId, setActiveBuildSessionId] = (0, import_react42.useState)(null);
+  const [activeBuildRunning, setActiveBuildRunning] = (0, import_react42.useState)(false);
+  const prevBuildRunningRef = (0, import_react42.useRef)(false);
+  const locale = (0, import_react42.useMemo)(
     () => t("cancel") === "Cancel" ? "en" : "zh",
     [t]
   );
@@ -59971,12 +62537,89 @@ function EmbeddedAppView({
     Boolean(pendingUpgrade)
   );
   const effectiveHostInset = unifiedTopbar ? measuredHostInset ?? estimatedHostInset : 0;
-  (0, import_react41.useEffect)(() => {
+  (0, import_react42.useEffect)(() => {
+    setMoreMenuOpen(false);
     setIframeDeclaredUnified(false);
     setUnifiedTopbarHeight(DEFAULT_UNIFIED_TOPBAR_HEIGHT);
     setMeasuredHostInset(null);
   }, [app.id]);
-  (0, import_react41.useEffect)(() => {
+  const updateMoreMenuPosition = (0, import_react42.useCallback)(() => {
+    const btn = moreBtnRef.current;
+    if (!btn || typeof window === "undefined") return;
+    const rect = btn.getBoundingClientRect();
+    const margin = 8;
+    const gap = 6;
+    const vw = Math.max(200, Math.round(window.innerWidth));
+    const vh = Math.max(160, Math.round(window.innerHeight));
+    const menuWidth = Math.min(220, vw - margin * 2);
+    const preferredLeft = rect.right - menuWidth;
+    const left = Math.round(Math.max(margin, Math.min(preferredLeft, vw - menuWidth - margin)));
+    const spaceBelow = vh - rect.bottom - margin - gap;
+    const spaceAbove = rect.top - margin - gap;
+    const flipAbove = spaceBelow < 160 && spaceAbove > spaceBelow;
+    if (flipAbove) {
+      const bottom = Math.round(vh - rect.top + gap);
+      const maxHeight = Math.max(96, Math.min(320, vh - bottom - margin));
+      setMoreMenuStyle({
+        position: "fixed",
+        left: `${left}px`,
+        right: "auto",
+        top: "auto",
+        bottom: `${bottom}px`,
+        minWidth: `${menuWidth}px`,
+        maxHeight: `${maxHeight}px`
+      });
+    } else {
+      const top = Math.round(Math.max(margin, rect.bottom + gap));
+      const maxHeight = Math.max(96, Math.min(320, vh - top - margin));
+      setMoreMenuStyle({
+        position: "fixed",
+        left: `${left}px`,
+        right: "auto",
+        top: `${top}px`,
+        bottom: "auto",
+        minWidth: `${menuWidth}px`,
+        maxHeight: `${maxHeight}px`
+      });
+    }
+  }, []);
+  (0, import_react42.useLayoutEffect)(() => {
+    if (!moreMenuOpen) {
+      setMoreMenuStyle(null);
+      return void 0;
+    }
+    updateMoreMenuPosition();
+    const onReflow = () => updateMoreMenuPosition();
+    window.addEventListener("resize", onReflow);
+    window.addEventListener("scroll", onReflow, true);
+    return () => {
+      window.removeEventListener("resize", onReflow);
+      window.removeEventListener("scroll", onReflow, true);
+    };
+  }, [moreMenuOpen, updateMoreMenuPosition]);
+  (0, import_react42.useEffect)(() => {
+    if (!moreMenuOpen) return void 0;
+    const onPointerDown = (ev) => {
+      const target = ev.target;
+      if (!target) return;
+      if (moreMenuRef.current?.contains(target)) return;
+      if (morePopoverRef.current?.contains(target)) return;
+      setMoreMenuOpen(false);
+    };
+    const onKeyDown = (ev) => {
+      if (ev.key === "Escape") setMoreMenuOpen(false);
+    };
+    const onBlur = () => setMoreMenuOpen(false);
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [moreMenuOpen]);
+  (0, import_react42.useEffect)(() => {
     let cancelled = false;
     setHasFloatingRuntime(app.formFactor === "floating");
     void api.getApp(app.id).then((detail) => {
@@ -59989,12 +62632,13 @@ function EmbeddedAppView({
       cancelled = true;
     };
   }, [api, app.id, app.formFactor]);
-  const syncIframeHostState = (0, import_react41.useCallback)(() => {
+  const syncIframeHostState = (0, import_react42.useCallback)(() => {
     const iframe = iframeRef.current;
     const win = iframe?.contentWindow;
     if (!win) return;
     const theme = detectCurrentDshTheme();
-    const inset = unifiedTopbar ? effectiveHostInset : 0;
+    const rightInset = unifiedTopbar ? effectiveHostInset : 0;
+    const leftInset = unifiedTopbar ? measuredLeftInset : 0;
     try {
       const docEl = iframe?.contentDocument?.documentElement;
       if (docEl) {
@@ -60002,9 +62646,12 @@ function EmbeddedAppView({
         if (unifiedTopbar) {
           docEl.dataset.dshUnifiedTopbar = "1";
           docEl.style.setProperty("--dsh-topbar-height", `${unifiedTopbarHeight}px`);
-          docEl.style.setProperty("--dsh-host-right-inset", `${inset}px`);
+          docEl.style.setProperty("--dsh-host-left-inset", `${leftInset}px`);
+          docEl.style.setProperty("--dsh-safe-top-left", `${leftInset}px`);
+          docEl.style.setProperty("--dsh-host-right-inset", `${rightInset}px`);
         } else {
           delete docEl.dataset.dshUnifiedTopbar;
+          docEl.style.setProperty("--dsh-host-left-inset", "0px");
           docEl.style.setProperty("--dsh-host-right-inset", "0px");
         }
       }
@@ -60017,18 +62664,19 @@ function EmbeddedAppView({
           embedded: true,
           unifiedTopbar,
           topbarHeight: unifiedTopbarHeight,
-          hostRightInset: inset
+          hostLeftInset: leftInset,
+          hostRightInset: rightInset
         },
         "*"
       );
       win.postMessage({ type: "dsh-theme", theme }, "*");
     } catch {
     }
-  }, [unifiedTopbar, unifiedTopbarHeight, effectiveHostInset]);
-  (0, import_react41.useEffect)(() => {
+  }, [unifiedTopbar, unifiedTopbarHeight, effectiveHostInset, measuredLeftInset]);
+  (0, import_react42.useEffect)(() => {
     syncIframeHostState();
   }, [syncIframeHostState]);
-  (0, import_react41.useEffect)(() => {
+  (0, import_react42.useEffect)(() => {
     if (typeof window === "undefined") return void 0;
     const onMessage = (event) => {
       const win = iframeRef.current?.contentWindow;
@@ -60046,7 +62694,31 @@ function EmbeddedAppView({
       window.removeEventListener("message", onMessage);
     };
   }, []);
-  (0, import_react41.useEffect)(() => {
+  (0, import_react42.useEffect)(() => {
+    if (!unifiedTopbar) {
+      setMeasuredLeftInset(0);
+      return void 0;
+    }
+    const updateLeftInset = () => {
+      const next = measureHostLeftTrafficInset(shellRef.current, iframeRef.current);
+      setMeasuredLeftInset((prev) => prev === next ? prev : next);
+    };
+    updateLeftInset();
+    let ro = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(updateLeftInset);
+      if (shellRef.current) ro.observe(shellRef.current);
+      if (iframeRef.current) ro.observe(iframeRef.current);
+    }
+    window.addEventListener("resize", updateLeftInset);
+    const raf = typeof requestAnimationFrame !== "undefined" ? requestAnimationFrame(updateLeftInset) : 0;
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", updateLeftInset);
+      if (raf && typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(raf);
+    };
+  }, [unifiedTopbar, app.id, reloadNonce]);
+  (0, import_react42.useEffect)(() => {
     if (!unifiedTopbar) {
       setMeasuredHostInset(null);
       return void 0;
@@ -60068,7 +62740,7 @@ function EmbeddedAppView({
       observer.disconnect();
     };
   }, [unifiedTopbar, hasFloatingRuntime, pendingUpgrade]);
-  (0, import_react41.useEffect)(() => {
+  (0, import_react42.useEffect)(() => {
     if (typeof document === "undefined") return void 0;
     const observer = new MutationObserver(() => {
       syncIframeHostState();
@@ -60085,7 +62757,7 @@ function EmbeddedAppView({
       mql?.removeEventListener?.("change", onMediaChange);
     };
   }, [syncIframeHostState]);
-  (0, import_react41.useEffect)(() => {
+  (0, import_react42.useEffect)(() => {
     if (!activeBuildSessionId) return void 0;
     let disposed = false;
     let timer;
@@ -60123,7 +62795,7 @@ function EmbeddedAppView({
       if (timer !== void 0) window.clearTimeout(timer);
     };
   }, [api, activeBuildSessionId, setNotice, t]);
-  const captureIframeScreenshot = (0, import_react41.useCallback)(async () => {
+  const captureIframeScreenshot = (0, import_react42.useCallback)(async () => {
     const win = iframeRef.current?.contentWindow;
     if (!win || typeof window === "undefined") return void 0;
     const requestId = `qe-cap-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -60291,12 +62963,12 @@ function EmbeddedAppView({
       setQuickEditSubmitting(false);
     }
   };
-  const transcribeOverride = (0, import_react41.useCallback)(
+  const transcribeOverride = (0, import_react42.useCallback)(
     (wavBase64) => speechBridge.transcribeAudio(wavBase64),
     [speechBridge]
   );
   const iconUrl = resolveAppIconUrl(app);
-  const initialQueryInsetRef = (0, import_react41.useRef)({
+  const initialQueryInsetRef = (0, import_react42.useRef)({
     key: "",
     inset: estimatedHostInset
   });
@@ -60307,14 +62979,15 @@ function EmbeddedAppView({
       inset: estimatedHostInset
     };
   }
-  const iframeSrc = (0, import_react41.useMemo)(() => {
+  const iframeSrc = (0, import_react42.useMemo)(() => {
     if (!app.embedUrl) return null;
     const sep = app.embedUrl.includes("?") ? "&" : "?";
-    const params = supportsUnifiedByDefault ? `embedded=1&unifiedTopbar=1&topbarHeight=${DEFAULT_UNIFIED_TOPBAR_HEIGHT}&hostRightInset=${initialQueryInsetRef.current.inset}&_r=${reloadNonce}` : `embedded=1&_r=${reloadNonce}`;
+    const initialLeft = measureHostLeftTrafficInset(shellRef.current, iframeRef.current);
+    const params = supportsUnifiedByDefault ? `embedded=1&unifiedTopbar=1&topbarHeight=${DEFAULT_UNIFIED_TOPBAR_HEIGHT}&hostLeftInset=${initialLeft}&hostRightInset=${initialQueryInsetRef.current.inset}&_r=${reloadNonce}` : `embedded=1&_r=${reloadNonce}`;
     return `${app.embedUrl}${sep}${params}`;
   }, [app.embedUrl, reloadNonce, supportsUnifiedByDefault]);
-  const hostActionButtons = /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-    pendingUpgrade && !onboardingRequired && /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+  const hostActionButtons = /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+    pendingUpgrade && !onboardingRequired && /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
       "button",
       {
         type: "button",
@@ -60325,12 +62998,12 @@ function EmbeddedAppView({
         }),
         onClick: () => void handleSmoothUpgrade(),
         children: [
-          startingUpgrade ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(QuietSpinner, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(ArrowUpCircleIcon, { size: 12 }),
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { children: t("embeddedUpgradePill") })
+          startingUpgrade ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(QuietSpinner, { size: 11 }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(ArrowUpCircleIcon, { size: 12 }),
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: t("embeddedUpgradePill") })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
       "button",
       {
         type: "button",
@@ -60339,98 +63012,157 @@ function EmbeddedAppView({
         "data-active": quickEditOpen || activeBuildRunning ? "true" : void 0,
         "aria-label": t("embeddedQuickEdit"),
         title: t("embeddedQuickEdit"),
-        onClick: () => void handleQuickEditButtonClick(),
+        onClick: () => {
+          setMoreMenuOpen(false);
+          void handleQuickEditButtonClick();
+        },
         children: [
-          quickEditCapturing ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(WandIcon, { size: 13 }),
-          activeBuildRunning && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { className: "dsh-app-center-embed-run-dot", "aria-hidden": "true" })
+          quickEditCapturing ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(WandIcon, { size: 13 }),
+          activeBuildRunning && /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { className: "dsh-app-center-embed-run-dot", "aria-hidden": "true" })
         ]
       }
     ),
-    hasFloatingRuntime && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
-      "button",
-      {
-        type: "button",
-        className: "dsh-app-center-embed-icon-btn",
-        disabled: openingFloating || onboardingRequired,
-        "aria-label": t("embeddedFloatingOpen"),
-        title: t("embeddedFloatingOpen"),
-        onClick: () => void handleOpenFloating(),
-        children: openingFloating ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(FloatingPanelIcon, { size: 13 })
-      }
-    ),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
-      "button",
-      {
-        type: "button",
-        className: "dsh-app-center-embed-icon-btn",
-        disabled: onboardingRequired,
-        "aria-label": t("embeddedReload"),
-        title: t("embeddedReload"),
-        onClick: () => setReloadNonce((n) => n + 1),
-        children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(RefreshIcon, { size: 13 })
-      }
-    ),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
-      "button",
-      {
-        type: "button",
-        className: "dsh-app-center-embed-icon-btn",
-        disabled: launchingStandalone || onboardingRequired,
-        "aria-busy": launchingStandalone || void 0,
-        "aria-label": app.displayMode === "both" ? t("openStandaloneApp") : t("switchToBothAndOpen"),
-        title: app.displayMode === "both" ? t("openStandaloneApp") : t("switchToBothAndOpen"),
-        onClick: () => void handleOpenStandalone(),
-        children: launchingStandalone ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(QuietSpinner, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(AppWindowIcon, { size: 13 })
-      }
-    ),
-    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
-      "button",
-      {
-        type: "button",
-        className: "dsh-app-center-embed-icon-btn",
-        "aria-label": t("embeddedSettings"),
-        title: t("embeddedSettings"),
-        onClick: handleOpenSettings,
-        children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(SlidersIcon, { size: 13 })
-      }
-    ),
-    renderSlot?.("app-center.embedded.toolbar", { app })
+    renderSlot?.("app-center.embedded.toolbar", { app }),
+    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-menu-wrap", ref: moreMenuRef, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+        "button",
+        {
+          ref: moreBtnRef,
+          type: "button",
+          className: "dsh-app-center-embed-icon-btn",
+          "data-active": moreMenuOpen ? "true" : void 0,
+          "aria-label": t("moreActions"),
+          title: t("moreActions"),
+          "aria-haspopup": "menu",
+          "aria-expanded": moreMenuOpen,
+          onClick: () => {
+            if (!moreMenuOpen) updateMoreMenuPosition();
+            setMoreMenuOpen((prev) => !prev);
+          },
+          children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(MoreHorizontalIcon, { size: 14 })
+        }
+      ),
+      moreMenuOpen && (() => {
+        const portalTarget = typeof document !== "undefined" ? document.body : null;
+        const menuEl = /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+          "div",
+          {
+            ref: morePopoverRef,
+            className: portalTarget ? "dsh-app-center-popover-menu dsh-app-center-popover-menu-portaled" : "dsh-app-center-popover-menu",
+            style: moreMenuStyle ?? void 0,
+            role: "menu",
+            children: [
+              hasFloatingRuntime && /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  className: "dsh-app-center-menu-item",
+                  disabled: openingFloating || onboardingRequired,
+                  onClick: () => {
+                    setMoreMenuOpen(false);
+                    void handleOpenFloating();
+                  },
+                  children: [
+                    openingFloating ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(QuietSpinner, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(FloatingPanelIcon, { size: 13 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: t("embeddedFloatingOpen") })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  className: "dsh-app-center-menu-item",
+                  disabled: onboardingRequired,
+                  onClick: () => {
+                    setMoreMenuOpen(false);
+                    setReloadNonce((n) => n + 1);
+                  },
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(RefreshIcon, { size: 13 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: t("embeddedReload") })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  className: "dsh-app-center-menu-item",
+                  disabled: launchingStandalone || onboardingRequired,
+                  onClick: () => {
+                    setMoreMenuOpen(false);
+                    void handleOpenStandalone();
+                  },
+                  children: [
+                    launchingStandalone ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(QuietSpinner, { size: 13 }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(AppWindowIcon, { size: 13 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: app.displayMode === "both" ? t("openStandaloneApp") : t("switchToBothAndOpen") })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-menu-sep", role: "separator" }),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  className: "dsh-app-center-menu-item",
+                  onClick: () => {
+                    setMoreMenuOpen(false);
+                    handleOpenSettings();
+                  },
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SlidersIcon, { size: 13 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: t("embeddedSettings") })
+                  ]
+                }
+              )
+            ]
+          }
+        );
+        return portalTarget ? (0, import_react_dom9.createPortal)(menuEl, portalTarget) : menuEl;
+      })()
+    ] })
   ] });
-  return /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
     "section",
     {
+      ref: shellRef,
       className: "dsh-app-center-page dsh-app-center-embed-shell",
       "data-app-center": "embedded",
       "data-unified-topbar": unifiedTopbar ? "true" : void 0,
       "aria-label": app.name,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("style", { children: CSS }),
-        !unifiedTopbar && /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("header", { className: "dsh-app-center-embed-header", "data-window-drag": "", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "dsh-app-center-embed-header-left", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { className: "dsh-app-center-embed-icon", "aria-hidden": "true", children: iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("img", { src: iconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(AppFallbackIcon, { size: 12 }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { className: "dsh-app-center-embed-name", title: app.name, children: app.name })
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("style", { children: CSS }),
+        !unifiedTopbar && /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("header", { className: "dsh-app-center-embed-header", "data-window-drag": "", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-embed-header-left", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { className: "dsh-app-center-embed-icon", "aria-hidden": "true", children: iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("img", { src: iconUrl, alt: "" }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(AppFallbackIcon, { size: 12 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { className: "dsh-app-center-embed-name", title: app.name, children: app.name })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "dsh-app-center-embed-header-right", children: hostActionButtons })
+          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-embed-header-right", children: hostActionButtons })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "dsh-app-center-embed-workspace", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "dsh-app-center-embed-body", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-embed-workspace", children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-embed-body", children: [
           onboardingRequired ? (
             /* Item 6a: Uninitialized App Center Gate */
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "dsh-app-center-embed-gate", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "dsh-app-center-tray dsh-app-center-embed-gate-tray", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-embed-gate-card", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "dsh-app-center-embed-gate-icon", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(SidebarIcon, { size: 22 }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("h2", { className: "dsh-app-center-embed-empty-title", children: t("embeddedInitGateTitle") }),
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("p", { className: "dsh-app-center-embed-empty-desc", children: formatText(t, "embeddedInitGateDesc", { name: app.name }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("div", { className: "dsh-app-center-embed-empty-actions", children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-embed-gate", children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-tray dsh-app-center-embed-gate-tray", children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-tray-inner dsh-app-center-embed-gate-card", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-embed-gate-icon", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SidebarIcon, { size: 22 }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("h2", { className: "dsh-app-center-embed-empty-title", children: t("embeddedInitGateTitle") }),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("p", { className: "dsh-app-center-embed-empty-desc", children: formatText(t, "embeddedInitGateDesc", { name: app.name }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-embed-empty-actions", children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
                 "button",
                 {
                   type: "button",
                   className: "dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-md",
                   onClick: () => api.openOnboarding(),
-                  children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { children: t("embeddedInitGateAction") })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: t("embeddedInitGateAction") })
                 }
               ) })
             ] }) }) })
-          ) : iframeSrc ? /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(import_jsx_runtime39.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+          ) : iframeSrc ? /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(import_jsx_runtime40.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
               "iframe",
               {
                 ref: iframeRef,
@@ -60442,7 +63174,7 @@ function EmbeddedAppView({
               },
               `${app.id}:${reloadNonce}`
             ),
-            unifiedTopbar && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+            unifiedTopbar && /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
               "div",
               {
                 ref: hostClusterRef,
@@ -60451,34 +63183,34 @@ function EmbeddedAppView({
                 children: hostActionButtons
               }
             )
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "dsh-app-center-embed-empty", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("h2", { className: "dsh-app-center-embed-empty-title", children: t("embeddedUnavailableTitle") }),
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("p", { className: "dsh-app-center-embed-empty-desc", children: t("embeddedUnavailableDesc") }),
-            /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)("div", { className: "dsh-app-center-embed-empty-actions", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsxs)(
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-embed-empty", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("h2", { className: "dsh-app-center-embed-empty-title", children: t("embeddedUnavailableTitle") }),
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("p", { className: "dsh-app-center-embed-empty-desc", children: t("embeddedUnavailableDesc") }),
+            /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-embed-empty-actions", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
                 "button",
                 {
                   type: "button",
                   className: "dsh-app-center-button dsh-app-center-button-subtle dsh-app-center-button-sm",
                   onClick: () => setReloadNonce((n) => n + 1),
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(RefreshIcon, { size: 13 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { children: t("refresh") })
+                    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(RefreshIcon, { size: 13 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: t("refresh") })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
                 "button",
                 {
                   type: "button",
                   className: "dsh-app-center-button dsh-app-center-button-primary dsh-app-center-button-sm",
                   onClick: handleOpenTroubleshoot,
-                  children: /* @__PURE__ */ (0, import_jsx_runtime39.jsx)("span", { children: t("embeddedOpenTroubleshoot") })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: t("embeddedOpenTroubleshoot") })
                 }
               )
             ] })
           ] }),
-          !onboardingRequired && /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+          !onboardingRequired && /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
             QuickEditOverlay,
             {
               open: quickEditOpen,
@@ -60501,7 +63233,7 @@ function EmbeddedAppView({
             }
           )
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime39.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
           ToastViewport,
           {
             toasts,
@@ -60515,8 +63247,8 @@ function EmbeddedAppView({
 }
 
 // src/client/SettingsRowEntry.tsx
-var import_react42 = require("react");
-var import_jsx_runtime40 = require("react/jsx-runtime");
+var import_react43 = require("react");
+var import_jsx_runtime41 = require("react/jsx-runtime");
 function SettingsRowEntry({
   view,
   t,
@@ -60527,9 +63259,9 @@ function SettingsRowEntry({
 }) {
   const mode = useStore((s) => s.mode ?? "ordinary");
   const pluginScopes = useStore((s) => s.pluginScopes);
-  const [busyKey, setBusyKey] = (0, import_react42.useState)(null);
+  const [busyKey, setBusyKey] = (0, import_react43.useState)(null);
   if (view === "summary") {
-    return /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { children: t("rowConfigSummary") });
+    return /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { children: t("rowConfigSummary") });
   }
   const handleMode = async (next) => {
     if (next === mode || busyKey !== null) return;
@@ -60549,24 +63281,24 @@ function SettingsRowEntry({
       setBusyKey(null);
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-page dsh-app-center-row-config", "data-app-center": "row-config", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("style", { children: CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("rowConfigModeLabel") }),
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t(
+  return /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-app-center-page dsh-app-center-row-config", "data-app-center": "row-config", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("style", { children: CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-app-center-settings-card", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("rowConfigModeLabel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t(
             mode === "ordinary" ? "onboardingOrdinaryDescription" : "onboardingProfessionalDescription"
           ) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
           "div",
           {
             className: "dsh-app-center-mode-switch",
             role: "group",
             "aria-label": t("rowConfigModeLabel"),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
                 "button",
                 {
                   type: "button",
@@ -60577,7 +63309,7 @@ function SettingsRowEntry({
                   children: t("modeOrdinary")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
                 "button",
                 {
                   type: "button",
@@ -60592,19 +63324,19 @@ function SettingsRowEntry({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopePtcTitle") }),
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("pluginScopePtcDesc") })
+      /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopePtcTitle") }),
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("pluginScopePtcDesc") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
           "div",
           {
             className: "dsh-app-center-mode-switch",
             role: "group",
             "aria-label": t("pluginScopePtcTitle"),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
                 "button",
                 {
                   type: "button",
@@ -60615,7 +63347,7 @@ function SettingsRowEntry({
                   children: t("scopeAppCenterOnly")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
                 "button",
                 {
                   type: "button",
@@ -60630,19 +63362,19 @@ function SettingsRowEntry({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopeAskTitle") }),
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("pluginScopeAskDesc") })
+      /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-app-center-settings-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("div", { className: "dsh-app-center-settings-row-info", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-app-center-settings-row-title", children: t("pluginScopeAskTitle") }),
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-app-center-settings-row-desc", children: t("pluginScopeAskDesc") })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
           "div",
           {
             className: "dsh-app-center-mode-switch",
             role: "group",
             "aria-label": t("pluginScopeAskTitle"),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
                 "button",
                 {
                   type: "button",
@@ -60653,7 +63385,7 @@ function SettingsRowEntry({
                   children: t("scopeAppCenterOnly")
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(
                 "button",
                 {
                   type: "button",
@@ -60669,18 +63401,18 @@ function SettingsRowEntry({
         )
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("div", { className: "dsh-app-center-row-config-foot", children: /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("div", { className: "dsh-app-center-row-config-foot", children: /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)(
       "button",
       {
         type: "button",
         className: "dsh-app-center-full-cta-btn",
         onClick: openAppCenterSettings,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsxs)("span", { className: "dsh-app-center-full-cta-lead", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(SlidersIcon, { size: 15 }),
-            /* @__PURE__ */ (0, import_jsx_runtime40.jsx)("span", { className: "dsh-app-center-full-cta-label", children: t("rowConfigOpenSettings").replace(/\s*→\s*$/, "") })
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsxs)("span", { className: "dsh-app-center-full-cta-lead", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(SlidersIcon, { size: 15 }),
+            /* @__PURE__ */ (0, import_jsx_runtime41.jsx)("span", { className: "dsh-app-center-full-cta-label", children: t("rowConfigOpenSettings").replace(/\s*→\s*$/, "") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime40.jsx)(ChevronRightIcon, { size: 15, className: "dsh-app-center-full-cta-arrow" })
+          /* @__PURE__ */ (0, import_jsx_runtime41.jsx)(ChevronRightIcon, { size: 15, className: "dsh-app-center-full-cta-arrow" })
         ]
       }
     ) })
@@ -60997,9 +63729,9 @@ function renderDynamicSidebarIcon(getApp) {
     const app = getApp();
     const iconUrl = resolveAppIconUrl(app);
     if (!iconUrl) {
-      return import_react43.default.createElement(AppFallbackIcon, { size: edge });
+      return import_react44.default.createElement(AppFallbackIcon, { size: edge });
     }
-    return import_react43.default.createElement(
+    return import_react44.default.createElement(
       "span",
       {
         style: {
@@ -61014,7 +63746,7 @@ function renderDynamicSidebarIcon(getApp) {
         },
         "aria-hidden": "true"
       },
-      import_react43.default.createElement("img", {
+      import_react44.default.createElement("img", {
         src: iconUrl,
         alt: "",
         style: {
@@ -61061,48 +63793,42 @@ function apply(ctx) {
   let lastHiddenKey = "";
   let workspacesServiceRef;
   let sessionsServiceRef;
-  const archivingInFlight = /* @__PURE__ */ new Set();
-  const archiveSkipped = /* @__PURE__ */ new Set();
-  const archiveRetries = /* @__PURE__ */ new Map();
+  const unarchivingInFlight = /* @__PURE__ */ new Set();
+  const unarchiveSkipped = /* @__PURE__ */ new Set();
+  const unarchiveRetries = /* @__PURE__ */ new Map();
   const syncHiddenSessionsWithWorkspaces = () => {
     const ws = workspacesServiceRef ?? getClientService(ctx, "workspaces");
-    if (!ws || typeof ws.archiveSession !== "function") return;
+    if (!ws || typeof ws.unarchiveSession !== "function") return;
     const wsSnap = ws.list?.getSnapshot?.();
     if (wsSnap?.phase !== void 0 && wsSnap.phase !== "ready") return;
     const archivedSet = new Set(wsSnap?.archivedSessionIds ?? []);
-    const sess = sessionsServiceRef ?? getClientService(ctx, "sessions");
-    const sessSnap = sess?.list?.getSnapshot?.();
-    if (sessSnap?.phase !== void 0 && sessSnap.phase !== "ready") return;
-    const knownById = sessSnap?.byId;
+    if (archivedSet.size === 0) return;
     const hiddenIds = store.getSnapshot().hiddenSessionIds;
     if (!Array.isArray(hiddenIds) || hiddenIds.length === 0) return;
     const activeHiddenSet = new Set(hiddenIds);
-    for (const id of archiveSkipped) {
-      if (!activeHiddenSet.has(id)) archiveSkipped.delete(id);
+    for (const id of unarchiveSkipped) {
+      if (!activeHiddenSet.has(id)) unarchiveSkipped.delete(id);
     }
-    for (const id of archiveRetries.keys()) {
-      if (!activeHiddenSet.has(id)) archiveRetries.delete(id);
+    for (const id of unarchiveRetries.keys()) {
+      if (!activeHiddenSet.has(id)) unarchiveRetries.delete(id);
     }
     for (const rawId of hiddenIds) {
       if (typeof rawId !== "string" || rawId.length === 0) continue;
-      if (archivedSet.has(rawId) || archivingInFlight.has(rawId) || archiveSkipped.has(rawId)) {
+      if (!archivedSet.has(rawId) || unarchivingInFlight.has(rawId) || unarchiveSkipped.has(rawId)) {
         continue;
       }
-      if (knownById && !Object.prototype.hasOwnProperty.call(knownById, rawId)) {
-        continue;
-      }
-      archivingInFlight.add(rawId);
-      void ws.archiveSession(rawId).then(() => {
-        archiveRetries.delete(rawId);
+      unarchivingInFlight.add(rawId);
+      void ws.unarchiveSession(rawId).then(() => {
+        unarchiveRetries.delete(rawId);
       }).catch((err) => {
         const msg = err instanceof Error ? err.message : String(err ?? "");
-        const retries = (archiveRetries.get(rawId) ?? 0) + 1;
-        archiveRetries.set(rawId, retries);
+        const retries = (unarchiveRetries.get(rawId) ?? 0) + 1;
+        unarchiveRetries.set(rawId, retries);
         if (/unknown session|no such session|not.?found/i.test(msg) || retries >= 3) {
-          archiveSkipped.add(rawId);
+          unarchiveSkipped.add(rawId);
         }
       }).finally(() => {
-        archivingInFlight.delete(rawId);
+        unarchivingInFlight.delete(rawId);
       });
     }
   };
@@ -61124,6 +63850,7 @@ function apply(ctx) {
       document.head.appendChild(styleEl);
     }
     const selectors = safeIds.flatMap((id) => [
+      `[data-row-key="session:${id}"]`,
       `aside [data-session-id="${id}"]`,
       `nav [data-session-id="${id}"]`,
       `[data-sidebar] [data-session-id="${id}"]`,
@@ -61222,7 +63949,7 @@ function apply(ctx) {
   };
   function EmbeddedAppFactoryComponent(props) {
     const boundT = (key, params) => props.t(key, params);
-    return import_react43.default.createElement(EmbeddedAppView, {
+    return import_react44.default.createElement(EmbeddedAppView, {
       api: props.api,
       speechBridge: props.speechBridge,
       sessionBridge: props.sessionBridge,
@@ -61283,7 +64010,7 @@ function apply(ctx) {
   const registerMainSlotForApp = (appId) => {
     const panelId = sidebarPanelIdForApp(appId);
     function DynamicEmbeddedMainPanel(props) {
-      const currentApp = (0, import_react43.useSyncExternalStore)(
+      const currentApp = (0, import_react44.useSyncExternalStore)(
         (listener) => store.subscribe(listener),
         () => getAppById(appId)
       );
@@ -61291,7 +64018,7 @@ function apply(ctx) {
       const onAppUpdated = (updated) => {
         store.actions.upsertApp(updated);
       };
-      const directFallback = import_react43.default.createElement(EmbeddedAppView, {
+      const directFallback = import_react44.default.createElement(EmbeddedAppView, {
         api,
         speechBridge,
         sessionBridge,
@@ -61729,8 +64456,8 @@ function apply(ctx) {
       }
     };
     const disposeResetListener = typeof ctx.on === "function" ? ctx.on("connection/reset", () => {
-      archiveSkipped.clear();
-      archiveRetries.clear();
+      unarchiveSkipped.clear();
+      unarchiveRetries.clear();
       restartWatchStream();
     }) : void 0;
     return () => {

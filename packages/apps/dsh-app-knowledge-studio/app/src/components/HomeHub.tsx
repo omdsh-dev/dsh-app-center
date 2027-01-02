@@ -12,6 +12,7 @@ import React, { useMemo, useState } from 'react'
 import { PanelLeftOpen, Sparkles } from 'lucide-react'
 import {
   ChatComposer,
+  UiButton,
   type ComposerTriggerConfig,
   type ContextChipItem,
   type DuiModelSelection,
@@ -105,17 +106,17 @@ export function HomeHub({
         </div>
 
         <div className="sj-ctx-right">
-          {onToggleRight && (
-            <button
-              type="button"
-              className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
+          {!rightOpen && onToggleRight && (
+            <UiButton
+              variant="ghost"
+              size="xs"
+              icon={<Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />}
               onClick={onToggleRight}
-              title={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
-              aria-label={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
+              title="打开 AI 助手"
+              aria-label="打开 AI 助手"
             >
-              <Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />
-              <span>AI 助手</span>
-            </button>
+              AI 助手
+            </UiButton>
           )}
         </div>
       </header>

@@ -16,9 +16,13 @@
  *   3. `openPaper` `ui-rpc` capability handler registered for external & self-runtime invocation.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
+  AppTopbar,
   ResizablePanel,
+  UiButton,
+  UiSegmented,
   initUnifiedTopbar,
   readUnifiedTopbarState,
   type ContextChipItem,
@@ -157,6 +161,14 @@ function PaperReaderApp() {
     active: 0,
     queued: 0,
   })
+  const [translateMenuOpen, setTranslateMenuOpen] = useState<boolean>(false)
+  const [translateMenuPos, setTranslateMenuPos] = useState<{
+    top: number
+    left: number
+    maxHeight: number
+  } | null>(null)
+  const translateMenuRef = useRef<HTMLDivElement | null>(null)
+  const translatePortalRef = useRef<HTMLDivElement | null>(null)
   const [settings, setSettings] = useState<PaperReaderSettings>({
     ...DEFAULT_PAPER_READER_SETTINGS,
   })
@@ -182,9 +194,21 @@ function PaperReaderApp() {
   const preloadedBytesRef = useRef<Map<string, Uint8Array>>(new Map())
   const pendingJumpPageRef = useRef<{ paperId: string; page: number } | null>(null)
   const metadataRunningIdsRef = useRef<Set<string>>(new Set())
+  const metadataQueueRef = useRef<Array<{ paper: PaperRecord; pdfBytes?: Uint8Array }>>([])
+  const lastFocusSyncAtRef = useRef<number>(0)
   const actionNonceRef = useRef<number>(1)
 
   const activeImportCount = useMemo(() => getActiveImportCount(importTasks), [importTasks])
+
+  // Auto-dismiss completed (`done`) import records after 3.5s so stale pills never linger
+  useEffect(() => {
+    const doneTasks = importTasks.filter((t) => t.stage === 'done')
+    if (doneTasks.length === 0) return
+    const timer = window.setTimeout(() => {
+      setImportTasks((prev) => prev.filter((t) => t.stage !== 'done'))
+    }, 3500)
+    return () => window.clearTimeout(timer)
+  }, [importTasks])
 
   // Keep embedded / unified topbar state live if host updates insets or mode via postMessage
   useEffect(() => {
@@ -240,11 +264,17 @@ function PaperReaderApp() {
   /**
    * Pure Direct LLM API (`role: 'auxiliary'`) background metadata enrichment:
    * extracts first-2-page text and populates `{ zhTitle, summary, highlights, tags }`
-   * on the Bookshelf card with ZERO DSH sessions!
+   * on the Bookshelf card with ZERO DSH sessions! Bounded to max 2 concurrent runs.
    */
   const runAutoMetadata = useCallback(
     async (paper: PaperRecord, pdfBytes?: Uint8Array) => {
       if (metadataRunningIdsRef.current.has(paper.id)) return
+      if (metadataRunningIdsRef.current.size >= 2) {
+        if (!metadataQueueRef.current.some((q) => q.paper.id === paper.id)) {
+          metadataQueueRef.current.push({ paper, pdfBytes })
+        }
+        return
+      }
       metadataRunningIdsRef.current.add(paper.id)
 
       mutatePapers((prev) =>
@@ -273,20 +303,31 @@ function PaperReaderApp() {
 
         const meta = await generatePaperMetadataPureLlm(paper, firstPagesText)
         mutatePapers((prev) =>
-          prev.map((p) =>
-            p.id === paper.id
-              ? {
-                  ...p,
-                  pageCount: detectedPageCount || p.pageCount,
-                  zhTitle: meta.zhTitle || p.zhTitle,
-                  summary: meta.summary || p.summary,
-                  highlights: meta.highlights.length > 0 ? meta.highlights : p.highlights,
-                  tags: meta.tags.length > 0 ? meta.tags : p.tags,
-                  metaStatus: 'done',
-                  metaError: undefined,
-                }
-              : p,
-          ),
+          prev.map((p) => {
+            if (p.id !== paper.id) return p
+            const looksLikeRawId =
+              p.source === 'local' &&
+              (/^\d{4}\.\d{4,5}(?:v\d+)?$/i.test(p.title.trim()) ||
+                /^[a-z0-9._-]+$/i.test(p.title.trim()))
+            const nextTitle =
+              looksLikeRawId && meta.enTitle && meta.enTitle.length >= 6 ? meta.enTitle : p.title
+            const nextAuthors =
+              p.authors.length === 0 && meta.authors && meta.authors.length > 0
+                ? meta.authors
+                : p.authors
+            return {
+              ...p,
+              title: nextTitle,
+              authors: nextAuthors,
+              pageCount: detectedPageCount || p.pageCount,
+              zhTitle: meta.zhTitle || p.zhTitle,
+              summary: meta.summary || p.summary,
+              highlights: meta.highlights.length > 0 ? meta.highlights : p.highlights,
+              tags: meta.tags.length > 0 ? meta.tags : p.tags,
+              metaStatus: 'done',
+              metaError: undefined,
+            }
+          }),
         )
         setImportTasks((prev) =>
           patchImportTaskByPaperId(prev, paper.id, {
@@ -311,6 +352,10 @@ function PaperReaderApp() {
         )
       } finally {
         metadataRunningIdsRef.current.delete(paper.id)
+        const nextQueued = metadataQueueRef.current.shift()
+        if (nextQueued) {
+          void runAutoMetadata(nextQueued.paper, nextQueued.pdfBytes)
+        }
       }
     },
     [mutatePapers],
@@ -382,6 +427,9 @@ function PaperReaderApp() {
 
     const onFocus = () => {
       if (document.visibilityState && document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - lastFocusSyncAtRef.current < 4000) return
+      lastFocusSyncAtRef.current = now
       void syncLibraryFromDisk()
     }
     window.addEventListener('focus', onFocus)
@@ -393,6 +441,53 @@ function PaperReaderApp() {
       document.removeEventListener('visibilitychange', onFocus)
     }
   }, [embedded, syncLibraryFromDisk])
+
+  // Viewport-clamped fixed positioning + outside-click / Escape for portaled translation popover
+  useEffect(() => {
+    if (!translateMenuOpen) {
+      setTranslateMenuPos(null)
+      return
+    }
+    const updatePos = () => {
+      const rect = translateMenuRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const margin = 8
+      const topSafe = 52
+      const menuW = Math.min(240, window.innerWidth - margin * 2)
+      const estH = 148
+      const left = Math.max(margin, Math.min(rect.right - menuW, window.innerWidth - menuW - margin))
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 6
+      const spaceAbove = rect.top - topSafe - 6
+      let top = rect.bottom + 6
+      let maxHeight = Math.max(110, spaceBelow)
+      if (spaceBelow < estH && spaceAbove > spaceBelow) {
+        top = Math.max(topSafe, rect.top - Math.min(estH, spaceAbove) - 6)
+        maxHeight = Math.max(110, spaceAbove)
+      }
+      setTranslateMenuPos({ top: Math.round(top), left: Math.round(left), maxHeight: Math.round(maxHeight) })
+    }
+    updatePos()
+    const onPointerDown = (ev: MouseEvent) => {
+      const target = ev.target as Node | null
+      if (!target) return
+      if (translateMenuRef.current?.contains(target)) return
+      if (translatePortalRef.current?.contains(target)) return
+      setTranslateMenuOpen(false)
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setTranslateMenuOpen(false)
+    }
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [translateMenuOpen])
 
   const openPaper = useCallback(
     async (paper: PaperRecord, preloadedBytes?: Uint8Array, targetPage?: number) => {
@@ -421,6 +516,7 @@ function PaperReaderApp() {
       setAttachments([])
       setPendingReaderAction(null)
       setInteractionMode('box')
+      setImportQueueCollapsed(true)
       setActivePaperId(paper.id)
       const now = new Date().toISOString()
       mutatePapers((prev) =>
@@ -1321,243 +1417,290 @@ function PaperReaderApp() {
         </div>
       ) : (
         <>
-          <header className="pr-topbar" {...(embedded ? {} : { 'data-dsh-drag': '' })}>
-            <div className="pr-topbar-left" data-dsh-no-drag>
-              <button
-                type="button"
-                className="pr-ghost-btn pr-back-btn"
-                onClick={() => setActivePaperId(null)}
-                title="返回论文书架"
-              >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M10 3.5L5.5 8 10 12.5" />
-                </svg>
-                <span>书架</span>
-              </button>
-              <div className="pr-divider" />
-              <div className="pr-doc-title-wrap">
-                <span className="pr-doc-title" title={activePaper.title}>
-                  {activePaper.zhTitle || activePaper.title}
-                </span>
-              </div>
-            </div>
-
-            <div className="pr-topbar-center" data-dsh-no-drag>
-              <div className="pr-seg" role="tablist" aria-label="阅读模式">
-                {(
-                  [
-                    ['original', '原文'],
-                    ['side-by-side', '双语'],
-                    ['overlay', '译文'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === key}
-                    className={`pr-seg-btn${mode === key ? ' is-active' : ''}`}
-                    onClick={() => handleModeChange(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="pr-divider" />
-
-              <div className="pr-nav-group">
-                <button
-                  type="button"
-                  className="pr-icon-btn pr-icon-sm"
-                  aria-label="上一页"
-                  title="上一页"
-                  onClick={() => {
-                    snipRef.current?.clearSelection()
-                    viewerRef.current?.scrollToPage(currentPage - 1, true)
-                  }}
+          <AppTopbar
+            className="pr-topbar"
+            left={
+              <>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  className="pr-back-btn"
+                  onClick={() => setActivePaperId(null)}
+                  title="返回论文书架"
+                  icon={
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M10 3.5L5.5 8 10 12.5" />
+                    </svg>
+                  }
                 >
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3.5L5.5 8 10 12.5" /></svg>
-                </button>
-                <div className="pr-page-counter dsh-num">
-                  <input
-                    type="text"
-                    className="pr-page-input dsh-num"
-                    value={pageInput}
-                    aria-label="当前页码"
-                    onChange={(e) => setPageInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        const n = parseInt(pageInput, 10)
-                        if (Number.isFinite(n) && n >= 1) {
-                          snipRef.current?.clearSelection()
-                          viewerRef.current?.scrollToPage(n, true)
-                        } else {
-                          setPageInput(String(currentPage))
-                        }
-                        ;(e.target as HTMLInputElement).blur()
-                      }
-                    }}
-                  />
-                  <span className="pr-page-sep">/</span>
-                  <span>{numPages}</span>
+                  书架
+                </UiButton>
+                <div className="pr-divider" />
+                <div className="pr-doc-title-wrap">
+                  <span className="pr-doc-title" title={activePaper.title}>
+                    {activePaper.zhTitle || activePaper.title}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  className="pr-icon-btn pr-icon-sm"
-                  aria-label="下一页"
-                  title="下一页"
-                  onClick={() => {
-                    snipRef.current?.clearSelection()
-                    viewerRef.current?.scrollToPage(currentPage + 1, true)
-                  }}
-                >
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3.5L10.5 8 6 12.5" /></svg>
-                </button>
-              </div>
+              </>
+            }
+            center={
+              <>
+                <UiSegmented
+                  size="sm"
+                  ariaLabel="阅读模式"
+                  value={mode}
+                  onChange={(id) => handleModeChange(id as ReadingMode)}
+                  items={[
+                    { id: 'original', label: '原文' },
+                    { id: 'side-by-side', label: '双语' },
+                    { id: 'overlay', label: '译文' },
+                  ]}
+                />
 
-              <div className="pr-divider" />
+                <div className="pr-divider" />
 
-              <div className="pr-zoom-group">
-                <button
-                  type="button"
-                  className="pr-icon-btn pr-icon-sm"
-                  aria-label="全局缩小"
-                  title="全局缩小 (⌘-)"
-                  onClick={() => {
-                    snipRef.current?.clearSelection()
-                    viewerRef.current?.setScale(scale - 0.12)
-                  }}
-                >
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3.5 8h9" /></svg>
-                </button>
-                <button
-                  type="button"
-                  className={`pr-zoom-readout-btn dsh-num${zoomMode === 'fit-width' ? ' is-active' : ''}`}
-                  title="点击适应页宽 (⌘0)"
-                  onClick={() => {
-                    snipRef.current?.clearSelection()
-                    viewerRef.current?.fitWidth()
-                  }}
-                >
-                  {Math.round(scale * 100)}%
-                </button>
-                <button
-                  type="button"
-                  className="pr-icon-btn pr-icon-sm"
-                  aria-label="全局放大"
-                  title="全局放大 (⌘+)"
-                  onClick={() => {
-                    snipRef.current?.clearSelection()
-                    viewerRef.current?.setScale(scale + 0.12)
-                  }}
-                >
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3.5v9M3.5 8h9" /></svg>
-                </button>
-              </div>
-            </div>
-
-            <div className="pr-topbar-right" data-dsh-no-drag>
-              {mode !== 'original' &&
-                (translatingStats.active > 0 || translatingStats.queued > 0 ? (
-                  <button
-                    type="button"
-                    className="pr-concurrent-pill dsh-num"
-                    title={
-                      translatingStats.queued > 0
-                        ? `正在并发翻译 ${translatingStats.active} 页，队列中等待 ${translatingStats.queued} 页；点击将全文剩余页面也加入并发队列`
-                        : `正在并发翻译 ${translatingStats.active} 页；点击将全文剩余页面也加入并发队列`
-                    }
+                <div className="pr-nav-group">
+                  <UiButton
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    aria-label="上一页"
+                    title="上一页"
                     onClick={() => {
-                      const added = viewerRef.current?.translateAllRemainingPages() ?? 0
-                      if (added > 0) {
-                        showToast(`已将全文其余 ${added} 页加入并发翻译队列`, 'info')
-                      } else {
-                        showToast('全文未译页面均已在并发队列中', 'info')
-                      }
+                      snipRef.current?.clearSelection()
+                      viewerRef.current?.scrollToPage(currentPage - 1, true)
                     }}
-                  >
-                    <span className="pr-dot-pulse" />
-                    <span>
-                      {translatingStats.active > 0
-                        ? `并发翻译 ${translatingStats.active} 页`
-                        : `等待翻译 ${translatingStats.queued} 页`}
-                    </span>
-                  </button>
-                ) : (
-                  numPages > 0 &&
-                  (activePaper.translatedPages?.length ?? 0) < numPages && (
-                    <button
-                      type="button"
-                      className="pr-ghost-btn pr-translate-all-btn"
-                      title="使用并发队列并行翻译全文所有未译页面"
-                      onClick={() => {
-                        const added = viewerRef.current?.translateAllRemainingPages() ?? 0
-                        if (added > 0) {
-                          showToast(`已启动并发翻译剩余 ${added} 页…`, 'info')
-                        } else {
-                          showToast('全文所有页面均已翻译完成', 'success')
+                    icon={
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3.5L5.5 8 10 12.5" /></svg>
+                    }
+                  />
+                  <div className="pr-page-counter dsh-num">
+                    <input
+                      type="text"
+                      className="pr-page-input dsh-num"
+                      value={pageInput}
+                      aria-label="当前页码"
+                      onChange={(e) => setPageInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const n = parseInt(pageInput, 10)
+                          if (Number.isFinite(n) && n >= 1) {
+                            snipRef.current?.clearSelection()
+                            viewerRef.current?.scrollToPage(n, true)
+                          } else {
+                            setPageInput(String(currentPage))
+                          }
+                          ;(e.target as HTMLInputElement).blur()
                         }
                       }}
+                    />
+                    <span className="pr-page-sep">/</span>
+                    <span>{numPages}</span>
+                  </div>
+                  <UiButton
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    aria-label="下一页"
+                    title="下一页"
+                    onClick={() => {
+                      snipRef.current?.clearSelection()
+                      viewerRef.current?.scrollToPage(currentPage + 1, true)
+                    }}
+                    icon={
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3.5L10.5 8 6 12.5" /></svg>
+                    }
+                  />
+                </div>
+
+                <div className="pr-divider" />
+
+                <div className="pr-zoom-group">
+                  <UiButton
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    aria-label="全局缩小"
+                    title="全局缩小 (⌘-)"
+                    onClick={() => {
+                      snipRef.current?.clearSelection()
+                      viewerRef.current?.setScale(scale - 0.12)
+                    }}
+                    icon={
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3.5 8h9" /></svg>
+                    }
+                  />
+                  <button
+                    type="button"
+                    className={`pr-zoom-readout-btn dsh-num${zoomMode === 'fit-width' ? ' is-active' : ''}`}
+                    title="点击适应页宽 (⌘0)"
+                    onClick={() => {
+                      snipRef.current?.clearSelection()
+                      viewerRef.current?.fitWidth()
+                    }}
+                  >
+                    {Math.round(scale * 100)}%
+                  </button>
+                  <UiButton
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    aria-label="全局放大"
+                    title="全局放大 (⌘+)"
+                    onClick={() => {
+                      snipRef.current?.clearSelection()
+                      viewerRef.current?.setScale(scale + 0.12)
+                    }}
+                    icon={
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3.5v9M3.5 8h9" /></svg>
+                    }
+                  />
+                </div>
+              </>
+            }
+            right={
+              <>
+                <UiSegmented
+                  size="sm"
+                  ariaLabel="交互模式"
+                  value={interactionMode}
+                  onChange={(id) => setInteractionMode(id as InteractionMode)}
+                  items={[
+                    {
+                      id: 'box',
+                      label: '框选',
+                      title: '默认模式：在左侧原文或右侧译文页直接拖拽框选段落/公式/表格/图表 (快捷键 S 切换)',
+                    },
+                    {
+                      id: 'select',
+                      label: '选择',
+                      title: '文本选择模式：自由划词添加到对话、解析或复制 (快捷键 S 切换)',
+                    },
+                  ]}
+                />
+                <div className="pr-translate-menu-wrap" ref={translateMenuRef}>
+                  {translatingStats.active > 0 || translatingStats.queued > 0 ? (
+                    <button
+                      type="button"
+                      className="pr-concurrent-pill dsh-num"
+                      aria-haspopup="menu"
+                      aria-expanded={translateMenuOpen}
+                      title="翻译当前页或并发翻译全文"
+                      onClick={() => setTranslateMenuOpen((v) => !v)}
                     >
-                      <span>并发译全文</span>
+                      <span className="pr-dot-pulse" />
+                      <span>
+                        {translatingStats.active > 0
+                          ? `译中 ${translatingStats.active} 页`
+                          : `队列 ${translatingStats.queued} 页`}
+                      </span>
+                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M4.5 6.5L8 10l3.5-3.5" />
+                      </svg>
                     </button>
-                  )
-                ))}
-              <div className="pr-seg pr-seg-interact" role="tablist" aria-label="交互模式">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={interactionMode === 'box'}
-                  className={`pr-seg-btn${interactionMode === 'box' ? ' is-active' : ''}`}
-                  title="默认模式：在左侧原文或右侧译文页直接拖拽框选段落/公式/表格/图表 (快捷键 S 切换)"
-                  onClick={() => setInteractionMode('box')}
-                >
-                  框选
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={interactionMode === 'select'}
-                  className={`pr-seg-btn${interactionMode === 'select' ? ' is-active' : ''}`}
-                  title="文本选择模式：自由划词添加到对话、解析或复制 (快捷键 S 切换)"
-                  onClick={() => setInteractionMode('select')}
-                >
-                  选择
-                </button>
-              </div>
-              <button
-                type="button"
-                className="pr-ghost-btn"
-                title="使用纯 API 辅助模型翻译当前页"
-                onClick={() => {
-                  if (mode === 'original') {
-                    handleModeChange('side-by-side')
+                  ) : (
+                    <UiButton
+                      variant="ghost"
+                      size="sm"
+                      active={translateMenuOpen}
+                      aria-haspopup="menu"
+                      aria-expanded={translateMenuOpen}
+                      title="翻译当前页或并发翻译全文"
+                      onClick={() => setTranslateMenuOpen((v) => !v)}
+                      icon={
+                        <svg width="13.5" height="13.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M2.5 4h6.5M5.75 2.5V4M7.5 4c-.5 2.5-2.1 4.6-4.5 6M4.2 6.2c.9 1.2 2.1 2.3 3.4 3.1M8.5 13.5l2.5-6.5 2.5 6.5M9.4 11.4h3.2" />
+                        </svg>
+                      }
+                      iconRight={
+                        <svg width="10.5" height="10.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M4.5 6.5L8 10l3.5-3.5" />
+                        </svg>
+                      }
+                    >
+                      翻译
+                    </UiButton>
+                  )}
+                  {translateMenuOpen &&
+                    translateMenuPos &&
+                    typeof document !== 'undefined' &&
+                    createPortal(
+                      <div
+                        ref={translatePortalRef}
+                        className="pr-translate-menu dui-root"
+                        role="menu"
+                        style={{
+                          top: `${translateMenuPos.top}px`,
+                          left: `${translateMenuPos.left}px`,
+                          maxHeight: `${translateMenuPos.maxHeight}px`,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="pr-translate-menu-item"
+                          onClick={() => {
+                            setTranslateMenuOpen(false)
+                            if (mode === 'original') {
+                              handleModeChange('side-by-side')
+                            }
+                            viewerRef.current?.translatePage(currentPage, true)
+                            showToast(`开始纯 API 翻译第 ${currentPage} 页…`, 'info')
+                          }}
+                        >
+                          <span className="pr-translate-menu-title">翻译当前页（第 {currentPage} 页）</span>
+                          <span className="pr-translate-menu-sub">纯 API 辅助模型，重译并刷新排版</span>
+                        </button>
+                        {numPages > 0 && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="pr-translate-menu-item"
+                            onClick={() => {
+                              setTranslateMenuOpen(false)
+                              if (mode === 'original') {
+                                handleModeChange('side-by-side')
+                              }
+                              const added = viewerRef.current?.translateAllRemainingPages() ?? 0
+                              if (added > 0) {
+                                showToast(`已启动并发翻译剩余 ${added} 页…`, 'info')
+                              } else if (translatingStats.active > 0 || translatingStats.queued > 0) {
+                                showToast('全文未译页面均已在并发队列中', 'info')
+                              } else {
+                                showToast('全文所有页面均已翻译完成', 'success')
+                              }
+                            }}
+                          >
+                            <span className="pr-translate-menu-title">并发译全文</span>
+                            <span className="pr-translate-menu-sub dsh-num">
+                              已译 {activePaper.translatedPages?.length ?? 0} / {numPages} 页
+                            </span>
+                          </button>
+                        )}
+                      </div>,
+                      document.body,
+                    )}
+                </div>
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  active={qaOpen}
+                  className="pr-ai-read-btn"
+                  title="展开 / 收起 AI 精读面板"
+                  aria-label="展开或收起 AI 精读面板"
+                  onClick={handleToggleQa}
+                  icon={
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                      <path d="M10.25 2.5v11" />
+                    </svg>
                   }
-                  viewerRef.current?.translatePage(currentPage, true)
-                  showToast(`开始纯 API 翻译第 ${currentPage} 页…`, 'info')
-                }}
-              >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M2.5 4h6.5M5.75 2.5V4M7.5 4c-.5 2.5-2.1 4.6-4.5 6M4.2 6.2c.9 1.2 2.1 2.3 3.4 3.1M8.5 13.5l2.5-6.5 2.5 6.5M9.4 11.4h3.2" />
-                </svg>
-                <span>译此页</span>
-              </button>
-              <button
-                type="button"
-                className={`pr-ghost-btn pr-ai-read-btn${qaOpen ? ' is-active' : ''}`}
-                title="展开 / 收起 AI 精读面板"
-                aria-label="展开或收起 AI 精读面板"
-                onClick={handleToggleQa}
-              >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M10.25 2.5v11" />
-                </svg>
-                <span>AI 精读</span>
-              </button>
-            </div>
-          </header>
+                >
+                  AI 精读
+                </UiButton>
+              </>
+            }
+          />
 
           <div className="pr-workspace">
             <main className="pr-stage-wrap" id="pr-stage-wrap">
@@ -1594,7 +1737,9 @@ function PaperReaderApp() {
                   setAttachments((prev) => prev.filter((a) => a.id !== id))
                 }
                 onClearAttachments={() => setAttachments([])}
-                getPageText={(p) => viewerRef.current?.getPagePlainText(p) ?? Promise.resolve('')}
+                getPageText={(p) =>
+                  viewerRef.current?.getPagePlainText(p, { skipOcr: true }) ?? Promise.resolve('')
+                }
                 getOutlineContext={() =>
                   viewerRef.current?.getDocumentOutlineContext(4) ?? Promise.resolve('')
                 }
@@ -1611,6 +1756,7 @@ function PaperReaderApp() {
                 onLibraryMayHaveChanged={() => {
                   void syncLibraryFromDisk()
                 }}
+                onCollapsePanel={handleToggleQa}
                 focusTrigger={readerFocusTrigger}
                 pendingAction={pendingReaderAction}
                 onActionConsumed={(id) =>
@@ -1623,7 +1769,8 @@ function PaperReaderApp() {
         </>
       )}
 
-      {importTasks.length > 0 && (
+      {/* Never float import queue over PDF reading content — Bookshelf only, auto-dismisses after 3.5s */}
+      {!activePaper && importTasks.length > 0 && (
         <aside
           className={`pr-import-queue${importQueueCollapsed ? ' is-collapsed' : ''}`}
           role="region"

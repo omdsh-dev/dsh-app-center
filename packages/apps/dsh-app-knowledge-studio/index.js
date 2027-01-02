@@ -4,7 +4,7 @@ const plugin = defineAppPluginHost({
   packageName: "dsh-app-knowledge-studio",
   appId: "knowledge-studio",
   appDir: new URL('./app', import.meta.url),
-  version: "2.5.0",
+  version: "2.6.0",
   name: "随记",
 })
 

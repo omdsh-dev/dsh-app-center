@@ -2904,6 +2904,88 @@ export declare const DismissPendingUpgradeResultSchema: z.ZodObject<{
     ok: z.ZodLiteral<true>;
     appId: z.ZodString;
 }, z.core.$strip>;
+export declare const SmartRecommendationCategorySchema: z.ZodEnum<{
+    build: "build";
+    compose: "compose";
+    modify: "modify";
+}>;
+export declare const SmartRecommendationIconKindSchema: z.ZodEnum<{
+    layers: "layers";
+    zap: "zap";
+    pencil: "pencil";
+    inbox: "inbox";
+    mic: "mic";
+    compass: "compass";
+    book: "book";
+    timer: "timer";
+    folder: "folder";
+    sparkles: "sparkles";
+}>;
+export declare const SmartRecommendationDtoSchema: z.ZodObject<{
+    id: z.ZodString;
+    category: z.ZodEnum<{
+        build: "build";
+        compose: "compose";
+        modify: "modify";
+    }>;
+    iconKind: z.ZodEnum<{
+        layers: "layers";
+        zap: "zap";
+        pencil: "pencil";
+        inbox: "inbox";
+        mic: "mic";
+        compass: "compass";
+        book: "book";
+        timer: "timer";
+        folder: "folder";
+        sparkles: "sparkles";
+    }>;
+    title: z.ZodString;
+    description: z.ZodString;
+    badge: z.ZodString;
+    actionLabel: z.ZodOptional<z.ZodString>;
+    prompt: z.ZodString;
+    appIds: z.ZodArray<z.ZodString>;
+}, z.core.$strip>;
+export declare const GenerateSmartRecommendationsRequestSchema: z.ZodObject<{
+    locale: z.ZodOptional<z.ZodEnum<{
+        zh: "zh";
+        en: "en";
+    }>>;
+    refresh: z.ZodOptional<z.ZodBoolean>;
+    recentHint: z.ZodOptional<z.ZodString>;
+    excludeTitles: z.ZodOptional<z.ZodArray<z.ZodString>>;
+}, z.core.$strip>;
+export declare const GenerateSmartRecommendationsResultSchema: z.ZodObject<{
+    items: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        category: z.ZodEnum<{
+            build: "build";
+            compose: "compose";
+            modify: "modify";
+        }>;
+        iconKind: z.ZodEnum<{
+            layers: "layers";
+            zap: "zap";
+            pencil: "pencil";
+            inbox: "inbox";
+            mic: "mic";
+            compass: "compass";
+            book: "book";
+            timer: "timer";
+            folder: "folder";
+            sparkles: "sparkles";
+        }>;
+        title: z.ZodString;
+        description: z.ZodString;
+        badge: z.ZodString;
+        actionLabel: z.ZodOptional<z.ZodString>;
+        prompt: z.ZodString;
+        appIds: z.ZodArray<z.ZodString>;
+    }, z.core.$strip>>;
+    usedAi: z.ZodBoolean;
+    generatedAt: z.ZodString;
+}, z.core.$strip>;
 export declare const ListCapabilityCatalogRequestSchema: z.ZodObject<{
     includeDisabled: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;

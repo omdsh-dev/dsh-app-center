@@ -5,7 +5,7 @@
  *   - Full-height, full-width interactive Obsidian knowledge graph canvas with zoom/reset
  *     controls, hover neighborhood highlighting, and click-to-open note.
  */
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import {
   Maximize2,
   Minus,
@@ -15,6 +15,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { UiButton } from 'dsh-app-center-ui'
 import type { BacklinkIndex, KnowledgeItem } from '../types'
 
 export interface GraphViewProps {
@@ -215,6 +216,10 @@ export function GraphView({
   const [searchQuery, setSearchQuery] = useState('')
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
+  const [isPanning, setIsPanning] = useState(false)
+  const panStartRef = useRef<{ clientX: number; clientY: number; panX: number; panY: number } | null>(null)
+  const didDragRef = useRef(false)
 
   const { nodes, edges } = useMemo(
     () => computeFullGraphLayout(items, backlinks, graphTag),
@@ -260,8 +265,63 @@ export function GraphView({
 
   const vbW = CANVAS_W / zoom
   const vbH = CANVAS_H / zoom
-  const vbX = (CANVAS_W - vbW) / 2
-  const vbY = (CANVAS_H - vbH) / 2
+  const vbX = (CANVAS_W - vbW) / 2 - pan.x
+  const vbY = (CANVAS_H - vbH) / 2 - pan.y
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0 && e.button !== 1) return
+    if ((e.target as Element | null)?.closest('.sj-hg-node-group')) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    panStartRef.current = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      panX: pan.x,
+      panY: pan.y,
+    }
+    didDragRef.current = false
+    setIsPanning(true)
+  }
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const start = panStartRef.current
+    if (!start) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const dxPx = e.clientX - start.clientX
+    const dyPx = e.clientY - start.clientY
+    if (Math.hypot(dxPx, dyPx) > 3) didDragRef.current = true
+    const scaleX = vbW / rect.width
+    const scaleY = vbH / rect.height
+    setPan({
+      x: start.panX + dxPx * scaleX,
+      y: start.panY + dyPx * scaleY,
+    })
+  }
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (panStartRef.current) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      } catch {
+        // ignore
+      }
+      panStartRef.current = null
+      setIsPanning(false)
+    }
+  }
+
+  const handleCanvasWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) > 0) {
+      e.preventDefault()
+      const factor = e.deltaY < 0 ? 1.09 : 0.92
+      setZoom((z) => Math.max(0.55, Math.min(2.2, Number((z * factor).toFixed(3)))))
+    }
+  }
+
+  const handleResetView = () => {
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
+  }
 
   return (
     <div className="sj-center-inner sj-graph-page">
@@ -283,22 +343,22 @@ export function GraphView({
         </div>
 
         <div className="sj-ctx-right">
-          {onToggleRight && (
-            <button
-              type="button"
-              className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
+          {!rightOpen && onToggleRight && (
+            <UiButton
+              variant="ghost"
+              size="xs"
+              icon={<Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />}
               onClick={onToggleRight}
-              title={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
-              aria-label={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
+              title="打开 AI 助手"
+              aria-label="打开 AI 助手"
             >
-              <Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />
-              <span>AI 助手</span>
-            </button>
+              AI 助手
+            </UiButton>
           )}
         </div>
       </header>
 
-      {/* Clean Top Filter Bar (Search/Highlight + Tag Pills) */}
+      {/* Single-Row Filter Bar (Search + Non-Wrapping Tag Strip + Note/Link Count) */}
       <div className="sj-graph-filter-bar">
         <div className="sj-graph-search-shell">
           <Search size={13} strokeWidth={1.7} className="sj-search-icon" aria-hidden="true" />
@@ -323,7 +383,7 @@ export function GraphView({
         </div>
 
         {allTags.length > 0 && (
-          <div className="sj-graph-tag-strip" role="listbox" aria-label="按标签筛选图谱">
+          <div className="sj-graph-tag-strip dui-scroll-hidden" role="listbox" aria-label="按标签筛选图谱">
             <button
               type="button"
               className={`sj-graph-tag-pill ${graphTag === null ? 'is-active' : ''}`}
@@ -331,7 +391,7 @@ export function GraphView({
             >
               全部
             </button>
-            {allTags.slice(0, 10).map(({ tag }) => (
+            {allTags.slice(0, 12).map(({ tag }) => (
               <button
                 key={tag}
                 type="button"
@@ -360,118 +420,148 @@ export function GraphView({
           <svg
             viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
             preserveAspectRatio="xMidYMid meet"
-            className="sj-full-graph-svg"
+            className={`sj-full-graph-svg${isPanning ? ' is-panning' : ''}`}
             role="img"
             aria-label="Obsidian 笔记双向关系图谱"
+            onPointerDown={handleCanvasPointerDown}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={handleCanvasPointerUp}
+            onPointerCancel={handleCanvasPointerUp}
+            onWheel={handleCanvasWheel}
+            onDoubleClick={handleResetView}
           >
-            {edges.map((edge) => {
-              const a = nodeMap.get(edge.from)
-              const b = nodeMap.get(edge.to)
-              if (!a || !b) return null
-              const isHighlighted = hoveredNodeId
-                ? edge.from === hoveredNodeId || edge.to === hoveredNodeId
-                : Boolean(focusNodeIds && focusNodeIds.has(edge.from) && focusNodeIds.has(edge.to))
-              const isDimmed = Boolean(focusNodeIds && !isHighlighted)
-              return (
-                <line
-                  key={`${edge.from}-${edge.to}`}
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                  className={`sj-hg-edge ${isHighlighted ? 'is-highlight' : ''} ${isDimmed ? 'is-dim' : ''}`}
-                />
-              )
-            })}
+            <g className="sj-hg-edges">
+              {edges.map((edge, idx) => {
+                const a = nodeMap.get(edge.from)
+                const b = nodeMap.get(edge.to)
+                if (!a || !b) return null
+                const isHighlighted = hoveredNodeId
+                  ? edge.from === hoveredNodeId || edge.to === hoveredNodeId
+                  : Boolean(focusNodeIds && focusNodeIds.has(edge.from) && focusNodeIds.has(edge.to))
+                const isDimmed = Boolean(focusNodeIds && !isHighlighted)
+                const mx = (a.x + b.x) / 2
+                const my = (a.y + b.y) / 2
+                const dx = b.x - a.x
+                const dy = b.y - a.y
+                const dist = Math.hypot(dx, dy) || 1
+                const bend = Math.min(22, dist * 0.08) * (idx % 2 === 0 ? 1 : -1)
+                const cx = mx - (dy / dist) * bend
+                const cy = my + (dx / dist) * bend
+                const d = `M ${a.x} ${a.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x} ${b.y}`
+                return (
+                  <path
+                    key={`${edge.from}-${edge.to}`}
+                    d={d}
+                    fill="none"
+                    className={`sj-hg-edge ${isHighlighted ? 'is-highlight' : ''} ${isDimmed ? 'is-dim' : ''}`}
+                  />
+                )
+              })}
+            </g>
 
-            {nodes.map((node) => {
-              const isHovered = node.id === hoveredNodeId
-              const isFocused = focusNodeIds ? focusNodeIds.has(node.id) : false
-              const isDimmed = Boolean(focusNodeIds && !isFocused)
-              const shortLabel = node.title.length > 18 ? `${node.title.slice(0, 17)}…` : node.title
-              return (
-                <g
-                  key={node.id}
-                  className={`sj-hg-node-group ${isHovered ? 'is-hovered' : ''} ${isFocused ? 'is-connected' : ''} ${isDimmed ? 'is-dim' : ''}`}
-                  onMouseEnter={() => setHoveredNodeId(node.id)}
-                  onMouseLeave={() => setHoveredNodeId(null)}
-                  onClick={() => onSelectNote(node.id)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <circle cx={node.x} cy={node.y} r={node.r + 10} fill="transparent" />
-                  {(isHovered || isFocused || node.degree > 0) && (
+            <g className="sj-hg-nodes">
+              {nodes.map((node) => {
+                const isHovered = node.id === hoveredNodeId
+                const isFocused = focusNodeIds ? focusNodeIds.has(node.id) : false
+                const isDimmed = Boolean(focusNodeIds && !isFocused)
+                const shortLabel = node.title.length > 18 ? `${node.title.slice(0, 17)}…` : node.title
+                const nodeR = isHovered ? node.r + 2.2 : node.r + 0.8
+                const labelWidth = Math.max(48, Math.min(184, shortLabel.length * 10.2 + 16))
+                const labelY = node.y + nodeR + 18
+                return (
+                  <g
+                    key={node.id}
+                    className={`sj-hg-node-group ${isHovered ? 'is-hovered' : ''} ${isFocused ? 'is-connected' : ''} ${isDimmed ? 'is-dim' : ''}`}
+                    onMouseEnter={() => setHoveredNodeId(node.id)}
+                    onMouseLeave={() => setHoveredNodeId(null)}
+                    onClick={() => {
+                      if (!didDragRef.current) onSelectNote(node.id)
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <circle cx={node.x} cy={node.y} r={node.r + 14} fill="transparent" />
                     <circle
                       cx={node.x}
                       cy={node.y}
-                      r={isHovered ? node.r + 7 : node.r + 4.5}
-                      className="sj-hg-halo"
+                      r={isHovered ? nodeR + 9 : isFocused ? nodeR + 6.5 : nodeR + 5}
+                      className={`sj-hg-halo ${isHovered || isFocused || node.degree > 0 ? 'is-visible' : ''}`}
                     />
-                  )}
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={isHovered ? node.r + 2 : node.r}
-                    className={`sj-hg-node ${node.degree > 0 ? 'has-links' : ''}`}
-                  />
-                  <text
-                    x={node.x}
-                    y={node.y + node.r + 18}
-                    textAnchor="middle"
-                    className="sj-hg-label sj-full-graph-label"
-                  >
-                    {shortLabel}
-                  </text>
-                </g>
-              )
-            })}
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={nodeR}
+                      className={`sj-hg-node ${node.degree > 0 ? 'has-links' : ''}`}
+                    />
+                    <rect
+                      x={node.x - labelWidth / 2}
+                      y={labelY - 13}
+                      width={labelWidth}
+                      height={20}
+                      rx={10}
+                      className="sj-hg-label-pill"
+                    />
+                    <text
+                      x={node.x}
+                      y={labelY}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      className="sj-hg-label sj-full-graph-label"
+                    >
+                      {shortLabel}
+                    </text>
+                  </g>
+                )
+              })}
+            </g>
           </svg>
         )}
 
-        {/* Quiet Floating Hover Status Pill */}
-        <div className="sj-graph-status-pill">
-          {hoveredNode ? (
-            <>
-              <span className="sj-graph-status-title">{hoveredNode.title}</span>
-              <span className="sj-fact-dot">·</span>
-              <span>{hoveredNode.topic || '根目录'}</span>
-              <span className="sj-fact-dot">·</span>
-              <span className="dui-num">{hoveredNode.degree} 条双向关联</span>
-            </>
-          ) : searchMatchedIds ? (
-            <span className="dui-num">匹配 {searchMatchedIds.size} 个节点，点击节点打开笔记</span>
-          ) : (
-            <span>悬停高亮双向关联，点击任意节点打开笔记</span>
-          )}
-        </div>
+        {/* Show compact floating status pill ONLY when hovering a node or filtering by search */}
+        {(hoveredNode || searchMatchedIds) && (
+          <div className="sj-graph-status-pill" role="status">
+            {hoveredNode ? (
+              <>
+                <span className="sj-graph-status-title">{hoveredNode.title}</span>
+                <span className="sj-fact-dot">·</span>
+                <span>{hoveredNode.topic || '根目录'}</span>
+                <span className="sj-fact-dot">·</span>
+                <span className="dui-num">{hoveredNode.degree} 条关联</span>
+              </>
+            ) : (
+              <span className="dui-num">匹配 {searchMatchedIds!.size} 个节点</span>
+            )}
+          </div>
+        )}
 
-        {/* Minimal Zoom Controls */}
+        {/* Sleek Floating Bottom Zoom Controls (- / 适应 / +) */}
         <div className="sj-graph-zoom-controls" aria-label="缩放图谱">
           <button
             type="button"
-            className="sj-icon-btn"
-            onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.15).toFixed(2))))}
+            className="sj-graph-ctrl-btn"
+            onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.15).toFixed(2))))}
             title="缩小"
             aria-label="缩小图谱"
           >
-            <Minus size={14} strokeWidth={1.7} />
+            <Minus size={13.5} strokeWidth={1.75} />
           </button>
           <button
             type="button"
-            className="sj-icon-btn"
-            onClick={() => setZoom(1)}
-            title="适应画布"
-            aria-label="重置缩放"
+            className="sj-graph-ctrl-fit"
+            onClick={handleResetView}
+            title="适应画布（或双击空白处重置）"
+            aria-label="适应画布"
           >
-            <Maximize2 size={13} strokeWidth={1.7} />
+            <Maximize2 size={12} strokeWidth={1.7} aria-hidden="true" />
+            <span>适应</span>
           </button>
           <button
             type="button"
-            className="sj-icon-btn"
-            onClick={() => setZoom((z) => Math.min(1.9, Number((z + 0.15).toFixed(2))))}
+            className="sj-graph-ctrl-btn"
+            onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.15).toFixed(2))))}
             title="放大"
             aria-label="放大图谱"
           >
-            <Plus size={14} strokeWidth={1.7} />
+            <Plus size={13.5} strokeWidth={1.75} />
           </button>
         </div>
       </div>

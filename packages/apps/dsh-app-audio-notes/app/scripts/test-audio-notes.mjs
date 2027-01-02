@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   buildRecordIndexEntry,
   formatMmSs,
@@ -13,6 +14,20 @@ import {
 } from '../handlers/_store.mjs'
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+function resolveEsbuild() {
+  for (const base of [APP_ROOT, resolve(APP_ROOT, '..'), resolve(APP_ROOT, '../../../..')]) {
+    const pkg = join(base, 'package.json')
+    if (!existsSync(pkg)) continue
+    try {
+      const req = createRequire(pkg)
+      return req(req.resolve('esbuild'))
+    } catch {
+      // try next
+    }
+  }
+  throw new Error('Could not resolve esbuild for test-audio-notes.mjs')
+}
 
 test('formatMmSs formats minutes and hours accurately', () => {
   assert.equal(formatMmSs(0), '00:00')
@@ -137,6 +152,37 @@ test('SQLite FTS5 + CJK substring store persists and searches transcripts across
     assert.equal(out.result.total, 1)
     assert.equal(out.result.records[0].id, 'imp-podcast-2')
     assert.equal(buildRecordIndexEntry(rec1).title, 'Q3 架构评审与上线计划')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('extractGlobalSearchKeywords extracts meaningful CJK/ASCII terms and normalizeTimestampCitations wraps timestamps', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-audio-notes-ai-test-'))
+  try {
+    const esbuild = resolveEsbuild()
+    const outfile = join(dir, 'ai-engine.mjs')
+    await esbuild.build({
+      entryPoints: [join(APP_ROOT, 'src', 'ai-engine.ts')],
+      outfile,
+      bundle: true,
+      format: 'esm',
+      platform: 'node',
+      target: 'node20',
+    })
+    const { extractGlobalSearchKeywords, normalizeTimestampCitations } = await import(
+      pathToFileURL(outfile).href
+    )
+
+    const kws = extractGlobalSearchKeywords('请帮我总结刚才录音里提到的预算审批和CoreAudio方案是什么？')
+    assert.ok(kws.length >= 2)
+    assert.ok(kws.some((k) => k.includes('预算') || k.includes('审批')))
+    assert.ok(kws.some((k) => k.includes('CoreAudio')))
+
+    assert.equal(
+      normalizeTimestampCitations('参考 [04:12] 和 [[01:05:30]] 的讨论'),
+      '参考 [[04:12]] 和 [[01:05:30]] 的讨论',
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

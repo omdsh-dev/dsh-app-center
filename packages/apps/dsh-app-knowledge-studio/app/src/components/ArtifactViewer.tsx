@@ -11,7 +11,7 @@ import {
   PanelLeftOpen,
   Sparkles,
 } from 'lucide-react'
-import { MarkdownRich, UiSelect } from 'dsh-app-center-ui'
+import { MarkdownRich, UiButton, UiSelect, type ImageUrlResolver } from 'dsh-app-center-ui'
 import type { ExportRecord, PptDeckSpec, PptSlide, PptThemeId, WordBlock, WordDocumentSpec } from '../types'
 
 export interface ArtifactViewerProps {
@@ -27,18 +27,25 @@ export interface ArtifactViewerProps {
   onChangePptTheme: (record: ExportRecord, theme: PptThemeId) => void
   onRevealFile: (path: string) => void
   onOpenExternal: (path: string) => void
+  resolveImageUrl?: ImageUrlResolver
 }
 
-function WordBlockView({ block }: { block: WordBlock }) {
+function WordBlockView({
+  block,
+  resolveImageUrl,
+}: {
+  block: WordBlock
+  resolveImageUrl?: ImageUrlResolver
+}) {
   switch (block.type) {
     case 'paragraph':
-      return <MarkdownRich text={block.text} className="sj-doc-p" />
+      return <MarkdownRich text={block.text} className="sj-doc-p" resolveImageUrl={resolveImageUrl} />
     case 'bullet_list':
       return (
         <ul className="sj-doc-ul">
           {block.items.map((it, i) => (
             <li key={i}>
-              <MarkdownRich text={it} />
+              <MarkdownRich text={it} resolveImageUrl={resolveImageUrl} />
             </li>
           ))}
         </ul>
@@ -48,7 +55,7 @@ function WordBlockView({ block }: { block: WordBlock }) {
         <ol className="sj-doc-ol">
           {block.items.map((it, i) => (
             <li key={i}>
-              <MarkdownRich text={it} />
+              <MarkdownRich text={it} resolveImageUrl={resolveImageUrl} />
             </li>
           ))}
         </ol>
@@ -57,13 +64,13 @@ function WordBlockView({ block }: { block: WordBlock }) {
       return (
         <div className="sj-doc-callout">
           {block.title && <div className="sj-doc-callout-title">{block.title}</div>}
-          <MarkdownRich text={block.text} className="sj-doc-callout-body" />
+          <MarkdownRich text={block.text} className="sj-doc-callout-body" resolveImageUrl={resolveImageUrl} />
         </div>
       )
     case 'quote':
       return (
         <blockquote className="sj-doc-quote">
-          <MarkdownRich text={block.text} />
+          <MarkdownRich text={block.text} resolveImageUrl={resolveImageUrl} />
         </blockquote>
       )
     case 'table':
@@ -213,6 +220,7 @@ export function ArtifactViewer({
   onChangePptTheme,
   onRevealFile,
   onOpenExternal,
+  resolveImageUrl,
 }: ArtifactViewerProps) {
   const [slideIdx, setSlideIdx] = useState(0)
 
@@ -276,23 +284,23 @@ export function ArtifactViewer({
                 </button>
               </>
             )}
-            <button type="button" className="sj-ghost-btn" onClick={() => onExportMarkdown(spec)}>
+            <UiButton variant="ghost" size="xs" onClick={() => onExportMarkdown(spec)}>
               导出 .md
-            </button>
-            <button type="button" className="sj-primary-btn-sm" onClick={() => onExportDocx(spec, record)}>
+            </UiButton>
+            <UiButton variant="primary" size="xs" onClick={() => onExportDocx(spec, record)}>
               导出 .docx
-            </button>
-            {onToggleRight && (
-              <button
-                type="button"
-                className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
+            </UiButton>
+            {!rightOpen && onToggleRight && (
+              <UiButton
+                variant="ghost"
+                size="xs"
+                icon={<Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />}
                 onClick={onToggleRight}
-                title={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
-                aria-label={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
+                title="打开 AI 助手"
+                aria-label="打开 AI 助手"
               >
-                <Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />
-                <span>AI 助手</span>
-              </button>
+                AI 助手
+              </UiButton>
             )}
           </div>
         </div>
@@ -322,7 +330,7 @@ export function ArtifactViewer({
                   <h2 className="sj-doc-h2">{sec.heading}</h2>
                 )}
                 {sec.blocks.map((blk, bIdx) => (
-                  <WordBlockView key={bIdx} block={blk} />
+                  <WordBlockView key={bIdx} block={blk} resolveImageUrl={resolveImageUrl} />
                 ))}
               </section>
             ))}
@@ -404,20 +412,20 @@ export function ArtifactViewer({
                 </button>
               </>
             )}
-            <button type="button" className="sj-primary-btn-sm" onClick={() => onExportPptx(deck, record)}>
+            <UiButton variant="primary" size="xs" onClick={() => onExportPptx(deck, record)}>
               导出 .pptx
-            </button>
-            {onToggleRight && (
-              <button
-                type="button"
-                className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
+            </UiButton>
+            {!rightOpen && onToggleRight && (
+              <UiButton
+                variant="ghost"
+                size="xs"
+                icon={<Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />}
                 onClick={onToggleRight}
-                title={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
-                aria-label={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
+                title="打开 AI 助手"
+                aria-label="打开 AI 助手"
               >
-                <Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />
-                <span>AI 助手</span>
-              </button>
+                AI 助手
+              </UiButton>
             )}
           </div>
         </div>

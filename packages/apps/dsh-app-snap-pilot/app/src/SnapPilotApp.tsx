@@ -11,7 +11,8 @@
  *     session on close/Esc/recapture; user explicitly promotes to DSH only via 「保存到 DSH 主会话」!
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { VoiceButton } from 'dsh-app-center-ui'
+import { createPortal } from 'react-dom'
+import { ChevronDownIcon, UiButton, UiEmptyState, VoiceButton } from 'dsh-app-center-ui'
 import {
   BUILTIN_QUICK_ACTIONS,
   buildScreenshotActionInvokePayload,
@@ -80,6 +81,7 @@ import type {
   CaptureRegion,
   CaptureSource,
   EphemeralCapture,
+  EphemeralChatTurn,
   EphemeralResultState,
   ExtractedTable,
   OcrStrategy,
@@ -93,9 +95,11 @@ import {
   applyDeepSeekOcrStage,
   createInitialOcrResult,
   getActiveOcrText,
+  isActionRequiringInstruction,
   runAppleVisionOcr,
   runDeepSeekOcr,
   runEphemeralAgentTurn,
+  runEphemeralVisionChatTurn,
   runVisionTableExtract,
   runVisionTranslate,
   saveToDshMainSession,
@@ -411,7 +415,7 @@ function IndependentPinSticker({
 
   return (
     <div
-      className="sp-sticker-root"
+      className="sp-sticker-root dui-root"
       style={{ opacity }}
       onMouseDown={(e) => {
         if ((e.target as HTMLElement).closest('button')) return
@@ -543,6 +547,20 @@ function SnapPilotStudio() {
   const [result, setResult] = useState<EphemeralResultState | null>(null)
   const [savingToDsh, setSavingToDsh] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false)
+  const [moreMenuPos, setMoreMenuPos] = useState<{
+    top?: number
+    bottom?: number
+    right: number
+    maxHeight: number
+  } | null>(null)
+  const [stylePopoverOpen, setStylePopoverOpen] = useState(false)
+  const [stylePopoverPos, setStylePopoverPos] = useState<{
+    top?: number
+    bottom?: number
+    left: number
+    maxHeight: number
+  } | null>(null)
 
   // Frameless Pin to Desktop Sticker Mode
   const [pinMode, setPinMode] = useState<{
@@ -555,7 +573,14 @@ function SnapPilotStudio() {
 
   const canvasRef = useRef<SnapCanvasHandle | null>(null)
   const promptInputRef = useRef<HTMLInputElement | null>(null)
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null)
+  const moreMenuRef = useRef<HTMLDivElement | null>(null)
+  const styleBtnRef = useRef<HTMLButtonElement | null>(null)
+  const stylePopoverRef = useRef<HTMLDivElement | null>(null)
   const ephemeralSessionIdRef = useRef<string | null>(null)
+  const lastSentImageSigRef = useRef<string | null>(null)
+  const visionChatTurnsRef = useRef<EphemeralChatTurn[]>([])
+  const llmAbortRef = useRef<AbortController | null>(null)
   const captureRef = useRef<EphemeralCapture | null>(null)
   const appSettingsRef = useRef<SnapPilotAppSettings>({ ...DEFAULT_SNAP_SETTINGS })
   const ocrRunTokenRef = useRef<number>(0)
@@ -579,8 +604,12 @@ function SnapPilotStudio() {
   }, [])
 
   const disposeEphemeralSession = useCallback(() => {
+    llmAbortRef.current?.abort()
+    llmAbortRef.current = null
+    visionChatTurnsRef.current = []
     const sid = ephemeralSessionIdRef.current
     ephemeralSessionIdRef.current = null
+    lastSentImageSigRef.current = null
     if (sid) {
       void cleanupEphemeralAgentSession(sid)
     }
@@ -1141,9 +1170,124 @@ function SnapPilotStudio() {
     requestWindowResize(STUDIO_W, STUDIO_H)
   }, [])
 
-  // Run ephemeral hidden Agent prompt
+  // Viewport-clamped upward/auto-flip popover for secondary screenshot actions
+  useEffect(() => {
+    if (!moreActionsOpen) {
+      setMoreMenuPos(null)
+      return undefined
+    }
+    const updatePos = () => {
+      const rect = moreBtnRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const margin = 8
+      const menuW = Math.min(248, window.innerWidth - margin * 2)
+      const right = Math.max(margin, Math.min(window.innerWidth - rect.right, window.innerWidth - menuW - margin))
+      const spaceAbove = rect.top - margin - 6
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 6
+      if (spaceAbove >= 140 || spaceAbove >= spaceBelow) {
+        setMoreMenuPos({
+          bottom: Math.round(Math.max(margin, window.innerHeight - rect.top + 6)),
+          right: Math.round(right),
+          maxHeight: Math.round(Math.max(100, Math.min(280, spaceAbove))),
+        })
+      } else {
+        setMoreMenuPos({
+          top: Math.round(Math.max(margin, rect.bottom + 6)),
+          right: Math.round(right),
+          maxHeight: Math.round(Math.max(100, Math.min(280, spaceBelow))),
+        })
+      }
+    }
+    updatePos()
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node | null
+      if (
+        target &&
+        !moreBtnRef.current?.contains(target) &&
+        !moreMenuRef.current?.contains(target)
+      ) {
+        setMoreActionsOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setMoreActionsOpen(false)
+      }
+    }
+    window.addEventListener('resize', updatePos)
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [moreActionsOpen])
+
+  // Viewport-clamped upward/auto-flip popover for annotation color & stroke width
+  useEffect(() => {
+    if (!stylePopoverOpen) {
+      setStylePopoverPos(null)
+      return undefined
+    }
+    const updatePos = () => {
+      const rect = styleBtnRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const margin = 8
+      const popW = Math.min(216, window.innerWidth - margin * 2)
+      const left = Math.max(margin, Math.min(rect.left, window.innerWidth - popW - margin))
+      const spaceAbove = rect.top - margin - 6
+      const spaceBelow = window.innerHeight - rect.bottom - margin - 6
+      if (spaceAbove >= 92 || spaceAbove >= spaceBelow) {
+        setStylePopoverPos({
+          bottom: Math.round(Math.max(margin, window.innerHeight - rect.top + 6)),
+          left: Math.round(left),
+          maxHeight: Math.round(Math.max(80, spaceAbove)),
+        })
+      } else {
+        setStylePopoverPos({
+          top: Math.round(Math.max(margin, rect.bottom + 6)),
+          left: Math.round(left),
+          maxHeight: Math.round(Math.max(80, spaceBelow)),
+        })
+      }
+    }
+    updatePos()
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node | null
+      if (
+        target &&
+        !styleBtnRef.current?.contains(target) &&
+        !stylePopoverRef.current?.contains(target)
+      ) {
+        setStylePopoverOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setStylePopoverOpen(false)
+      }
+    }
+    window.addEventListener('resize', updatePos)
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [stylePopoverOpen])
+
+  // Run ephemeral AI instruction:
+  // - Pure visual Q&A -> Tier-1 fast streaming `DSHApp.llm.stream` (zero session cold-start!)
+  // - Action/tool prompts (`feishu-task`, `debug-code`, `cua-continue`, etc.) -> Tier-2 hidden `ptc` session
   const runAgentInstruction = useCallback(
-    async (instruction: string, opts?: { title?: string; busyId?: string }): Promise<string> => {
+    async (
+      instruction: string,
+      opts?: { title?: string; busyId?: string; forceAgent?: boolean },
+    ): Promise<string> => {
       const prepared = await prepareImageForHandoff()
       if (!prepared) {
         showToast('请先截屏或粘贴一张图片')
@@ -1153,36 +1297,135 @@ function SnapPilotStudio() {
       const started = Date.now()
       const resId = createEphemeralId('res')
       const title = opts?.title || instruction.slice(0, 26)
+      const imageSig = `${prepared.capture.id}:${prepared.width}x${prepared.height}:${prepared.hasAnnotations ? 1 : 0}:${prepared.pngDataUrl.length}:${prepared.pngDataUrl.slice(-32)}`
+      const imageChanged = lastSentImageSigRef.current !== null && lastSentImageSigRef.current !== imageSig
+      if (imageChanged) {
+        visionChatTurnsRef.current = []
+      }
+      const priorTurns = [...visionChatTurnsRef.current]
+      const userTurn: EphemeralChatTurn = {
+        id: createEphemeralId('q'),
+        role: 'user',
+        text: instruction.trim(),
+      }
+      const assistantTurnId = createEphemeralId('a')
+
+      const canUseFastVision =
+        !opts?.forceAgent &&
+        !ephemeralSessionIdRef.current &&
+        !isActionRequiringInstruction(instruction) &&
+        Boolean(window.DSHApp?.llm?.stream || window.DSHApp?.llm?.complete)
+
       setBusyKey(opts?.busyId || 'agent-prompt')
       setResult({
         id: resId,
         kind: 'agent',
-        sourceLabel: 'AI 助手',
+        sourceLabel: canUseFastVision ? '视觉问答' : 'AI 助手',
         title,
         status: 'running',
         promptUsed: instruction,
         text: '',
+        turns: [...priorTurns, userTurn, { id: assistantTurnId, role: 'assistant', text: '' }],
       })
 
       try {
+        if (canUseFastVision) {
+          llmAbortRef.current?.abort()
+          const controller = new AbortController()
+          llmAbortRef.current = controller
+          const res = await runEphemeralVisionChatTurn({
+            capture: prepared.capture,
+            imageDataUrl: prepared.pngDataUrl,
+            hasAnnotations: prepared.hasAnnotations,
+            historyTurns: priorTurns,
+            instruction,
+            signal: controller.signal,
+            onDelta: (acc) => {
+              setResult((prev) =>
+                prev && prev.id === resId
+                  ? {
+                      ...prev,
+                      text: acc,
+                      turns: [
+                        ...priorTurns,
+                        userTurn,
+                        { id: assistantTurnId, role: 'assistant', text: acc },
+                      ],
+                    }
+                  : prev,
+              )
+            },
+          })
+          if (llmAbortRef.current === controller) llmAbortRef.current = null
+          const finalText = res.replyText || '已完成。'
+          const nextTurns: EphemeralChatTurn[] = [
+            ...priorTurns,
+            userTurn,
+            { id: assistantTurnId, role: 'assistant', text: finalText },
+          ]
+          visionChatTurnsRef.current = nextTurns
+          lastSentImageSigRef.current = imageSig
+          setResult({
+            id: resId,
+            kind: 'agent',
+            sourceLabel: '视觉问答',
+            title,
+            status: 'done',
+            promptUsed: instruction,
+            text: finalText,
+            turns: nextTurns,
+            durationMs: Date.now() - started,
+          })
+          return finalText
+        }
+
+        const imageAlreadySent =
+          Boolean(ephemeralSessionIdRef.current) && lastSentImageSigRef.current === imageSig
+        // If upgrading from Tier-1 visual Q&A to Tier-2 Agent, carry prior Q&A summary along cleanly
+        const agentInstruction =
+          !ephemeralSessionIdRef.current && priorTurns.length > 0
+            ? `${instruction}\n\n【此前截图问答上下文】\n${priorTurns
+                .slice(-4)
+                .map((t) => `${t.role === 'user' ? '用户' : 'AI'}：${t.text.slice(0, 600)}`)
+                .join('\n')}`
+            : instruction
+
         const res = await runEphemeralAgentTurn({
           existingSessionId: ephemeralSessionIdRef.current,
           capture: prepared.capture,
           imagePath: prepared.imagePath,
           imageDataUrl: prepared.pngDataUrl,
           hasAnnotations: prepared.hasAnnotations,
-          instruction,
+          imageAlreadySent,
+          instruction: agentInstruction,
           onSessionCreated: (sid) => {
             ephemeralSessionIdRef.current = sid
           },
           onDelta: ({ text, toolName }) => {
             setResult((prev) =>
               prev && prev.id === resId
-                ? { ...prev, text, liveToolName: toolName }
+                ? {
+                    ...prev,
+                    text,
+                    liveToolName: toolName,
+                    turns: [
+                      ...priorTurns,
+                      userTurn,
+                      { id: assistantTurnId, role: 'assistant', text },
+                    ],
+                  }
                 : prev,
             )
           },
         })
+        lastSentImageSigRef.current = imageSig
+        const finalText = res.replyText || '已完成。'
+        const nextTurns: EphemeralChatTurn[] = [
+          ...priorTurns,
+          userTurn,
+          { id: assistantTurnId, role: 'assistant', text: finalText },
+        ]
+        visionChatTurnsRef.current = nextTurns
         setResult({
           id: resId,
           kind: 'agent',
@@ -1190,23 +1433,26 @@ function SnapPilotStudio() {
           title,
           status: 'done',
           promptUsed: instruction,
-          text: res.replyText || '已完成。',
+          text: finalText,
+          turns: nextTurns,
           durationMs: Date.now() - started,
         })
-        return res.replyText
+        return finalText
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        setResult({
+        const isAbort = (err as { name?: string })?.name === 'AbortError'
+        const msg = isAbort ? '已停止生成' : err instanceof Error ? err.message : String(err)
+        setResult((prev) => ({
           id: resId,
           kind: 'agent',
-          sourceLabel: 'AI 助手',
+          sourceLabel: canUseFastVision ? '视觉问答' : 'AI 助手',
           title,
-          status: 'error',
+          status: isAbort && prev?.text ? 'done' : 'error',
           promptUsed: instruction,
-          text: '',
-          error: msg,
+          text: isAbort && prev?.text ? prev.text : '',
+          turns: priorTurns.length > 0 ? priorTurns : undefined,
+          error: isAbort && prev?.text ? undefined : msg,
           durationMs: Date.now() - started,
-        })
+        }))
         return ''
       } finally {
         setBusyKey(null)
@@ -1222,11 +1468,12 @@ function SnapPilotStudio() {
       captureId: string,
       pngDataUrl: string,
       imagePath: string,
+      dims?: { width?: number; height?: number },
     ): Promise<string> => {
       const isStale = () =>
         ocrRunTokenRef.current !== token || captureRef.current?.id !== captureId
       try {
-        const dsRes = await runDeepSeekOcr(pngDataUrl, imagePath)
+        const dsRes = await runDeepSeekOcr(pngDataUrl, imagePath, dims)
         if (isStale()) return dsRes.text
         setCapture((prev) =>
           prev && prev.id === captureId ? { ...prev, ocrText: dsRes.text || prev.ocrText } : prev,
@@ -1263,6 +1510,7 @@ function SnapPilotStudio() {
       prepared.capture.id,
       prepared.pngDataUrl,
       prepared.imagePath,
+      { width: prepared.width, height: prepared.height },
     )
   }, [prepareImageForHandoff, result, runDeepSeekRefinementOnResult])
 
@@ -1288,7 +1536,11 @@ function SnapPilotStudio() {
         const prompt = extraPrompt?.trim()
           ? `${def.promptTemplate}\n\n用户补充：${extraPrompt.trim()}`
           : def.promptTemplate
-        return runAgentInstruction(prompt, { title: def.label, busyId: `builtin:${actionId}` })
+        return runAgentInstruction(prompt, {
+          title: def.label,
+          busyId: `builtin:${actionId}`,
+          forceAgent: true,
+        })
       }
 
       // Two-Stage OCR: Apple Native Vision (~100ms) + DeepSeek OCR (launched concurrently!)
@@ -1319,6 +1571,7 @@ function SnapPilotStudio() {
               captureId,
               prepared.pngDataUrl,
               prepared.imagePath,
+              { width: prepared.width, height: prepared.height },
             )
             return dsText
           } finally {
@@ -1345,6 +1598,7 @@ function SnapPilotStudio() {
               captureId,
               prepared.pngDataUrl,
               prepared.imagePath,
+              { width: prepared.width, height: prepared.height },
             )
           } finally {
             setBusyKey((cur) => (cur === 'builtin:ocr' ? null : cur))
@@ -1355,7 +1609,11 @@ function SnapPilotStudio() {
         // so cold Apple ANE compilation (~12s) NEVER stalls DeepSeek (~2.2s)!
         const outcome = await runParallelTwoStageOcr({
           runApple: () => runAppleVisionOcr(prepared.pngDataUrl, prepared.imagePath),
-          runDeepSeek: () => runDeepSeekOcr(prepared.pngDataUrl, prepared.imagePath),
+          runDeepSeek: () =>
+            runDeepSeekOcr(prepared.pngDataUrl, prepared.imagePath, {
+              width: prepared.width,
+              height: prepared.height,
+            }),
           isStale,
           waitForFullOcr: opts?.waitForFullOcr,
           onCaptureText: (text) => {
@@ -1414,7 +1672,16 @@ function SnapPilotStudio() {
           })
           return text
         }
-        const translated = await runVisionTranslate(prepared.pngDataUrl)
+        llmAbortRef.current?.abort()
+        const translateAbort = new AbortController()
+        llmAbortRef.current = translateAbort
+        const translated = await runVisionTranslate(prepared.pngDataUrl, {
+          signal: translateAbort.signal,
+          onDelta: (acc) => {
+            setResult((prev) => (prev && prev.id === resId ? { ...prev, text: acc } : prev))
+          },
+        })
+        if (llmAbortRef.current === translateAbort) llmAbortRef.current = null
         setResult({
           id: resId,
           kind: 'vision-translate',
@@ -1528,6 +1795,7 @@ function SnapPilotStudio() {
         promptUsed: result.promptUsed,
         resultText: getActiveOcrText(result),
         resultTitle: result.title,
+        turns: result.turns,
       })
       setResult((prev) =>
         prev
@@ -1610,7 +1878,7 @@ function SnapPilotStudio() {
   if (pinMode) {
     return (
       <div
-        className="sp-sticker-root"
+        className="sp-sticker-root dui-root"
         style={{ opacity: pinMode.opacity }}
         onMouseDown={(e) => {
           if ((e.target as HTMLElement).closest('button')) return
@@ -1673,7 +1941,7 @@ function SnapPilotStudio() {
   // --- Mode A: Lightweight Snipaste / CleanShot Screenshot Overlay ---
   return (
     <div
-      className={`sp-shell ${dragOver ? 'is-drag-over' : ''}`}
+      className={`sp-shell dui-root ${dragOver ? 'is-drag-over' : ''}`}
       onDragOver={(e) => {
         e.preventDefault()
         if (!dragOver) setDragOver(true)
@@ -1738,39 +2006,47 @@ function SnapPilotStudio() {
               startWindowDrag()
             }}
           >
-            <div className="sp-empty-head">
-              <div className="sp-empty-title">随时截屏，即标即用</div>
-              <div className="sp-empty-hint">
-                按 <kbd className="sp-kbd">⌥⇧S</kbd> 框选区域、<kbd className="sp-kbd">⌥⇧A</kbd> 截取全屏，或直接 <kbd className="sp-kbd">⌘V</kbd> 粘贴 / 拖入图片
-              </div>
-            </div>
-            <div className="sp-empty-actions">
-              <button
-                type="button"
-                className="sp-btn sp-btn-primary"
-                disabled={capturing}
-                onClick={() => void handleScreenCapture('region', { resizeToFit: true })}
-              >
-                <RegionCaptureIcon size={15} />
-                <span>{capturing ? '截屏中…' : '区域截图'}</span>
-                <kbd className="sp-kbd is-on-primary">⌥⇧S</kbd>
-              </button>
-              <button
-                type="button"
-                className="sp-btn"
-                disabled={capturing}
-                onClick={() => void handleScreenCapture('screen', { resizeToFit: true })}
-              >
-                <ScreenCaptureIcon size={15} />
-                <span>全屏截图</span>
-                <kbd className="sp-kbd">⌥⇧A</kbd>
-              </button>
-              <button type="button" className="sp-btn" onClick={() => void handlePasteClipboard()}>
-                <ClipboardIcon size={15} />
-                <span>粘贴剪贴板</span>
-                <kbd className="sp-kbd">⌘V</kbd>
-              </button>
-            </div>
+            <UiEmptyState
+              title="随时截屏，即标即用"
+              description={
+                <>
+                  按 <kbd className="sp-kbd">⌥⇧S</kbd> 框选区域、<kbd className="sp-kbd">⌥⇧A</kbd> 截取全屏，或直接 <kbd className="sp-kbd">⌘V</kbd> 粘贴 / 拖入图片
+                </>
+              }
+              action={
+                <div className="sp-empty-actions">
+                  <UiButton
+                    variant="primary"
+                    size="md"
+                    icon={<RegionCaptureIcon size={15} />}
+                    loading={capturing}
+                    onClick={() => void handleScreenCapture('region', { resizeToFit: true })}
+                  >
+                    <span>{capturing ? '截屏中…' : '区域截图'}</span>
+                    <kbd className="sp-kbd is-on-primary">⌥⇧S</kbd>
+                  </UiButton>
+                  <UiButton
+                    variant="secondary"
+                    size="md"
+                    icon={<ScreenCaptureIcon size={15} />}
+                    disabled={capturing}
+                    onClick={() => void handleScreenCapture('screen', { resizeToFit: true })}
+                  >
+                    <span>全屏截图</span>
+                    <kbd className="sp-kbd">⌥⇧A</kbd>
+                  </UiButton>
+                  <UiButton
+                    variant="secondary"
+                    size="md"
+                    icon={<ClipboardIcon size={15} />}
+                    onClick={() => void handlePasteClipboard()}
+                  >
+                    <span>粘贴剪贴板</span>
+                    <kbd className="sp-kbd">⌘V</kbd>
+                  </UiButton>
+                </div>
+              }
+            />
           </div>
         )}
 
@@ -1840,51 +2116,98 @@ function SnapPilotStudio() {
             <UndoIcon size={14} />
           </button>
 
-          {capture && showDrawStyleControls && (
-            <>
-              <span className="sp-tb-sep" aria-hidden="true" />
-              <div className="sp-tb-swatches" role="group" aria-label="标注颜色">
-                {ANNOTATION_COLORS.map((sw) => (
-                  <button
-                    key={sw.id}
-                    type="button"
-                    className={`sp-swatch-btn ${color === sw.value ? 'is-active' : ''}`}
-                    title={sw.label}
-                    aria-label={sw.label}
-                    aria-pressed={color === sw.value}
-                    onClick={() => setColor(sw.value)}
-                  >
-                    <span
-                      className={`sp-swatch-dot${sw.ring === 'light' ? ' is-dark-swatch' : ''}${sw.ring === 'dark' ? ' is-light-swatch' : ''}`}
-                      style={{ backgroundColor: sw.value }}
-                    />
-                  </button>
-                ))}
-              </div>
-              <span className="sp-tb-sep" aria-hidden="true" />
-              <div className="sp-tb-strokes" role="group" aria-label="线条粗细">
-                {STROKE_WIDTH_OPTIONS.map((opt, idx) => {
-                  const active = strokeIdx === idx
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`sp-stroke-btn ${active ? 'is-active' : ''}`}
-                      title={`${opt.label} (${opt.width}px)`}
-                      aria-label={`线宽 ${opt.label} ${opt.width}px`}
-                      aria-pressed={active}
-                      onClick={() => setStrokeIdx(idx)}
+          {capture && showDrawStyleControls && (() => {
+            const activeSwatch =
+              ANNOTATION_COLORS.find((sw) => sw.value === color) || ANNOTATION_COLORS[0]
+            const activeStroke = STROKE_WIDTH_OPTIONS[strokeIdx] || STROKE_WIDTH_OPTIONS[1]
+            return (
+              <>
+                <span className="sp-tb-sep" aria-hidden="true" />
+                <button
+                  ref={styleBtnRef}
+                  type="button"
+                  className={`sp-style-trigger ${stylePopoverOpen ? 'is-open' : ''}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={stylePopoverOpen}
+                  aria-label={`标注样式：${activeSwatch.label} · 线宽 ${activeStroke.label}`}
+                  title={`颜色与线宽 (${activeSwatch.label} · ${activeStroke.label})`}
+                  onClick={() => setStylePopoverOpen((v) => !v)}
+                >
+                  <span
+                    className={`sp-swatch-dot${activeSwatch.ring === 'light' ? ' is-dark-swatch' : ''}${activeSwatch.ring === 'dark' ? ' is-light-swatch' : ''}`}
+                    style={{ backgroundColor: activeSwatch.value }}
+                  />
+                  <span className="sp-style-trigger-label">{activeStroke.label}</span>
+                  <ChevronDownIcon size={10} />
+                </button>
+                {stylePopoverOpen &&
+                  stylePopoverPos &&
+                  typeof document !== 'undefined' &&
+                  createPortal(
+                    <div
+                      ref={stylePopoverRef}
+                      className="sp-style-popover dui-root"
+                      role="dialog"
+                      aria-label="标注颜色与线宽"
+                      style={{
+                        ...(typeof stylePopoverPos.top === 'number'
+                          ? { top: `${stylePopoverPos.top}px` }
+                          : { bottom: `${stylePopoverPos.bottom ?? 8}px` }),
+                        left: `${stylePopoverPos.left}px`,
+                        maxHeight: `${stylePopoverPos.maxHeight}px`,
+                      }}
                     >
-                      <span
-                        className="sp-stroke-dot"
-                        style={{ width: `${opt.dotSize}px`, height: `${opt.dotSize}px` }}
-                      />
-                    </button>
-                  )
-                })}
-              </div>
-            </>
-          )}
+                      <div className="sp-style-popover-row">
+                        <span className="sp-style-popover-label">颜色</span>
+                        <div className="sp-tb-swatches" role="group" aria-label="标注颜色">
+                          {ANNOTATION_COLORS.map((sw) => (
+                            <button
+                              key={sw.id}
+                              type="button"
+                              className={`sp-swatch-btn ${color === sw.value ? 'is-active' : ''}`}
+                              title={sw.label}
+                              aria-label={sw.label}
+                              aria-pressed={color === sw.value}
+                              onClick={() => setColor(sw.value)}
+                            >
+                              <span
+                                className={`sp-swatch-dot${sw.ring === 'light' ? ' is-dark-swatch' : ''}${sw.ring === 'dark' ? ' is-light-swatch' : ''}`}
+                                style={{ backgroundColor: sw.value }}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="sp-style-popover-row">
+                        <span className="sp-style-popover-label">线宽</span>
+                        <div className="sp-tb-strokes" role="group" aria-label="线条粗细">
+                          {STROKE_WIDTH_OPTIONS.map((opt, idx) => {
+                            const active = strokeIdx === idx
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                className={`sp-stroke-btn ${active ? 'is-active' : ''}`}
+                                title={`${opt.label} (${opt.width}px)`}
+                                aria-label={`线宽 ${opt.label} ${opt.width}px`}
+                                aria-pressed={active}
+                                onClick={() => setStrokeIdx(idx)}
+                              >
+                                <span
+                                  className="sp-stroke-dot"
+                                  style={{ width: `${opt.dotSize}px`, height: `${opt.dotSize}px` }}
+                                />
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>,
+                    document.body,
+                  )}
+              </>
+            )
+          })()}
         </div>
 
         <div className="sp-tb-spacer" />
@@ -1946,61 +2269,165 @@ function SnapPilotStudio() {
         </div>
       </div>
 
-      {/* Compact Hairline-Separated Bottom AI Quick Bar (Ephemeral + Open Plugin Actions) */}
+      {/* Compact Hairline-Separated Bottom AI Quick Bar (Single Calm Non-Wrapping Row + Overflow Popover) */}
       <div className="sp-ai-dock" aria-label="快捷动作与一句话指令">
-        <div className="sp-ai-chips-row">
-          {BUILTIN_QUICK_ACTIONS.map((act) => {
-            const active = busyKey === `builtin:${act.id}`
-            return (
+        {(() => {
+          const primaryBuiltin = BUILTIN_QUICK_ACTIONS.filter((a) => a.tier === 'vision-llm')
+          const secondaryBuiltin = BUILTIN_QUICK_ACTIONS.filter((a) => a.tier !== 'vision-llm')
+          const inlinePlugins = pluginActions.slice(0, 3)
+          const overflowPlugins = pluginActions.slice(3)
+          const overflowBusy =
+            secondaryBuiltin.some((a) => busyKey === `builtin:${a.id}`) ||
+            overflowPlugins.some((a) => busyKey === `plugin:${a.id}`)
+
+          return (
+            <div className="sp-ai-chips-row">
+              {primaryBuiltin.map((act) => {
+                const active = busyKey === `builtin:${act.id}`
+                return (
+                  <button
+                    key={act.id}
+                    type="button"
+                    className={`sp-chip ${active ? 'is-running' : ''}`}
+                    disabled={!capture || isRunning}
+                    title={act.description}
+                    onClick={() => void handleRunBuiltinAction(act.id)}
+                  >
+                    <span>{act.shortLabel}</span>
+                  </button>
+                )
+              })}
+
+              {inlinePlugins.length > 0 && <span className="sp-tb-sep" aria-hidden="true" />}
+
+              {inlinePlugins.map((act) => {
+                const active = busyKey === `plugin:${act.id}`
+                const compact = formatCompactPluginChipLabel(act)
+                return (
+                  <button
+                    key={act.id}
+                    type="button"
+                    className={`sp-chip sp-chip-plugin ${active ? 'is-running' : ''}`}
+                    disabled={!capture || isRunning}
+                    title={act.description || act.displayBadge}
+                    onClick={() => void handleRunPluginAction(act)}
+                  >
+                    <span className={`sp-dot ${act.online ? 'is-ok' : 'is-wake'}`} aria-hidden="true" />
+                    {compact.showSource && (
+                      <>
+                        <span className="sp-chip-src">{compact.sourceName}</span>
+                        <span className="sp-chip-sep">·</span>
+                      </>
+                    )}
+                    <span>{compact.label}</span>
+                  </button>
+                )
+              })}
+
+              <div className="sp-tb-spacer" />
+
               <button
-                key={act.id}
+                ref={moreBtnRef}
                 type="button"
-                className={`sp-chip ${active ? 'is-running' : ''}`}
-                disabled={!capture || isRunning}
-                title={act.description}
-                onClick={() => void handleRunBuiltinAction(act.id)}
+                className={`sp-chip sp-chip-more ${moreActionsOpen ? 'is-open' : ''} ${overflowBusy ? 'is-running' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={moreActionsOpen}
+                title="更多智能动作与跨插件联动"
+                onClick={() => setMoreActionsOpen((v) => !v)}
               >
-                <span>{act.shortLabel}</span>
+                <span>更多动作</span>
+                <ChevronDownIcon size={11} />
               </button>
-            )
-          })}
 
-          {pluginActions.length > 0 && <span className="sp-tb-sep" aria-hidden="true" />}
+              {moreActionsOpen &&
+                moreMenuPos &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                  <div
+                    ref={moreMenuRef}
+                    className="sp-more-menu dui-root"
+                    role="menu"
+                    aria-label="更多截屏动作"
+                    style={{
+                      ...(typeof moreMenuPos.top === 'number'
+                        ? { top: `${moreMenuPos.top}px` }
+                        : { bottom: `${moreMenuPos.bottom ?? 8}px` }),
+                      right: `${moreMenuPos.right}px`,
+                      maxHeight: `${moreMenuPos.maxHeight}px`,
+                    }}
+                  >
+                    <div className="sp-more-section-label">智能执行动作</div>
+                    {secondaryBuiltin.map((act) => (
+                      <button
+                        key={act.id}
+                        type="button"
+                        role="menuitem"
+                        className="sp-more-item"
+                        disabled={!capture || isRunning}
+                        onClick={() => {
+                          setMoreActionsOpen(false)
+                          void handleRunBuiltinAction(act.id)
+                        }}
+                      >
+                        <span className="sp-more-item-title">{act.label}</span>
+                        <span className="sp-more-item-desc">{act.description}</span>
+                      </button>
+                    ))}
 
-          {pluginActions.map((act) => {
-            const active = busyKey === `plugin:${act.id}`
-            const compact = formatCompactPluginChipLabel(act)
-            return (
-              <button
-                key={act.id}
-                type="button"
-                className={`sp-chip sp-chip-plugin ${active ? 'is-running' : ''}`}
-                disabled={!capture || isRunning}
-                title={act.description || act.displayBadge}
-                onClick={() => void handleRunPluginAction(act)}
-              >
-                <span className={`sp-dot ${act.online ? 'is-ok' : 'is-wake'}`} aria-hidden="true" />
-                {compact.showSource && (
-                  <>
-                    <span className="sp-chip-src">{compact.sourceName}</span>
-                    <span className="sp-chip-sep">·</span>
-                  </>
+                    {overflowPlugins.length > 0 && (
+                      <>
+                        <div className="sp-more-divider" />
+                        <div className="sp-more-section-label">更多跨应用联动</div>
+                        {overflowPlugins.map((act) => {
+                          const compact = formatCompactPluginChipLabel(act)
+                          return (
+                            <button
+                              key={act.id}
+                              type="button"
+                              role="menuitem"
+                              className="sp-more-item"
+                              disabled={!capture || isRunning}
+                              onClick={() => {
+                                setMoreActionsOpen(false)
+                                void handleRunPluginAction(act)
+                              }}
+                            >
+                              <span className="sp-more-item-title">
+                                <span
+                                  className={`sp-dot ${act.online ? 'is-ok' : 'is-wake'}`}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {compact.showSource
+                                    ? `${compact.sourceName} · ${compact.label}`
+                                    : compact.label}
+                                </span>
+                              </span>
+                              {act.description && (
+                                <span className="sp-more-item-desc">{act.description}</span>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </>
+                    )}
+
+                    <div className="sp-more-divider" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="sp-more-item is-inline"
+                      onClick={() => void refreshPluginActions()}
+                    >
+                      <RefreshIcon size={12} className={loadingPlugins ? 'sp-spin' : undefined} />
+                      <span>{loadingPlugins ? '正在刷新跨插件动作…' : '刷新跨插件动作'}</span>
+                    </button>
+                  </div>,
+                  document.body,
                 )}
-                <span>{compact.label}</span>
-              </button>
-            )
-          })}
-
-          <button
-            type="button"
-            className="sp-tb-icon sp-chip-refresh"
-            title="刷新跨插件快捷动作"
-            aria-label="刷新跨插件快捷动作"
-            onClick={() => void refreshPluginActions()}
-          >
-            <RefreshIcon size={12} className={loadingPlugins ? 'sp-spin' : undefined} />
-          </button>
-        </div>
+            </div>
+          )
+        })()}
 
         {/* Single-line Prompt Composer — strictly ZERO inner border/outline inside outer container */}
         <div className="sp-prompt-bar">
@@ -2041,13 +2468,15 @@ function SnapPilotStudio() {
               }}
             />
 
-            {isRunning && ephemeralSessionIdRef.current ? (
+            {isRunning && (ephemeralSessionIdRef.current || llmAbortRef.current) ? (
               <button
                 type="button"
                 className="sp-send-btn is-stop"
                 title="停止执行"
                 aria-label="停止执行"
                 onClick={() => {
+                  llmAbortRef.current?.abort()
+                  llmAbortRef.current = null
                   const sid = ephemeralSessionIdRef.current
                   if (sid) void window.DSHApp?.agent?.cancel?.(sid)
                   setBusyKey(null)

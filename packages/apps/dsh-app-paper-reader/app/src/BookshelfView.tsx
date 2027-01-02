@@ -12,15 +12,30 @@
  *       or Right Global AI Panel to attach as context chips.
  *   - Auto-Tag Filter Bar + Editorial Draggable Paper Cards Grid (zero nested buttons!).
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AppTopbar,
   ChatComposer,
+  FileTextIcon,
+  SearchIcon,
+  UiBadge,
+  UiButton,
+  UiEmptyState,
+  UiRecommendationCard,
+  UiRecommendationGrid,
+  UiSectionHeader,
   type ComposerTriggerConfig,
   type ContextChipItem,
   type DuiModelSelection,
 } from 'dsh-app-center-ui'
+import { parseArxivIdentifier } from './arxiv.ts'
 import { PAPER_DRAG_MIME } from './composer-triggers.ts'
 import { collectBookshelfTags, filterBookshelfPapers } from './pure-llm.ts'
+import {
+  computeBookshelfSignature,
+  generateBookshelfRecommendations,
+  type BookshelfRecommendation,
+} from './recommendations.ts'
 import type { PaperDragPayload, PaperRecord } from './types.ts'
 
 export interface BookshelfViewProps {
@@ -98,6 +113,63 @@ export function BookshelfView({
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
+  // Real LLM API Bookshelf AI Paper Recommendations
+  const [aiRecs, setAiRecs] = useState<BookshelfRecommendation[]>([])
+  const [loadingAiRecs, setLoadingAiRecs] = useState(false)
+  const [refreshingAiRecs, setRefreshingAiRecs] = useState(false)
+  const [importingRecId, setImportingRecId] = useState<string | null>(null)
+  const aiRecsAbortRef = useRef<AbortController | null>(null)
+  const aiRecsRef = useRef<BookshelfRecommendation[]>([])
+  aiRecsRef.current = aiRecs
+  const papersRef = useRef<PaperRecord[]>(papers)
+  papersRef.current = papers
+  const bookshelfSig = useMemo(() => computeBookshelfSignature(papers), [papers])
+
+  const loadBookshelfRecs = useCallback(async (forceRefresh = false) => {
+    aiRecsAbortRef.current?.abort()
+    const ctrl = new AbortController()
+    aiRecsAbortRef.current = ctrl
+    if (forceRefresh) setRefreshingAiRecs(true)
+    else setLoadingAiRecs(true)
+    try {
+      const res = await generateBookshelfRecommendations({
+        papers: papersRef.current,
+        forceRefresh,
+        previousTitles: forceRefresh ? aiRecsRef.current.map((r) => r.title) : [],
+        signal: ctrl.signal,
+      })
+      if (!ctrl.signal.aborted) {
+        setAiRecs(res.items)
+      }
+    } catch {
+      // non-fatal
+    } finally {
+      if (!ctrl.signal.aborted) {
+        setLoadingAiRecs(false)
+        setRefreshingAiRecs(false)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadBookshelfRecs(false)
+    return () => {
+      aiRecsAbortRef.current?.abort()
+    }
+  }, [bookshelfSig, loadBookshelfRecs])
+
+  // Map existing arXiv IDs -> PaperRecord for 1-click "打开阅读" vs "一键导入"
+  const paperByArxivId = useMemo(() => {
+    const map = new Map<string, PaperRecord>()
+    for (const p of papers) {
+      if (p.arxivId) {
+        const parsed = parseArxivIdentifier(p.arxivId)
+        if (parsed?.id) map.set(parsed.id.toLowerCase(), p)
+      }
+    }
+    return map
+  }, [papers])
+
   // Always clear hero drag highlight on window dragend / blur / external drop
   useEffect(() => {
     const clearHeroDrag = () => setHeroDragKind('none')
@@ -142,20 +214,21 @@ export function BookshelfView({
 
   return (
     <div className="pr-bookshelf-page">
-      <header className="pr-shelf-topbar" {...(embedded ? {} : { 'data-dsh-drag': '' })}>
-        <div className="pr-shelf-topbar-left" data-dsh-no-drag>
-          {showBrand ? (
+      <AppTopbar
+        className="pr-shelf-topbar"
+        ignoreSafeInsets={globalQaOpen}
+        left={
+          showBrand ? (
             <>
               <span className="pr-brand-title">论文阅读</span>
-              <span className="pr-brand-count dsh-num">{papers.length} 篇</span>
+              <UiBadge tone="neutral" size="sm" className="dsh-num">
+                {papers.length} 篇
+              </UiBadge>
             </>
           ) : (
             <>
               <div className="pr-home-search pr-home-search-embedded">
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-                  <circle cx="7" cy="7" r="4.5" />
-                  <path d="M10.5 10.5L13.5 13.5" />
-                </svg>
+                <SearchIcon size={13} />
                 <input
                   type="search"
                   className="pr-home-search-input"
@@ -165,54 +238,59 @@ export function BookshelfView({
                   aria-label="筛选书架论文"
                 />
               </div>
-              <span className="pr-brand-count dsh-num">{papers.length} 篇</span>
+              <UiBadge tone="neutral" size="sm" className="dsh-num">
+                {papers.length} 篇
+              </UiBadge>
             </>
-          )}
-        </div>
-
-        <div className="pr-shelf-topbar-right" data-dsh-no-drag>
-          {showBrand && (
-            <div className="pr-home-search">
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-                <circle cx="7" cy="7" r="4.5" />
-                <path d="M10.5 10.5L13.5 13.5" />
-              </svg>
-              <input
-                type="search"
-                className="pr-home-search-input"
-                placeholder="筛选书架论文…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="筛选书架论文"
-              />
-            </div>
-          )}
-          <button
-            type="button"
-            className="pr-primary-soft-btn"
-            disabled={importing}
-            onClick={onPickLocalPdf}
-          >
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-              <path d="M8 3v10M3 8h10" />
-            </svg>
-            <span>导入 PDF</span>
-          </button>
-          <button
-            type="button"
-            className={`pr-ghost-btn pr-ai-toggle-btn${globalQaOpen ? ' is-active' : ''}`}
-            onClick={onToggleGlobalQa}
-            title={globalQaOpen ? '收起右侧全局 AI 助手' : '展开右侧全局 AI 助手'}
-            aria-label={globalQaOpen ? '收起右侧全局 AI 助手' : '展开右侧全局 AI 助手'}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="2" y="2.5" width="12" height="11" rx="2" />
-              <path d="M10.25 2.5v11" />
-            </svg>
-            <span>AI 助手</span>
-          </button>
-        </div>
-      </header>
+          )
+        }
+        right={
+          <>
+            {showBrand && (
+              <div className="pr-home-search">
+                <SearchIcon size={13} />
+                <input
+                  type="search"
+                  className="pr-home-search-input"
+                  placeholder="筛选书架论文…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="筛选书架论文"
+                />
+              </div>
+            )}
+            <UiButton
+              variant="primary"
+              size="sm"
+              disabled={importing}
+              onClick={onPickLocalPdf}
+              icon={
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                  <path d="M8 3v10M3 8h10" />
+                </svg>
+              }
+            >
+              导入 PDF
+            </UiButton>
+            <UiButton
+              variant="ghost"
+              size="sm"
+              active={globalQaOpen}
+              onClick={onToggleGlobalQa}
+              title={globalQaOpen ? '收起右侧全局 AI 助手' : '展开右侧全局 AI 助手'}
+              aria-label={globalQaOpen ? '收起右侧全局 AI 助手' : '展开右侧全局 AI 助手'}
+              icon={
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M10.25 2.5v11" />
+                </svg>
+              }
+            >
+              AI 助手
+            </UiButton>
+          </>
+        }
+      />
 
       {importStatus && (
         <div className="pr-home-progress-strip" role="status">
@@ -342,32 +420,114 @@ export function BookshelfView({
             />
           </section>
 
+          {/* AI 智能论文推荐 — Real LLM API Curated Recommendations */}
+          <UiRecommendationGrid
+            variant="card"
+            className="pr-bookshelf-ai-recs"
+            title="AI 智能论文推荐"
+            subtitle={
+              papers.length > 0
+                ? '结合你的书架研究方向精选延伸与前沿论文'
+                : '经典与前沿必读论文精选'
+            }
+            icon={null}
+            columns={2}
+            loading={loadingAiRecs && aiRecs.length === 0}
+            skeletonCount={4}
+            refreshLabel="换一批"
+            refreshing={refreshingAiRecs}
+            onRefresh={() => void loadBookshelfRecs(true)}
+          >
+            {aiRecs.map((rec) => {
+              const existingPaper = rec.arxivId
+                ? paperByArxivId.get(rec.arxivId.toLowerCase()) ?? null
+                : null
+              const isImportingThis = importingRecId === rec.id
+              const metaParts: string[] = []
+              if (rec.arxivId) metaParts.push(`arXiv:${rec.arxivId}`)
+              if (rec.year) metaParts.push(rec.year)
+              if (rec.tags[0]) metaParts.push(rec.tags[0])
+
+              return (
+                <UiRecommendationCard
+                  key={rec.id}
+                  className="pr-bookshelf-rec-card"
+                  category={rec.topic}
+                  tone={existingPaper ? 'success' : rec.arxivId ? 'accent' : 'neutral'}
+                  icon={<FileTextIcon size={14} />}
+                  title={
+                    <span className="pr-rec-title-stack">
+                      <span className="pr-rec-title-main">{rec.zhTitle || rec.title}</span>
+                      {rec.zhTitle && rec.zhTitle !== rec.title && (
+                        <span className="pr-rec-title-en">{rec.title}</span>
+                      )}
+                    </span>
+                  }
+                  description={rec.rationale}
+                  meta={metaParts.join(' · ') || undefined}
+                  disabled={importing && !existingPaper}
+                  actionLabel={
+                    existingPaper
+                      ? '打开阅读'
+                      : isImportingThis
+                        ? '导入中…'
+                        : rec.arxivId
+                          ? '一键导入'
+                          : 'AI 检索'
+                  }
+                  onClick={() => {
+                    if (existingPaper) {
+                      onOpenPaper(existingPaper)
+                      return
+                    }
+                    if (rec.arxivId) {
+                      setImportingRecId(rec.id)
+                      void onImportArxiv(rec.arxivId).finally(() => {
+                        setImportingRecId((cur) => (cur === rec.id ? null : cur))
+                      })
+                      return
+                    }
+                    void onSubmitOmnibox(
+                      `请帮我检索论文《${rec.title}》（${rec.zhTitle || ''}），确认它的 arXiv 编号与核心亮点，并询问是否添加到书架。`,
+                    )
+                  }}
+                />
+              )
+            })}
+          </UiRecommendationGrid>
+
           {/* Auto-Tag Filter Bar */}
           {papers.length > 0 && (
-            <div className="pr-tag-bar" role="tablist" aria-label="论文标签筛选">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTag === null}
-                className={`pr-tag-pill${activeTag === null ? ' is-active' : ''}`}
-                onClick={() => setActiveTag(null)}
-              >
-                <span>全部</span>
-                <span className="pr-tag-count dsh-num">{papers.length}</span>
-              </button>
-              {tagStats.slice(0, 8).map(({ tag, count }) => (
+            <div className="pr-library-section-wrap">
+              <UiSectionHeader
+                title="我的论文书架"
+                badge={<UiBadge tone="neutral" size="sm" className="dsh-num">{papers.length}</UiBadge>}
+              />
+              <div className="pr-tag-bar" role="tablist" aria-label="论文标签筛选">
                 <button
-                  key={tag}
                   type="button"
                   role="tab"
-                  aria-selected={activeTag === tag}
-                  className={`pr-tag-pill${activeTag === tag ? ' is-active' : ''}`}
-                  onClick={() => setActiveTag((prev) => (prev === tag ? null : tag))}
+                  aria-selected={activeTag === null}
+                  className={`pr-tag-pill${activeTag === null ? ' is-active' : ''}`}
+                  onClick={() => setActiveTag(null)}
                 >
-                  <span>{tag}</span>
-                  <span className="pr-tag-count dsh-num">{count}</span>
+                  <span>全部</span>
+                  <span className="pr-tag-count dsh-num">{papers.length}</span>
                 </button>
-              ))}
+                {tagStats.slice(0, 8).map(({ tag, count }) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTag === tag}
+                    className={`pr-tag-pill${activeTag === tag ? ' is-active' : ''}`}
+                    onClick={() => setActiveTag((prev) => (prev === tag ? null : tag))}
+                  >
+                    <span>{tag}</span>
+                    <span className="pr-tag-count dsh-num">{count}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -379,12 +539,12 @@ export function BookshelfView({
                   <div className="pr-welcome-kicker">全屏书架 · 保留排版 KaTeX 翻译 · AI 论文发现</div>
                   <h1 className="pr-welcome-title">开始精读你的下一篇论文</h1>
                   <p className="pr-welcome-desc">
-                    在上方粘贴任意 arXiv / Hugging Face 论文链接、拖入本地 PDF，或点击「今日热门论文」让 AI 为你发现最新研究。
+                    在上方粘贴任意 arXiv / Hugging Face 论文链接、拖入本地 PDF，或点击上方「AI 智能论文推荐」一键导入精读。
                   </p>
                   <div className="pr-welcome-or">
-                    <button type="button" className="dsh-btn dsh-btn-primary" onClick={onPickLocalPdf} disabled={importing}>
+                    <UiButton variant="primary" size="md" onClick={onPickLocalPdf} disabled={importing}>
                       选择本地 PDF 文件…
-                    </button>
+                    </UiButton>
                     <span className="pr-welcome-hint">或直接将 .pdf 文件拖入窗口任意位置</span>
                   </div>
 
@@ -414,20 +574,23 @@ export function BookshelfView({
               </div>
             </div>
           ) : filteredPapers.length === 0 ? (
-            <div className="pr-no-match">
-              <div className="pr-no-match-title">没有匹配的论文</div>
-              <p className="pr-no-match-desc">试试更换搜索关键词或清除当前标签筛选。</p>
-              <button
-                type="button"
-                className="pr-sheet-retry-btn"
-                onClick={() => {
-                  setActiveTag(null)
-                  setSearchQuery('')
-                }}
-              >
-                清除筛选
-              </button>
-            </div>
+            <UiEmptyState
+              icon={<SearchIcon size={20} />}
+              title="没有匹配的论文"
+              description="试试更换搜索关键词或清除当前标签筛选。"
+              action={
+                <UiButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setActiveTag(null)
+                    setSearchQuery('')
+                  }}
+                >
+                  清除筛选
+                </UiButton>
+              }
+            />
           ) : (
             <div className="pr-card-grid">
               {filteredPapers.map((paper) => {

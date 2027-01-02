@@ -47,6 +47,8 @@ import type {
   DismissPendingUpgradeRequest,
   DismissPendingUpgradeResult,
   EnsureHelperInstalledRequest,
+  GenerateSmartRecommendationsRequest,
+  GenerateSmartRecommendationsResult,
   GetAppRequest,
   GetAppSettingsRequest,
   GetAppSettingsResult,
@@ -168,6 +170,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     startUpgradeApp: (request: StartUpgradeAppRequest, signal?: AbortSignal) => Promise<RemoteResult<StartUpgradeAppResult>>
     resetAppToUpstream: (request: ResetAppToUpstreamRequest, signal?: AbortSignal) => Promise<RemoteResult<ResetAppToUpstreamResult>>
     dismissPendingUpgrade: (request: DismissPendingUpgradeRequest, signal?: AbortSignal) => Promise<RemoteResult<DismissPendingUpgradeResult>>
+    generateSmartRecommendations: (request?: GenerateSmartRecommendationsRequest, signal?: AbortSignal) => Promise<RemoteResult<GenerateSmartRecommendationsResult>>
   }
 
   interface TypertRemoteNamespaceAppCenterCapabilities {
@@ -246,6 +249,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'appCenterApps/startUpgradeApp': TypertRemoteNamespaceAppCenterApps['startUpgradeApp']
     'appCenterApps/resetAppToUpstream': TypertRemoteNamespaceAppCenterApps['resetAppToUpstream']
     'appCenterApps/dismissPendingUpgrade': TypertRemoteNamespaceAppCenterApps['dismissPendingUpgrade']
+    'appCenterApps/generateSmartRecommendations': TypertRemoteNamespaceAppCenterApps['generateSmartRecommendations']
 
     'appCenterCapabilities/listCatalog': TypertRemoteNamespaceAppCenterCapabilities['listCatalog']
     'appCenterCapabilities/listCapabilities': TypertRemoteNamespaceAppCenterCapabilities['listCapabilities']
@@ -532,6 +536,14 @@ export const APP_CENTER_REMOTE_SPEC: TypertRemoteSpec = {
       'Dismiss/snooze the pending upstream upgrade banner for an app.',
       S.DismissPendingUpgradeRequestSchema,
       S.DismissPendingUpgradeResultSchema,
+    ),
+    'appCenterApps/generateSmartRecommendations': unaryWithRequest(
+      'appCenterApps',
+      'generateSmartRecommendations',
+      'Generate personalized AI-powered smart recommendation cards tailored to installed apps and recent hub context.',
+      S.GenerateSmartRecommendationsRequestSchema,
+      S.GenerateSmartRecommendationsResultSchema,
+      { acceptsUndefined: true },
     ),
 
     // Domain 5: appCenterCapabilities (Unified Plugin & Policy Capability API)
@@ -854,6 +866,7 @@ export type AppCenterRemoteMethods = {
   readonly 'appCenterApps/startUpgradeApp': TypertRemoteMethod<{ readonly request: StartUpgradeAppRequest }, StartUpgradeAppResult>
   readonly 'appCenterApps/resetAppToUpstream': TypertRemoteMethod<{ readonly request: ResetAppToUpstreamRequest }, ResetAppToUpstreamResult>
   readonly 'appCenterApps/dismissPendingUpgrade': TypertRemoteMethod<{ readonly request: DismissPendingUpgradeRequest }, DismissPendingUpgradeResult>
+  readonly 'appCenterApps/generateSmartRecommendations': TypertRemoteMethod<{ readonly request?: GenerateSmartRecommendationsRequest }, GenerateSmartRecommendationsResult>
 
   readonly 'appCenterCapabilities/listCatalog': TypertRemoteMethod<{ readonly request?: ListCapabilityCatalogRequest }, ListCapabilityCatalogResult>
   readonly 'appCenterCapabilities/listCapabilities': TypertRemoteMethod<{ readonly request?: ListCapabilitiesRequest }, ListCapabilitiesResult>

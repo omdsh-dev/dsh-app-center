@@ -91,6 +91,7 @@ try {
   const composerTriggers = await loadTsModule('src/composer-triggers.ts', 'composer-triggers.mjs')
   const workspaceState = await loadTsModule('src/workspace-state.ts', 'workspace-state.mjs')
   const sessionChat = await loadTsModule('src/session-chat.ts', 'session-chat.mjs')
+  const imageResolver = await loadTsModule('src/image-resolver.ts', 'image-resolver.mjs')
 
   // --- 1. Native Obsidian Frontmatter, Aliases, Wikilinks & ![[embed]] ---
   const sampleMd = `---
@@ -627,6 +628,29 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.ok(diskFiles.has(`/obs-vault/${pdfRes.attachmentPath}`), 'Original PDF must be preserved in attachments/')
   assert.equal(createdSessions.length, 0, 'PDF OCR ingest must create ZERO nested Agent sessions')
 
+  // Textless illustration image (e.g. 3.jpeg where OCR returns empty) -> gracefully save attachment + embed ![[attachments/...]], 0 LLM calls!
+  const origOcrRecognize = globalThis.window.DSHApp.ocr.recognize
+  globalThis.window.DSHApp.ocr.recognize = async () => ({ ok: true, fullText: '' })
+  const llmBeforeImg = llmCompleteCalls
+  const imgRes = await testIngest.ingestBrowserFile(
+    {
+      name: '3.jpeg',
+      type: 'image/jpeg',
+      arrayBuffer: async () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0]).buffer,
+    },
+    '',
+    { onUpdate: () => {} },
+  )
+  globalThis.window.DSHApp.ocr.recognize = origOcrRecognize
+  assert.equal(imgRes.status, 'ready', 'Textless image must still import cleanly')
+  assert.equal(llmCompleteCalls, llmBeforeImg, 'Textless image must skip LLM tagging (0 tokens)')
+  assert.ok(imgRes.attachmentPath && imgRes.attachmentPath.startsWith('attachments/3'))
+  assert.ok(diskFiles.has(`/obs-vault/${imgRes.attachmentPath}`), 'Original image must be saved in attachments/')
+  assert.ok(
+    (diskFiles.get(`/obs-vault/${imgRes.notePath}`) || '').includes(`![[${imgRes.attachmentPath}]]`),
+    'Image note must embed ![[attachments/...]]',
+  )
+
   // Audio .wav -> deterministic STT, ZERO nested Agent session
   const wavRes = await testIngest.ingestBrowserFile(
     {
@@ -717,7 +741,7 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   const manifest = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'))
   assert.equal(manifest.id, 'knowledge-studio')
   assert.equal(manifest.name, '随记')
-  assert.equal(manifest.version, '2.5.0')
+  assert.equal(manifest.version, '2.6.0')
   assert.equal(manifest.displayMode, 'sidebar')
   assert.equal(manifest.hasMainView, true)
   assert.equal(manifest.runtime.floating.entry, 'ui/floating.html')
@@ -1311,6 +1335,86 @@ Also ignore \`[[InlineCode]]\` while keeping [[端侧优化]]。`
   assert.equal(exUnsupported.body.result.extracted, false)
   assert.equal(exUnsupported.body.result.kind, 'unsupported')
   assert.ok(exUnsupported.body.result.fallbackHint.includes('suiji_exit_and_ingest'))
+
+  // --- Embedded image, multimedia & full Obsidian syntax preprocessing + vault-wide resolution ---
+  assert.equal(mdRoundtrip.isImageFilePath('attachments/3.jpeg'), true)
+  assert.equal(mdRoundtrip.isImageFilePath('diagram.PNG'), true)
+  assert.equal(mdRoundtrip.isImageFilePath('基准图'), false)
+  assert.equal(mdRoundtrip.isImageFilePath('设计/系统架构.md'), false)
+  assert.equal(mdRoundtrip.classifyObsidianEmbedMedia('attachments/clip.m4a'), 'audio')
+  assert.equal(mdRoundtrip.classifyObsidianEmbedMedia('attachments/demo.mp4'), 'video')
+  assert.equal(mdRoundtrip.classifyObsidianEmbedMedia('attachments/paper.pdf#page=3'), 'pdf')
+  assert.deepEqual(mdRoundtrip.parseObsidianImageAlias('360'), { alt: '', width: 360 })
+  assert.deepEqual(mdRoundtrip.parseObsidianImageAlias('架构图|480'), { alt: '架构图', width: 480 })
+
+  const preprocessedObs = mdRoundtrip.preprocessObsidianMarkdown(
+    [
+      '> [!tip]- 折叠提示',
+      '> 包含 ==重点高亮== 与 $E = mc^2$ 以及 %%隐藏注释%%',
+      '',
+      '$$',
+      '\\sum_{i=1}^n x_i',
+      '$$',
+      '',
+      '看图：![[attachments/3.jpeg|360]] 与 ![架构图|400](attachments/3.jpeg) 与 ![[基准图]]',
+      '![[attachments/通话录音.m4a]]',
+      '![[attachments/1706.03762v7.pdf#page=1]]',
+    ].join('\n'),
+  )
+  assert.ok(preprocessedObs.includes('data-obsidian-callout="true" data-callout-type="tip" data-fold="-"'))
+  assert.ok(preprocessedObs.includes('<mark data-obsidian-highlight="true">重点高亮</mark>'))
+  assert.ok(preprocessedObs.includes('data-obsidian-comment="true"'))
+  assert.ok(preprocessedObs.includes('data-obsidian-math="inline"'))
+  assert.ok(preprocessedObs.includes('data-obsidian-math="block"'))
+  assert.ok(
+    preprocessedObs.includes('<img data-obsidian-embed="true" data-target="attachments/3.jpeg" data-alias="360" data-width="360"'),
+    'Obsidian image width modifier should preprocess to <img data-width="360">',
+  )
+  assert.ok(
+    preprocessedObs.includes('<img src="attachments/3.jpeg" alt="架构图|400" data-width="400" />'),
+    'Standard Markdown image width modifier should preprocess to <img data-width="400">',
+  )
+  assert.ok(
+    preprocessedObs.includes('data-obsidian-media="true" data-media-kind="audio" data-target="attachments/通话录音.m4a"'),
+    'Obsidian audio embed should preprocess to audio media node',
+  )
+  assert.ok(
+    preprocessedObs.includes('data-obsidian-media="true" data-media-kind="pdf" data-target="attachments/1706.03762v7.pdf#page=1"'),
+    'Obsidian PDF embed with #page=1 should preprocess to pdf media node',
+  )
+  assert.ok(
+    preprocessedObs.includes('<span data-wikilink="基准图" data-alias="" data-embed="true">基准图</span>'),
+    'Non-media Obsidian note transclusion must remain wikilink embed span',
+  )
+
+  // Non-WAV audio (.m4a) ingest must succeed cleanly by saving attachment & embedding ![[attachments/...m4a]]
+  const m4aRes = await testIngest.ingestBrowserFile(
+    {
+      name: 'voice-memo.m4a',
+      type: 'audio/mp4',
+      arrayBuffer: async () => new Uint8Array([0x00, 0x00, 0x00, 0x20]).buffer,
+    },
+    '',
+    { onUpdate: () => {} },
+  )
+  assert.equal(m4aRes.status, 'ready', '.m4a audio must import cleanly as playable embedded media note')
+  assert.ok(m4aRes.attachmentPath && m4aRes.attachmentPath.endsWith('.m4a'))
+  assert.ok((diskFiles.get(`/obs-vault/${m4aRes.notePath}`) || '').includes(`![[${m4aRes.attachmentPath}]]`))
+  assert.equal(obsVault.resolveVaultMediaRelPath('voice-memo.m4a'), m4aRes.attachmentPath)
+
+  const imgCands = imageResolver.buildVaultImageCandidates(
+    'attachments/3.jpeg',
+    '/Users/demo/ObsidianVault',
+    '阅读笔记',
+  )
+  assert.ok(imgCands.includes('/Users/demo/ObsidianVault/attachments/3.jpeg'))
+  const bareCands = imageResolver.buildVaultImageCandidates(
+    'cover.png',
+    '/Users/demo/ObsidianVault',
+    '阅读笔记',
+  )
+  assert.equal(bareCands[0], '/Users/demo/ObsidianVault/阅读笔记/cover.png')
+  assert.ok(bareCands.includes('/Users/demo/ObsidianVault/attachments/cover.png'))
 
   const srcFiles = [...collectSourceFiles(join(ROOT, 'src')), join(ROOT, 'scripts', 'build.mjs')]
   for (const fp of srcFiles) {

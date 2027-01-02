@@ -7,62 +7,35 @@
 
 :root {
   color-scheme: light dark;
-  --rcf-surface: #FFFFFF;
-  --rcf-subtle: #F2F4F7;
-  --rcf-line: rgba(15, 23, 42, 0.09);
-  --rcf-ink-1: #14161A;
-  --rcf-ink-2: #525866;
-  --rcf-ink-3: #7A8190;
-  --rcf-hint-ink: #5B6270;
-  --rcf-cta-bg: #4176E6;
-  --rcf-cta-hover: #3464CC;
-  --rcf-cta-fg: #FFFFFF;
-  --rcf-warn: #B4690E;
-  --rcf-warn-soft: rgba(180, 105, 14, 0.14);
-  --rcf-danger: #C6363C;
-  --rcf-on-danger: #FFFFFF;
-  --rcf-ok: #18794E;
-  --rcf-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --rcf-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --rcf-surface: var(--dui-bg-base, #FFFFFF);
+  --rcf-subtle: var(--dui-bg-subtle, #F2F4F7);
+  --rcf-line: var(--dui-line-1, rgba(15, 23, 42, 0.09));
+  --rcf-ink-1: var(--dui-ink-1, #14161A);
+  --rcf-ink-2: var(--dui-ink-2, #525866);
+  --rcf-ink-3: var(--dui-ink-3, #7A8190);
+  --rcf-hint-ink: var(--dui-ink-2, #5B6270);
+  --rcf-cta-bg: var(--dui-accent, #4176E6);
+  --rcf-cta-hover: var(--dui-accent-hover, #3464CC);
+  --rcf-cta-fg: var(--dui-on-solid, #FFFFFF);
+  --rcf-warn: var(--dui-warn, #B4690E);
+  --rcf-warn-soft: var(--dui-warn-soft, rgba(180, 105, 14, 0.14));
+  --rcf-danger: var(--dui-danger, #C6363C);
+  --rcf-on-danger: var(--dui-on-solid, #FFFFFF);
+  --rcf-ok: var(--dui-success, #18794E);
+  --rcf-ease: var(--dui-ease, cubic-bezier(0.2, 0, 0, 1));
+  --rcf-dur-fast: var(--dui-dur-fast, 140ms);
+  --rcf-font: var(--dui-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --rcf-surface: #17181B;
-    --rcf-subtle: #202227;
-    --rcf-line: rgba(255, 255, 255, 0.10);
-    --rcf-ink-1: #F0F2F5;
-    --rcf-ink-2: #B4BAC6;
-    --rcf-ink-3: #8A92A2;
-    --rcf-hint-ink: #AEB5C3;
-    --rcf-cta-bg: #3669D9;
-    --rcf-cta-hover: #4275E6;
-    --rcf-cta-fg: #FFFFFF;
-    --rcf-warn: #F0B44A;
-    --rcf-warn-soft: rgba(240, 180, 74, 0.18);
-    --rcf-danger: #DC4B54;
-    --rcf-on-danger: #FFFFFF;
-    --rcf-ok: #3CC984;
+    --rcf-cta-fg: var(--dui-bg-canvas, #111214);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --rcf-surface: #17181B;
-  --rcf-subtle: #202227;
-  --rcf-line: rgba(255, 255, 255, 0.10);
-  --rcf-ink-1: #F0F2F5;
-  --rcf-ink-2: #B4BAC6;
-  --rcf-ink-3: #8A92A2;
-  --rcf-hint-ink: #AEB5C3;
-  --rcf-cta-bg: #3669D9;
-  --rcf-cta-hover: #4275E6;
-  --rcf-cta-fg: #FFFFFF;
-  --rcf-warn: #F0B44A;
-  --rcf-warn-soft: rgba(240, 180, 74, 0.18);
-  --rcf-danger: #DC4B54;
-  --rcf-on-danger: #FFFFFF;
-  --rcf-ok: #3CC984;
+  --rcf-cta-fg: var(--dui-bg-canvas, #111214);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -168,11 +141,16 @@ html, body, #floating-root {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background-color var(--rcf-dur-fast) var(--rcf-ease), color var(--rcf-dur-fast) var(--rcf-ease), transform var(--rcf-dur-fast) var(--rcf-ease);
 }
 
 .rcf-icon-btn:hover {
   background: var(--rcf-subtle);
   color: var(--rcf-ink-1);
+}
+
+.rcf-icon-btn:active {
+  transform: scale(0.95);
 }
 
 .rcf-cue-box {
@@ -233,7 +211,11 @@ html, body, #floating-root {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 110ms var(--rcf-ease), opacity 110ms var(--rcf-ease);
+  transition: background-color var(--rcf-dur-fast) var(--rcf-ease), border-color var(--rcf-dur-fast) var(--rcf-ease), opacity var(--rcf-dur-fast) var(--rcf-ease), transform var(--rcf-dur-fast) var(--rcf-ease);
+}
+
+.rcf-btn:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .rcf-btn svg {

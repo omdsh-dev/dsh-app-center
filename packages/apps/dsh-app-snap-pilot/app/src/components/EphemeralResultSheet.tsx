@@ -1,5 +1,13 @@
-import React, { useCallback, useState } from 'react'
-import { MarkdownRich, type VisualBlockPayload } from 'dsh-app-center-ui'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  MarkdownRich,
+  ResizablePanel,
+  UiBadge,
+  UiButton,
+  UiSegmented,
+  type ImageUrlResolver,
+  type VisualBlockPayload,
+} from 'dsh-app-center-ui'
 import { copyTextToClipboard } from '../ephemeral-store.ts'
 import { serializeTableToCsv, serializeTableToTsv } from '../table-utils.ts'
 import type { EphemeralResultState, ExtractedTable, OcrViewMode } from '../types.ts'
@@ -45,13 +53,33 @@ export function EphemeralResultSheet({
   onStatusToast,
 }: EphemeralResultSheetProps) {
   const [copied, setCopied] = useState(false)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
+
+  const displayText = getActiveOcrText(result)
+
+  useEffect(() => {
+    const el = bodyRef.current
+    if (!el) return
+    if (result.status === 'running' || (result.turns && result.turns.length > 0)) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [displayText, result.status, result.turns?.length])
 
   const renderVisualBlock = useCallback(
     (payload: VisualBlockPayload, idx: number) => renderGenuiVisualBlock(payload, idx, result.id),
     [result.id],
   )
 
-  const displayText = getActiveOcrText(result)
+  const resolveImageUrl = useCallback<ImageUrlResolver>((rawSrc) => {
+    const src = rawSrc.trim()
+    if (!src) return null
+    if (/^(?:https?:|data:|blob:|\/v1\/|\/|~\/|file:)/i.test(src)) return undefined
+    const clean = src.replace(/^\.\//, '')
+    if (clean === 'latest.png' || clean === 'current.png') return `data/captures/${clean}`
+    if (clean.startsWith('captures/') || clean.startsWith('pins/')) return `data/${clean}`
+    return undefined
+  }, [])
+
   const hasDualOcr =
     result.kind === 'vision-ocr' &&
     typeof result.appleText === 'string' &&
@@ -75,33 +103,45 @@ export function EphemeralResultSheet({
   }
 
   return (
+    <ResizablePanel
+      side="right"
+      storageKey="snap-pilot.sheet-width.v1"
+      defaultWidth={316}
+      minWidth={250}
+      maxWidth={480}
+      minSiblingWidth={260}
+      className="sp-result-sheet-panel"
+      handleLabel="调整分析结果宽度（双击重置）"
+    >
     <aside className="sp-result-sheet" aria-label="临时分析结果">
       {/* Hairline-separated flat header */}
       <header className="sp-sheet-head">
         <div className="sp-sheet-meta">
-          <span className="sp-sheet-source">{result.sourceLabel}</span>
+          {result.sourceLabel && result.sourceLabel !== result.title && (
+            <span className="sp-sheet-source">{result.sourceLabel}</span>
+          )}
           <span className="sp-sheet-title" title={result.title}>
             {result.title}
           </span>
         </div>
         <div className="sp-sheet-head-right">
           {result.status === 'running' && (
-            <span className="sp-sheet-status is-running">
+            <UiBadge tone="accent" size="sm" dot>
               {result.liveToolName ? `调用 ${result.liveToolName}…` : '处理中…'}
-            </span>
+            </UiBadge>
           )}
           {result.status === 'done' && typeof result.durationMs === 'number' && !showOcrBar && (
             <span className="sp-sheet-dur dsh-num">{formatDurationBadge(result.durationMs)}</span>
           )}
-          <button
-            type="button"
-            className="sp-icon-btn"
+          <UiButton
+            variant="ghost"
+            size="xs"
+            iconOnly
+            icon={<CloseSmallIcon size={13} />}
             title="收起结果（临时内容不留痕）"
             aria-label="收起结果"
             onClick={onClose}
-          >
-            <CloseSmallIcon size={13} />
-          </button>
+          />
         </div>
       </header>
 
@@ -110,26 +150,16 @@ export function EphemeralResultSheet({
         <div className="sp-ocr-strip">
           {hasDualOcr ? (
             <>
-              <div className="sp-ocr-seg" role="tablist" aria-label="OCR 识别引擎切换">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={result.activeOcrView !== 'apple'}
-                  className={`sp-ocr-seg-btn ${result.activeOcrView !== 'apple' ? 'is-active' : ''}`}
-                  onClick={() => onSwitchOcrView?.('deepseek')}
-                >
-                  <span>DeepSeek 精校</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={result.activeOcrView === 'apple'}
-                  className={`sp-ocr-seg-btn ${result.activeOcrView === 'apple' ? 'is-active' : ''}`}
-                  onClick={() => onSwitchOcrView?.('apple')}
-                >
-                  <span>Apple 本地</span>
-                </button>
-              </div>
+              <UiSegmented
+                size="sm"
+                ariaLabel="OCR 识别引擎切换"
+                value={result.activeOcrView === 'apple' ? 'apple' : 'deepseek'}
+                onChange={(val) => onSwitchOcrView?.(val as OcrViewMode)}
+                items={[
+                  { id: 'deepseek', label: 'DeepSeek 精校' },
+                  { id: 'apple', label: 'Apple 本地' },
+                ]}
+              />
               <span className="sp-sheet-dur dsh-num">
                 {formatDurationBadge(
                   result.activeOcrView === 'apple'
@@ -140,41 +170,66 @@ export function EphemeralResultSheet({
             </>
           ) : result.ocrStage === 'apple-ready-refining' ? (
             <>
-              <span className="sp-ocr-badge dsh-num">
-                Apple 本地识别 · {formatDurationBadge(result.appleDurationMs ?? result.durationMs)}
-              </span>
-              <span className="sp-ocr-refining">正在用 DeepSeek 深度精校…</span>
+              <UiBadge tone="neutral" size="sm">
+                Apple 本地 · {formatDurationBadge(result.appleDurationMs ?? result.durationMs)}
+              </UiBadge>
+              <span className="sp-ocr-refining">DeepSeek 精校中…</span>
             </>
           ) : result.ocrStage === 'apple-only' ? (
             <>
-              <span
-                className="sp-ocr-badge dsh-num"
+              <UiBadge
+                tone="neutral"
+                size="sm"
                 title={result.deepseekError ? `DeepSeek 精校暂不可用：${result.deepseekError}` : undefined}
               >
-                Apple 本地识别 · {formatDurationBadge(result.appleDurationMs ?? result.durationMs)}
-              </span>
+                Apple 本地 · {formatDurationBadge(result.appleDurationMs ?? result.durationMs)}
+              </UiBadge>
               {onTriggerDeepSeekRefine && (
-                <button
-                  type="button"
-                  className="sp-mini-link is-accent sp-ocr-refine-btn"
+                <UiButton
+                  variant="ghost"
+                  size="xs"
+                  icon={<SparkIcon size={11} />}
                   title={result.deepseekError ? `重试 DeepSeek 精校（上次：${result.deepseekError}）` : '使用 DeepSeek OCR 深度精校版式与公式'}
                   onClick={() => void onTriggerDeepSeekRefine()}
                 >
-                  <SparkIcon size={11} />
-                  <span>DeepSeek 精校</span>
-                </button>
+                  DeepSeek 精校
+                </UiButton>
               )}
             </>
           ) : (
-            <span className="sp-ocr-badge dsh-num">
+            <UiBadge tone="accent" size="sm">
               DeepSeek 精校 · {formatDurationBadge(result.deepseekDurationMs ?? result.durationMs)}
-            </span>
+            </UiBadge>
           )}
         </div>
       )}
 
       {/* Scrollable clean body (NO nested card boxes) */}
-      <div className="sp-sheet-body">
+      <div ref={bodyRef} className="sp-sheet-body">
+        {result.turns && result.turns.length > 1 && !result.table && (
+          <div className="sp-sheet-history">
+            {result.turns.slice(0, -1).map((t) => (
+              <div
+                key={t.id}
+                className={t.role === 'user' ? 'sp-sheet-turn-q' : 'sp-sheet-turn-a'}
+              >
+                {t.role === 'user' ? (
+                  <>
+                    <span className="sp-sheet-turn-tag">追问</span>
+                    <span>{t.text}</span>
+                  </>
+                ) : (
+                  <MarkdownRich
+                    text={t.text}
+                    renderVisualBlock={renderVisualBlock}
+                    resolveImageUrl={resolveImageUrl}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
         {result.error ? (
           <div className="sp-sheet-error">{result.error}</div>
         ) : result.table ? (
@@ -187,18 +242,22 @@ export function EphemeralResultSheet({
                 </span>
               </span>
               <div className="sp-sheet-table-btns">
-                <button type="button" className="sp-mini-link" onClick={() => void handleCopy()}>
-                  {copied ? <CheckSmallIcon size={12} /> : <CopySmallIcon size={12} />}
-                  <span>{copied ? '已复制' : '复制 TSV'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="sp-mini-link is-accent"
+                <UiButton
+                  variant="ghost"
+                  size="xs"
+                  icon={copied ? <CheckSmallIcon size={12} /> : <CopySmallIcon size={12} />}
+                  onClick={() => void handleCopy()}
+                >
+                  {copied ? '已复制' : '复制 TSV'}
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  size="xs"
+                  icon={<SaveIcon size={12} />}
                   onClick={() => void onExportCsv(result.table!)}
                 >
-                  <SaveIcon size={12} />
-                  <span>导出 CSV</span>
-                </button>
+                  导出 CSV
+                </UiButton>
               </div>
             </div>
             <div className="sp-table-scroll">
@@ -240,6 +299,7 @@ export function EphemeralResultSheet({
                   : '未识别到文字内容。')
               }
               renderVisualBlock={renderVisualBlock}
+              resolveImageUrl={resolveImageUrl}
             />
           </div>
         )}
@@ -247,9 +307,10 @@ export function EphemeralResultSheet({
 
       {/* Flat footer with ONE clear promotion action: 「保存到 DSH 主会话」 */}
       <footer className="sp-sheet-foot">
-        <button
-          type="button"
-          className="sp-mini-link"
+        <UiButton
+          variant="ghost"
+          size="xs"
+          icon={copied ? <CheckSmallIcon size={12} /> : <CopySmallIcon size={12} />}
           disabled={result.status === 'running' || (!displayText && !result.table)}
           onClick={() => {
             if (result.table) {
@@ -263,32 +324,34 @@ export function EphemeralResultSheet({
             }
           }}
         >
-          {copied ? <CheckSmallIcon size={12} /> : <CopySmallIcon size={12} />}
-          <span>{copied ? '已复制' : result.table ? '复制 CSV' : '复制'}</span>
-        </button>
+          {copied ? '已复制' : result.table ? '复制 CSV' : '复制'}
+        </UiButton>
 
         {result.savedDshSessionId ? (
-          <button
-            type="button"
-            className="sp-btn-promote is-saved"
+          <UiButton
+            variant="secondary"
+            size="xs"
+            icon={<ExternalOpenIcon size={12} />}
+            className="sp-btn-saved-dsh"
             onClick={() => void onOpenSavedDshSession(result.savedDshSessionId!)}
           >
-            <ExternalOpenIcon size={12} />
-            <span>已保存 · 打开 DSH</span>
-          </button>
+            已保存 · 打开 DSH
+          </UiButton>
         ) : (
-          <button
-            type="button"
-            className="sp-btn-promote"
-            disabled={savingToDsh || result.status === 'running'}
+          <UiButton
+            variant="primary"
+            size="xs"
+            icon={<ExternalOpenIcon size={12} />}
+            loading={savingToDsh}
+            disabled={result.status === 'running'}
             title="将本次截图与分析结果转为可见的 DSH 主会话继续处理"
             onClick={() => void onSaveToDsh()}
           >
-            <ExternalOpenIcon size={12} />
-            <span>{savingToDsh ? '正在保存…' : '保存到 DSH 主会话'}</span>
-          </button>
+            {savingToDsh ? '正在保存…' : '保存到 DSH 主会话'}
+          </UiButton>
         )}
       </footer>
     </aside>
+    </ResizablePanel>
   )
 }

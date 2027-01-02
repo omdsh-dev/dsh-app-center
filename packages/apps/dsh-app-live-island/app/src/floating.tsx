@@ -12,7 +12,7 @@
 import 'dsh-app-center-ui/styles.css'
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CloseIcon, type DuiModelSelection } from 'dsh-app-center-ui'
+import { CloseIcon, UiBadge, UiButton, UiEmptyState, UiSegmented, type DuiModelSelection } from 'dsh-app-center-ui'
 import {
   CollapseIcon,
   ExpandIcon,
@@ -144,6 +144,15 @@ export function FloatingIslandApp() {
   const snapshotRef = useRef(snapshot)
   snapshotRef.current = snapshot
 
+  // Reset stale follow-up target cleanly if the targeted session no longer exists
+  useEffect(() => {
+    if (composerTarget.kind !== 'session') return
+    if (snapshot.sessions.length === 0) return
+    if (!snapshot.sessions.some((s) => s.id === composerTarget.sessionId)) {
+      setComposerTarget({ kind: 'new' })
+    }
+  }, [composerTarget, snapshot.sessions])
+
   const activeSessions = useMemo(
     () => getActiveGlanceSessions(snapshot.sessions),
     [snapshot.sessions],
@@ -179,9 +188,9 @@ export function FloatingIslandApp() {
     requestFloatingResize(targetDims.width, targetDims.height)
   }, [targetDims])
 
-  // Drive peek countdown & 10s auto-collapse (pauses on hover)
+  // Drive peek countdown & 10s auto-collapse (pauses on hover with zero wasted re-renders)
   useEffect(() => {
-    if (state.mode !== 'peek') return undefined
+    if (state.mode !== 'peek' || state.hovered) return undefined
     setNowTick(Date.now())
     const timer = window.setInterval(() => {
       const now = Date.now()
@@ -189,7 +198,7 @@ export function FloatingIslandApp() {
       dispatch({ type: 'TICK', nowMs: now })
     }, 100)
     return () => window.clearInterval(timer)
-  }, [state.mode])
+  }, [state.mode, state.hovered])
 
   // Cross-window localStorage settings sync + DSHApp.settings wiring (`autoCollapseSec`, `dockPosition`, `onlyActiveSessions`)
   useEffect(() => {
@@ -484,7 +493,7 @@ export function FloatingIslandApp() {
               <span className="li-compact-sep" aria-hidden="true">·</span>
               <span className="li-compact-step">{step}</span>
               {s.needsAttention ? (
-                <span className="li-attn-pill">待你确认</span>
+                <UiBadge tone="warning" size="sm">待你确认</UiBadge>
               ) : hasTasks ? (
                 <span className="li-compact-ratio dui-num">
                   {s.taskStats.done}/{s.taskStats.total}
@@ -618,18 +627,18 @@ export function FloatingIslandApp() {
               {state.peekNotice?.sessionTitle || 'DSH 动态'}
             </span>
             {state.peekNotice && (
-              <span
-                className="li-delta-pill"
-                data-tone={
+              <UiBadge
+                size="sm"
+                tone={
                   state.peekNotice.kind === 'attention'
-                    ? 'warn'
+                    ? 'warning'
                     : state.peekNotice.kind === 'task-done' || state.peekNotice.kind === 'session-done'
                       ? 'success'
                       : 'accent'
                 }
               >
                 {state.peekNotice.badge}
-              </span>
+              </UiBadge>
             )}
             {(state.peekNotice?.totalTasks ?? 0) > 0 && (
               <span className="li-peek-count dui-num">
@@ -664,18 +673,18 @@ export function FloatingIslandApp() {
               <span className="li-peek-timer dui-num">
                 {state.hovered ? '已暂停' : `${peekSecLeft}s`}
               </span>
-              <button type="button" className="li-text-btn" onClick={handleInspectPeek}>
+              <UiButton variant="ghost" size="xs" onClick={handleInspectPeek}>
                 详情
-              </button>
+              </UiButton>
               {state.peekNotice?.sessionId && (
-                <button
-                  type="button"
-                  className="li-primary-xs"
+                <UiButton
+                  variant="primary"
+                  size="xs"
+                  iconRight={<ExternalOpenIcon size={10} />}
                   onClick={() => openDshSession(state.peekNotice!.sessionId)}
                 >
-                  <span>前往 DSH</span>
-                  <ExternalOpenIcon size={10} />
-                </button>
+                  前往 DSH
+                </UiButton>
               )}
             </div>
           </div>
@@ -710,38 +719,29 @@ export function FloatingIslandApp() {
                 运行中 {activeSessions.length}
               </span>
               {activeSummary.attentionCount > 0 && (
-                <span className="li-attn-pill dui-num">待你确认 {activeSummary.attentionCount}</span>
+                <UiBadge tone="warning" size="sm">
+                  待你确认 {activeSummary.attentionCount}
+                </UiBadge>
               )}
             </div>
 
             <div className="li-exp-head-right">
               {!onlyActiveSessions && (
-                <div className="li-seg li-seg-xs" role="tablist" aria-label="会话范围">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={effectiveTab === 'active'}
-                    className={`li-seg-btn dui-num ${effectiveTab === 'active' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setTab('active')
-                      saveSettings({ filter: 'active' })
-                    }}
-                  >
-                    运行中
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={effectiveTab === 'visible'}
-                    className={`li-seg-btn dui-num ${effectiveTab === 'visible' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setTab('visible')
-                      saveSettings({ filter: 'visible' })
-                    }}
-                  >
-                    最近
-                  </button>
-                </div>
+                <UiSegmented
+                  size="sm"
+                  className="li-exp-segmented"
+                  ariaLabel="会话范围"
+                  value={effectiveTab}
+                  onChange={(id) => {
+                    const next = id === 'visible' ? 'visible' : 'active'
+                    setTab(next)
+                    saveSettings({ filter: next })
+                  }}
+                  items={[
+                    { id: 'active', label: '运行中' },
+                    { id: 'visible', label: '最近' },
+                  ]}
+                />
               )}
 
               <button
@@ -780,33 +780,41 @@ export function FloatingIslandApp() {
             {loading && expandedList.length === 0 ? (
               <div className="li-empty">正在同步 DSH 会话…</div>
             ) : error && expandedList.length === 0 ? (
-              <div className="li-empty li-error-state" role="alert">
-                <span>{error}</span>
-                <button
-                  type="button"
-                  className="li-text-btn"
-                  disabled={refreshing}
-                  onClick={() => void refresh(true)}
-                >
-                  {refreshing ? '重试中…' : '重新同步'}
-                </button>
-              </div>
-            ) : expandedList.length === 0 ? (
-              <div className="li-empty">
-                <span>{effectiveTab === 'active' ? '当前无运行中的会话' : '暂无最近会话'}</span>
-                {effectiveTab === 'active' && !onlyActiveSessions && recentVisibleSessions.length > 0 && (
-                  <button
-                    type="button"
-                    className="li-text-btn"
-                    onClick={() => {
-                      setTab('visible')
-                      saveSettings({ filter: 'visible' })
-                    }}
+              <UiEmptyState
+                compact
+                title="会话同步失败"
+                description={error}
+                action={
+                  <UiButton
+                    variant="secondary"
+                    size="xs"
+                    loading={refreshing}
+                    onClick={() => void refresh(true)}
                   >
-                    查看最近会话 ({recentVisibleSessions.length})
-                  </button>
-                )}
-              </div>
+                    {refreshing ? '重试中…' : '重新同步'}
+                  </UiButton>
+                }
+              />
+            ) : expandedList.length === 0 ? (
+              <UiEmptyState
+                compact
+                title={effectiveTab === 'active' ? '当前无运行中的会话' : '暂无最近会话'}
+                description="在下方直接输入指令即可发起新的 DSH 主会话。"
+                action={
+                  effectiveTab === 'active' && !onlyActiveSessions && recentVisibleSessions.length > 0 ? (
+                    <UiButton
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        setTab('visible')
+                        saveSettings({ filter: 'visible' })
+                      }}
+                    >
+                      查看最近会话 ({recentVisibleSessions.length})
+                    </UiButton>
+                  ) : undefined
+                }
+              />
             ) : (
               expandedList.map((session) => (
                 <SessionRow
@@ -835,8 +843,14 @@ export function FloatingIslandApp() {
               onWorkspaceChange={handleWorkspaceChange}
               onModelChange={handleModelChange}
               onTargetChange={setComposerTarget}
-              onDispatched={() => {
-                void refresh(false)
+              onDispatched={(info) => {
+                if (info.action === 'delegate') {
+                  setTab('active')
+                }
+                void refresh(true)
+                window.setTimeout(() => {
+                  void refresh(false)
+                }, 650)
               }}
               autoFocus={activeSessions.length === 0}
             />
@@ -847,8 +861,8 @@ export function FloatingIslandApp() {
   )
 }
 
-initThemeSync()
-const mountEl = document.getElementById('floating-root')
+const mountEl = typeof document !== 'undefined' ? document.getElementById('floating-root') : null
 if (mountEl) {
+  initThemeSync()
   createRoot(mountEl).render(<FloatingIslandApp />)
 }

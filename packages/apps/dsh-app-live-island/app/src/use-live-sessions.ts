@@ -49,6 +49,7 @@ export function useLiveSessions({
 
   const prevSessionsRef = useRef<LiveSession[]>([])
   const inFlightRef = useRef(false)
+  const pendingRefreshRef = useRef(false)
   const onDeltaRef = useRef(onDelta)
   onDeltaRef.current = onDelta
 
@@ -60,8 +61,12 @@ export function useLiveSessions({
         setError('等待 DSH 运行时连接…')
         return null
       }
-      if (inFlightRef.current && !manual) return null
+      if (inFlightRef.current && !manual) {
+        pendingRefreshRef.current = true
+        return null
+      }
       inFlightRef.current = true
+      pendingRefreshRef.current = false
       if (manual) setRefreshing(true)
 
       try {
@@ -88,6 +93,10 @@ export function useLiveSessions({
         inFlightRef.current = false
         setLoading(false)
         setRefreshing(false)
+        if (pendingRefreshRef.current) {
+          pendingRefreshRef.current = false
+          void refresh(false)
+        }
       }
     },
     [includeHidden],
@@ -155,9 +164,10 @@ export function useLiveSessions({
     }
 
     // Single gentle safety refresh whenever the window regains focus or becomes visible
+    // (coalesced via `scheduleRefresh` so simultaneous focus + visibilitychange only fire once)
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'hidden') return
-      void refresh(false)
+      scheduleRefresh()
     }
     window.addEventListener('focus', onFocusOrVisible)
     document.addEventListener('visibilitychange', onFocusOrVisible)

@@ -2158,12 +2158,38 @@ export class AppRegistry {
     const build: AppSessionInfo[] = []
     const runtime: AppSessionInfo[] = []
 
+    const candidates: Array<{
+      entry: DshSessionListEntry
+      sid: string
+      tag: SessionTagRecord | undefined
+      directCwd: string | undefined
+    }> = []
+
     for (const entry of hostSessions) {
       if (isChildSessionEntry(entry)) continue
       const sid = entry.id ?? entry.sessionId
       if (!sid || seen.has(sid)) continue
       const tag = tags[sid]
-      const cwd = await this.resolveSessionCwd(entry, persistence)
+      // Fast-path skip: if session is explicitly tagged to another app, never stat it.
+      if (tag && tag.appId !== appId) continue
+      const rawCwd = entry.cwd ?? entry.header?.cwd
+      const directCwd = typeof rawCwd === 'string' && rawCwd.trim() ? rawCwd : undefined
+      // Fast-path skip: if untagged and directCwd is known to belong elsewhere, skip.
+      if (!tag && directCwd && !pathMatchesAppDir(directCwd, appDirReal)) continue
+      seen.add(sid)
+      candidates.push({ entry, sid, tag, directCwd })
+    }
+
+    const resolvedCwds = await Promise.all(
+      candidates.map(({ entry, directCwd }) =>
+        directCwd ? Promise.resolve(directCwd) : this.resolveSessionCwd(entry, persistence),
+      ),
+    )
+
+    seen.clear()
+    for (let i = 0; i < candidates.length; i += 1) {
+      const { entry, sid, tag } = candidates[i]!
+      const cwd = resolvedCwds[i]
       const matchesApp = tag?.appId === appId || pathMatchesAppDir(cwd, appDirReal)
       if (!matchesApp) continue
 

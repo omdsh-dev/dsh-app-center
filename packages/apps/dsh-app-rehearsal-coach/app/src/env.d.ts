@@ -38,6 +38,7 @@ export interface DshLlmMessage {
 export interface DshLlmCompleteOptions {
   role?: AppModelRole
   model?: ModelSelectionChoice
+  reasoningEffort?: string
   system?: string
   prompt?: string
   messages?: DshLlmMessage[]

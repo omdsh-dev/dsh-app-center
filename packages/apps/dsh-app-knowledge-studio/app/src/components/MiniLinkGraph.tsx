@@ -228,9 +228,10 @@ export function MiniLinkGraph({
 }: MiniLinkGraphProps) {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(LS_MINI_GRAPH_COLLAPSED) === '1'
+      const saved = localStorage.getItem(LS_MINI_GRAPH_COLLAPSED)
+      return saved === null ? true : saved === '1'
     } catch {
-      return false
+      return true
     }
   })
   const [hoveredId, setHoveredId] = useState<string | null>(null)

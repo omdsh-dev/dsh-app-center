@@ -21,6 +21,9 @@ export interface OcrRecognizeOptions {
   fileName?: string
   mimeType?: string
   purpose?: OcrPurpose
+  engine?: 'deepseek' | 'apple' | 'auto'
+  languages?: string[]
+  recognitionLevel?: 'accurate' | 'fast'
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -122,6 +125,7 @@ export interface DshAppClient {
     complete(opts: {
       role?: 'primary' | 'auxiliary'
       model?: { provider: string; model: string; reasoningEffort?: string }
+      reasoningEffort?: string
       system?: string
       prompt?: string
       messages?: Array<{ role: 'user' | 'assistant' | 'system'; content: unknown }>
@@ -158,6 +162,7 @@ export interface DshAppClient {
       pinned?: boolean
       role?: 'primary' | 'auxiliary'
       model?: string | { provider: string; model: string; reasoningEffort?: string }
+      reasoningEffort?: string
     }): Promise<Record<string, unknown>>
     listSessions(queryOrScopeKey?: string | Record<string, unknown>): Promise<{ ok: boolean; sessions: Array<Record<string, unknown>> }>
     getSessionMessages(sessionId: string, opts?: Record<string, unknown>): Promise<Record<string, unknown>>
@@ -170,10 +175,20 @@ export interface DshAppClient {
     getState(sessionId: string): Promise<Record<string, unknown>>
     getMessages(sessionId: string, opts?: Record<string, unknown>): Promise<Record<string, unknown>>
     askAndWait(sessionId: string, text: string, opts?: Record<string, unknown>): Promise<{ ok: boolean; replyText: string; [k: string]: unknown }>
+    getModelCatalog(): Promise<Record<string, unknown>>
+    selectModel(sessionId: string, selection: { provider: string; model: string; reasoningEffort?: string }): Promise<Record<string, unknown>>
     subscribe(sessionId: string, onEvent: (ev: Record<string, unknown>) => void, opts?: Record<string, unknown>): Unsubscribe
   }
   ocr: {
     recognize(opts: OcrRecognizeOptions): Promise<OcrRecognizeResult>
+    recognizeLocal(opts: {
+      filePath?: string
+      base64?: string
+      dataUrl?: string
+      languages?: string[]
+      recognitionLevel?: 'accurate' | 'fast'
+      signal?: AbortSignal
+    }): Promise<{ ok: boolean; engine: 'apple-vision'; text: string; fullText: string; [k: string]: unknown }>
   }
   search: {
     web(opts: SearchWebOptions): Promise<SearchWebResult>
@@ -248,6 +263,8 @@ export interface DshAppClient {
     renameFile(opts: { from: string; to: string; overwrite?: boolean }): Promise<{ ok: boolean; from: string; to: string }>
     mkdir(opts: string | { path: string; recursive?: boolean }): Promise<{ ok: boolean; path: string }>
     revealInFinder(path: string): Promise<{ ok: boolean; path: string }>
+    getFileUrlSync(filePath: string): string | null
+    getFileUrl(filePath: string): Promise<string | null>
     quit(): Promise<{ ok: boolean }>
   }
   net: {

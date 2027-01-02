@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Check,
   Edit3,
@@ -10,7 +11,7 @@ import {
   UserPen,
   X,
 } from 'lucide-react'
-import { UiInput } from 'dsh-app-center-ui'
+import { UiBadge, UiButton, UiInput, UiSegmented } from 'dsh-app-center-ui'
 import { resolveSpeakerName } from '../exporters'
 import { formatTimeMs, sourceDisplayLabel, type AudioNoteRecord, type TranscriptSegment } from '../types'
 
@@ -118,14 +119,32 @@ export function TranscriptStream({
         : range.startContainer.parentElement
     )?.closest('[data-seg-start-ms]')
     const startMs = Number.parseInt(segEl?.getAttribute('data-seg-start-ms') || '0', 10) || 0
-    const hostRect = host.getBoundingClientRect()
+    const popW = 112
+    const popH = 32
+    const preferTop = rect.top - popH - 8
+    const top =
+      preferTop >= 52
+        ? preferTop
+        : Math.min(window.innerHeight - popH - 12, Math.max(52, rect.bottom + 8))
+    const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left + rect.width / 2 - popW / 2))
     setSelectionQuote({
       text: text.slice(0, 400),
       timeMs: startMs,
-      top: Math.max(8, rect.top - hostRect.top - 38),
-      left: Math.max(12, Math.min(hostRect.width - 132, rect.left - hostRect.left + rect.width / 2 - 56)),
+      top: Math.round(top),
+      left: Math.round(left),
     })
   }
+
+  useEffect(() => {
+    if (!selectionQuote) return
+    const dismiss = () => setSelectionQuote(null)
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
+    }
+  }, [selectionQuote])
 
   const renderHighlighted = (text: string) => {
     if (!effectiveQuery) return text
@@ -164,33 +183,26 @@ export function TranscriptStream({
   return (
     <div className="an-transcript-wrap" ref={containerRef} onMouseUp={handleMouseUp}>
       <div className="an-transcript-toolbar">
-        <div className="an-seg-switcher" role="tablist" aria-label="逐字稿版本">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'raw'}
-            className={`an-seg-tab${viewMode === 'raw' ? ' is-active' : ''}`}
-            onClick={() => onViewModeChange('raw')}
-          >
-            原始逐字稿
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'refined'}
-            className={`an-seg-tab${viewMode === 'refined' ? ' is-active' : ''}`}
-            onClick={() => {
-              if (!hasRefined && !refining) {
-                onRefineTranscript()
-              } else {
-                onViewModeChange('refined')
-              }
-            }}
-          >
-            <Sparkles size={12} />
-            <span>{hasRefined ? '精修可读版' : '生成精修版'}</span>
-          </button>
-        </div>
+        <UiSegmented
+          size="sm"
+          ariaLabel="逐字稿版本"
+          value={viewMode}
+          onChange={(id) => {
+            if (id === 'refined' && !hasRefined && !refining) {
+              onRefineTranscript()
+            } else {
+              onViewModeChange(id as 'raw' | 'refined')
+            }
+          }}
+          items={[
+            { id: 'raw', label: '原始逐字稿' },
+            {
+              id: 'refined',
+              label: hasRefined ? '精修可读版' : '生成精修版',
+              icon: <Sparkles size={12} />,
+            },
+          ]}
+        />
 
         <div className="an-transcript-tools-right">
           {refining && (
@@ -200,14 +212,14 @@ export function TranscriptStream({
             </span>
           )}
           {hasRefined && viewMode === 'refined' && !refining && (
-            <button
-              type="button"
-              className="an-btn an-btn-ghost an-btn-xs"
+            <UiButton
+              variant="ghost"
+              size="xs"
               onClick={onRefineTranscript}
               title="重新精修可读版（保留原始逐字稿）"
             >
               重新精修
-            </button>
+            </UiButton>
           )}
           <div className="an-mini-search-wrap">
             <UiInput
@@ -250,38 +262,43 @@ export function TranscriptStream({
         </div>
       )}
 
-      {selectionQuote && (
-        <button
-          type="button"
-          className="an-quote-popover"
-          style={{ top: selectionQuote.top, left: selectionQuote.left }}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            onQuoteAsk(selectionQuote.text, selectionQuote.timeMs)
-            setSelectionQuote(null)
-            window.getSelection()?.removeAllRanges()
-          }}
-        >
-          <MessageSquareQuote size={13} />
-          <span>追问这段</span>
-        </button>
-      )}
+      {selectionQuote &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <button
+            type="button"
+            className="an-quote-popover dui-root"
+            style={{ top: selectionQuote.top, left: selectionQuote.left }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onQuoteAsk(selectionQuote.text, selectionQuote.timeMs)
+              setSelectionQuote(null)
+              window.getSelection()?.removeAllRanges()
+            }}
+          >
+            <MessageSquareQuote size={13} />
+            <span>追问这段</span>
+          </button>,
+          document.body,
+        )}
 
       <div className="an-transcript-scroll">
         <div className="an-reading-sheet">
           <div className="an-doc-header">
             <h1 className="an-doc-title">{record.title}</h1>
             <div className="an-doc-meta">
-              <span className="an-doc-pill">{sourceDisplayLabel(record.source, record.sourceAppName)}</span>
+              <UiBadge tone="neutral" size="sm">
+                {sourceDisplayLabel(record.source, record.sourceAppName)}
+              </UiBadge>
               <span className="an-tabular">{formatTimeMs(record.durationMs)}</span>
               <span className="an-dot-sep">·</span>
               <span className="an-tabular">{record.segments.length} 段转写</span>
               {record.tags.length > 0 && (
                 <div className="an-doc-tags">
                   {record.tags.slice(0, 4).map((tag) => (
-                    <span key={tag} className="an-doc-tag">
+                    <UiBadge key={tag} tone="accent" size="sm">
                       #{tag}
-                    </span>
+                    </UiBadge>
                   ))}
                 </div>
               )}

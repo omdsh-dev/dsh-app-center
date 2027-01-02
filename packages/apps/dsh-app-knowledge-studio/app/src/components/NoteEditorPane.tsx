@@ -10,21 +10,27 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ChevronDown,
+  ChevronRight,
   Code2,
   Copy,
   Eye,
   FileDown,
   FolderSearch,
+  ImagePlus,
   Link2,
   MoreHorizontal,
   PanelLeftOpen,
   Presentation,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
-import { UiSelect } from 'dsh-app-center-ui'
+import { UiButton, UiSegmented, UiSelect } from 'dsh-app-center-ui'
 import type { BacklinkEntry, ExportRecord, KnowledgeItem, NoteViewMode } from '../types'
+import type { ResolvedImageResult, ResolvedMediaResult } from '../image-resolver'
+import type { ObsidianFrontmatter } from '../wikilinks'
 import { detectActiveTagTrigger } from '../markdown-roundtrip'
 import { detectActiveWikilinkTrigger, extractWikilinks, findWikilinkMatches } from '../wikilinks'
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
@@ -36,6 +42,7 @@ import {
 export interface NoteEditorPaneProps {
   item: KnowledgeItem | null
   markdown: string
+  frontmatter?: ObsidianFrontmatter | null
   allItems: KnowledgeItem[]
   allTags: Array<{ tag: string; count: number }>
   folders: string[]
@@ -54,6 +61,13 @@ export interface NoteEditorPaneProps {
   onDeleteNote: (id: string) => void
   onRetryIngest: (item: KnowledgeItem) => void
   onOpenSource: (item: KnowledgeItem) => void
+  onOpenExternal?: (pathOrUrl: string) => void
+  resolveImage?: (rawSrc: string, noteFolder: string) => Promise<ResolvedImageResult | null>
+  resolveMedia?: (rawSrc: string, noteFolder: string) => Promise<ResolvedMediaResult | null>
+  resolveNoteContent?: (targetName: string) => Promise<{ item: KnowledgeItem; body: string } | null>
+  onInsertMediaFiles?: (files: File[]) => Promise<string[]>
+  onPickInsertMedia?: () => Promise<string[]>
+  onClickTag?: (tag: string) => void
   onRevealNote: (notePath: string) => void
   onCopyText: (text: string, label?: string) => void
   onOpenWikilink: (targetName: string) => void
@@ -69,6 +83,7 @@ type SourceAcState =
 export function NoteEditorPane({
   item,
   markdown,
+  frontmatter,
   allItems,
   allTags,
   folders,
@@ -87,6 +102,13 @@ export function NoteEditorPane({
   onDeleteNote,
   onRetryIngest,
   onOpenSource,
+  onOpenExternal,
+  resolveImage,
+  resolveMedia,
+  resolveNoteContent,
+  onInsertMediaFiles,
+  onPickInsertMedia,
+  onClickTag,
   onRevealNote,
   onCopyText,
   onOpenWikilink,
@@ -100,6 +122,7 @@ export function NoteEditorPane({
   const [draftMd, setDraftMd] = useState(markdown)
   const [tagInput, setTagInput] = useState('')
   const [dirty, setDirty] = useState(false)
+  const [propsExpanded, setPropsExpanded] = useState(false)
 
   const [sourceAc, setSourceAc] = useState<SourceAcState | null>(null)
   const sourceEditorRef = useRef<HTMLTextAreaElement | null>(null)
@@ -284,6 +307,53 @@ export function NoteEditorPane({
     [sourceAc, draftMd],
   )
 
+  const insertMediaRelPaths = useCallback(
+    (relPaths: string[]) => {
+      if (!relPaths.length) return
+      if (viewMode === 'wysiwyg') {
+        for (const relPath of relPaths) {
+          tiptapRef.current?.insertMediaEmbed(relPath)
+        }
+        return
+      }
+      const ta = sourceEditorRef.current
+      const embeds = relPaths.map((p) => `![[${p}]]`).join('\n\n')
+      if (!ta) {
+        const nextMd = `${draftMdRef.current.trimEnd()}\n\n${embeds}\n`
+        setDraftMd(nextMd)
+        draftMdRef.current = nextMd
+        setDirty(true)
+        dirtyRef.current = true
+        scheduleAutoSave()
+        return
+      }
+      const start = ta.selectionStart ?? draftMdRef.current.length
+      const end = ta.selectionEnd ?? draftMdRef.current.length
+      const before = draftMdRef.current.slice(0, start)
+      const after = draftMdRef.current.slice(end)
+      const prefix = before && !before.endsWith('\n') ? '\n\n' : ''
+      const suffix = after && !after.startsWith('\n') ? '\n\n' : '\n'
+      const nextMd = `${before}${prefix}${embeds}${suffix}${after}`
+      setDraftMd(nextMd)
+      draftMdRef.current = nextMd
+      setDirty(true)
+      dirtyRef.current = true
+      scheduleAutoSave()
+      requestAnimationFrame(() => {
+        const pos = before.length + prefix.length + embeds.length
+        ta.focus()
+        ta.setSelectionRange(pos, pos)
+      })
+    },
+    [scheduleAutoSave, viewMode],
+  )
+
+  const handlePickAndInsertMedia = useCallback(async () => {
+    if (!onPickInsertMedia) return
+    const relPaths = await onPickInsertMedia()
+    insertMediaRelPaths(relPaths)
+  }, [insertMediaRelPaths, onPickInsertMedia])
+
   const handleInsertWikilink = useCallback(() => {
     if (viewMode === 'wysiwyg') {
       tiptapRef.current?.insertWikilinkTrigger()
@@ -432,6 +502,18 @@ export function NoteEditorPane({
         icon: <Link2 size={14} strokeWidth={1.65} />,
         onSelect: handleInsertWikilink,
       },
+      ...(onPickInsertMedia
+        ? [
+            {
+              id: 'ed-insert-media',
+              label: '插入图片 / 音视频 / PDF…',
+              icon: <ImagePlus size={14} strokeWidth={1.65} />,
+              onSelect: () => {
+                void handlePickAndInsertMedia()
+              },
+            } as ContextMenuEntry,
+          ]
+        : []),
       {
         id: 'ed-toggle-mode',
         label: viewMode === 'wysiwyg' ? '切换为源码模式' : '切换为编辑模式',
@@ -481,15 +563,34 @@ export function NoteEditorPane({
     ctxMenu,
     draftTitle,
     handleInsertWikilink,
+    handlePickAndInsertMedia,
     item,
     onChangeViewMode,
     onCopyText,
     onDeleteNote,
     onExportNoteAs,
+    onPickInsertMedia,
     onRevealNote,
     onSendSelectionToAi,
     viewMode,
   ])
+
+  const frontmatterRows = useMemo(() => {
+    const rows: Array<{ key: string; value: string }> = []
+    if (!frontmatter) return rows
+    if (frontmatter.aliases?.length) rows.push({ key: 'aliases', value: frontmatter.aliases.join(', ') })
+    if (frontmatter.created) rows.push({ key: 'created', value: frontmatter.created })
+    if (frontmatter.updated) rows.push({ key: 'updated', value: frontmatter.updated })
+    if (frontmatter.source) rows.push({ key: 'source', value: frontmatter.source })
+    if (frontmatter.attachment) rows.push({ key: 'attachment', value: frontmatter.attachment })
+    if (frontmatter.summary) rows.push({ key: 'summary', value: frontmatter.summary })
+    if (frontmatter.extra) {
+      for (const [k, v] of Object.entries(frontmatter.extra)) {
+        rows.push({ key: k, value: Array.isArray(v) ? v.join(', ') : String(v) })
+      }
+    }
+    return rows
+  }, [frontmatter])
 
   if (!item) return null
 
@@ -520,7 +621,14 @@ export function NoteEditorPane({
         <div className="sj-inline-tags">
           {draftTags.map((t, idx) => (
             <span key={`${t}-${idx}`} className="sj-inline-tag">
-              #{t}
+              <button
+                type="button"
+                className="sj-inline-tag-label"
+                onClick={() => onClickTag?.(t)}
+                title={`按标签 #${t} 筛选`}
+              >
+                #{t}
+              </button>
               <button
                 type="button"
                 className="sj-tag-rm"
@@ -587,6 +695,34 @@ export function NoteEditorPane({
           )}
         </div>
       </div>
+
+      {frontmatterRows.length > 0 && (
+        <div className="sj-props-bar">
+          <button
+            type="button"
+            className="sj-props-toggle"
+            aria-expanded={propsExpanded}
+            onClick={() => setPropsExpanded((v) => !v)}
+          >
+            {propsExpanded ? <ChevronDown size={12} strokeWidth={1.8} /> : <ChevronRight size={12} strokeWidth={1.8} />}
+            <SlidersHorizontal size={11.5} strokeWidth={1.75} />
+            <span>文档属性 (YAML)</span>
+            <span className="sj-props-count dui-num">{frontmatterRows.length}</span>
+          </button>
+          {propsExpanded && (
+            <div className="sj-props-grid">
+              {frontmatterRows.map((row) => (
+                <div key={row.key} className="sj-props-row">
+                  <span className="sj-props-key">{row.key}</span>
+                  <span className="sj-props-val" title={row.value}>
+                    {row.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </header>
   )
 
@@ -690,36 +826,37 @@ export function NoteEditorPane({
         </div>
 
         <div className="sj-ctx-right">
+          {onPickInsertMedia && (
+            <UiButton
+              variant="ghost"
+              size="xs"
+              icon={<ImagePlus size={13.5} strokeWidth={1.75} />}
+              onClick={() => void handlePickAndInsertMedia()}
+              title="插入本地图片、音频、视频或 PDF 到当前笔记（也支持直接粘贴图片或拖拽文件到正文）"
+              aria-label="插入图片或媒体"
+            >
+              插入媒体
+            </UiButton>
+          )}
           {/* Clean 2-way toggle: WYSIWYG (default) <-> Pure Markdown Source */}
-          <div className="sj-seg sj-seg-quiet" role="tablist" aria-label="编辑模式">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'wysiwyg'}
-              className={`sj-seg-btn ${viewMode === 'wysiwyg' ? 'is-active' : ''}`}
-              onClick={() => {
-                if (dirty) commitSave()
-                onChangeViewMode('wysiwyg')
-              }}
-            >
-              编辑
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'source'}
-              className={`sj-seg-btn ${viewMode === 'source' ? 'is-active' : ''}`}
-              onClick={() => {
-                if (dirty) commitSave()
-                onChangeViewMode('source')
-              }}
-            >
-              源码
-            </button>
-          </div>
-          <button
-            type="button"
-            className="sj-icon-btn"
+          <UiSegmented
+            size="sm"
+            ariaLabel="编辑模式"
+            value={viewMode}
+            onChange={(id) => {
+              if (dirty) commitSave()
+              onChangeViewMode(id as NoteViewMode)
+            }}
+            items={[
+              { id: 'wysiwyg', label: '编辑' },
+              { id: 'source', label: '源码' },
+            ]}
+          />
+          <UiButton
+            variant="ghost"
+            size="xs"
+            iconOnly
+            icon={<MoreHorizontal size={15} strokeWidth={1.7} />}
             title="更多操作（导出、插入双链、删除等）"
             aria-label="更多操作"
             onClick={(e) => {
@@ -730,20 +867,18 @@ export function NoteEditorPane({
                 selectedText: readCurrentSelection(),
               })
             }}
-          >
-            <MoreHorizontal size={15} strokeWidth={1.7} />
-          </button>
-          {onToggleRight && (
-            <button
-              type="button"
-              className={`sj-ai-toggle-btn ${rightOpen ? 'is-active' : ''}`}
+          />
+          {!rightOpen && onToggleRight && (
+            <UiButton
+              variant="ghost"
+              size="xs"
+              icon={<Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />}
               onClick={onToggleRight}
-              title={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
-              aria-label={rightOpen ? '收起 AI 助手' : '打开 AI 助手'}
+              title="打开 AI 助手"
+              aria-label="打开 AI 助手"
             >
-              <Sparkles size={13.5} strokeWidth={1.75} aria-hidden="true" />
-              <span>AI 助手</span>
-            </button>
+              AI 助手
+            </UiButton>
           )}
         </div>
       </div>
@@ -787,6 +922,17 @@ export function NoteEditorPane({
               allItems={allItems}
               allTags={allTags}
               highlightQuery={highlightQuery}
+              resolveImage={
+                resolveImage ? (rawSrc) => resolveImage(rawSrc, item.topic || '') : undefined
+              }
+              resolveMedia={
+                resolveMedia ? (rawSrc) => resolveMedia(rawSrc, item.topic || '') : undefined
+              }
+              resolveNoteContent={resolveNoteContent}
+              onInsertMediaFiles={onInsertMediaFiles}
+              onCopyText={onCopyText}
+              onOpenExternal={onOpenExternal}
+              onClickTag={onClickTag}
               onChangeMarkdown={handleTipTapChange}
               onSaveRequest={handleTipTapSaveRequest}
               onOpenWikilink={onOpenWikilink}

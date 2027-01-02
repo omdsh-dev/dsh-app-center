@@ -148,6 +148,7 @@ export function IdeaComposer({
             modelBridge={modelBridge}
             t={t}
             value={selectedModel}
+            menuPlacement="down"
             disabled={submitting}
             onChange={onModelChange}
           />

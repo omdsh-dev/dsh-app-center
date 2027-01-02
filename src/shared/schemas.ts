@@ -1036,6 +1036,42 @@ export const DismissPendingUpgradeResultSchema = z.object({
   appId: z.string(),
 })
 
+export const SmartRecommendationCategorySchema = z.enum(['compose', 'modify', 'build'])
+export const SmartRecommendationIconKindSchema = z.enum([
+  'layers',
+  'zap',
+  'pencil',
+  'inbox',
+  'mic',
+  'compass',
+  'book',
+  'timer',
+  'folder',
+  'sparkles',
+])
+export const SmartRecommendationDtoSchema = z.object({
+  id: z.string(),
+  category: SmartRecommendationCategorySchema,
+  iconKind: SmartRecommendationIconKindSchema,
+  title: z.string(),
+  description: z.string(),
+  badge: z.string(),
+  actionLabel: z.string().optional(),
+  prompt: z.string(),
+  appIds: z.array(z.string()),
+})
+export const GenerateSmartRecommendationsRequestSchema = z.object({
+  locale: z.enum(['zh', 'en']).optional(),
+  refresh: z.boolean().optional(),
+  recentHint: z.string().optional(),
+  excludeTitles: z.array(z.string()).optional(),
+})
+export const GenerateSmartRecommendationsResultSchema = z.object({
+  items: z.array(SmartRecommendationDtoSchema),
+  usedAi: z.boolean(),
+  generatedAt: z.string(),
+})
+
 // Domain 5: appCenterCapabilities
 export const ListCapabilityCatalogRequestSchema = z.object({
   includeDisabled: z

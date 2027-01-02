@@ -7,60 +7,33 @@
 
 :root {
   color-scheme: light dark;
-  --hud-bg: #FFFFFF;
-  --hud-subtle: #F2F3F6;
-  --hud-hover: rgba(15, 23, 42, 0.055);
-  --hud-line: rgba(15, 23, 42, 0.09);
-  --hud-ink: #14161A;
-  --hud-ink-2: #525866;
-  --hud-ink-3: #7A8292;
-  --hud-accent: #4176E6;
-  --hud-accent-hover: #3464CC;
-  --hud-accent-soft: rgba(65, 118, 230, 0.12);
-  --hud-accent-fg: #FFFFFF;
-  --hud-warn: #B46908;
-  --hud-warn-soft: rgba(180, 105, 8, 0.12);
-  --hud-danger: #C6363C;
-  --hud-danger-soft: rgba(198, 54, 60, 0.11);
-  --hud-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --hud-bg: var(--dui-bg-base, #FFFFFF);
+  --hud-subtle: var(--dui-bg-subtle, #F2F3F6);
+  --hud-hover: var(--dui-bg-hover, rgba(15, 23, 42, 0.055));
+  --hud-line: var(--dui-line-1, rgba(15, 23, 42, 0.09));
+  --hud-ink: var(--dui-ink-1, #14161A);
+  --hud-ink-2: var(--dui-ink-2, #525866);
+  --hud-ink-3: var(--dui-ink-3, #7A8292);
+  --hud-accent: var(--dui-accent, #4176E6);
+  --hud-accent-hover: var(--dui-accent-hover, #3464CC);
+  --hud-accent-soft: var(--dui-accent-soft, rgba(65, 118, 230, 0.12));
+  --hud-accent-fg: var(--dui-on-solid, #FFFFFF);
+  --hud-warn: var(--dui-warn, #B46908);
+  --hud-warn-soft: var(--dui-warn-soft, rgba(180, 105, 8, 0.12));
+  --hud-danger: var(--dui-danger, #C6363C);
+  --hud-danger-soft: var(--dui-danger-soft, rgba(198, 54, 60, 0.11));
+  --hud-ease: var(--dui-ease, cubic-bezier(0.2, 0, 0, 1));
+  --hud-dur-fast: var(--dui-dur-fast, 140ms);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --hud-bg: #181A1F;
-    --hud-subtle: #22252B;
-    --hud-hover: rgba(255, 255, 255, 0.07);
-    --hud-line: rgba(255, 255, 255, 0.10);
-    --hud-ink: #EDEDF0;
-    --hud-ink-2: #A2A8B4;
-    --hud-ink-3: #737A88;
-    --hud-accent: #7AAAFF;
-    --hud-accent-hover: #90B8FF;
-    --hud-accent-soft: rgba(122, 170, 255, 0.16);
-    --hud-accent-fg: #0D1117;
-    --hud-warn: #E5A33C;
-    --hud-warn-soft: rgba(229, 163, 60, 0.16);
-    --hud-danger: #F0656D;
-    --hud-danger-soft: rgba(240, 101, 109, 0.16);
+    --hud-accent-fg: var(--dui-bg-canvas, #111214);
   }
 }
 
 :root[data-theme="dark"] {
-  --hud-bg: #181A1F;
-  --hud-subtle: #22252B;
-  --hud-hover: rgba(255, 255, 255, 0.07);
-  --hud-line: rgba(255, 255, 255, 0.10);
-  --hud-ink: #EDEDF0;
-  --hud-ink-2: #A2A8B4;
-  --hud-ink-3: #737A88;
-  --hud-accent: #7AAAFF;
-  --hud-accent-hover: #90B8FF;
-  --hud-accent-soft: rgba(122, 170, 255, 0.16);
-  --hud-accent-fg: #0D1117;
-  --hud-warn: #E5A33C;
-  --hud-warn-soft: rgba(229, 163, 60, 0.16);
-  --hud-danger: #F0656D;
-  --hud-danger-soft: rgba(240, 101, 109, 0.16);
+  --hud-accent-fg: var(--dui-bg-canvas, #111214);
 }
 
 *, *::before, *::after {
@@ -74,7 +47,7 @@ html, body, #floating-root {
   height: 100%;
   overflow: hidden;
   background: transparent;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  font-family: var(--dui-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif);
   font-size: 12.5px;
   line-height: 18px;
   color: var(--hud-ink);
@@ -184,11 +157,16 @@ html, body, #floating-root {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background-color var(--hud-dur-fast) var(--hud-ease), color var(--hud-dur-fast) var(--hud-ease), transform var(--hud-dur-fast) var(--hud-ease);
 }
 
 .fp-hud-icon-btn:hover {
   background: var(--hud-hover);
   color: var(--hud-ink);
+}
+
+.fp-hud-icon-btn:active {
+  transform: scale(0.95);
 }
 
 .fp-hud-status-line {
@@ -274,9 +252,10 @@ html, body, #floating-root {
   gap: 4px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 110ms var(--hud-ease), opacity 110ms var(--hud-ease);
+  transition: background-color var(--hud-dur-fast) var(--hud-ease), color var(--hud-dur-fast) var(--hud-ease), opacity var(--hud-dur-fast) var(--hud-ease), transform var(--hud-dur-fast) var(--hud-ease);
 }
 
+.fp-hud-btn:active:not(:disabled) { transform: scale(0.985); }
 .fp-hud-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .fp-hud-btn--primary {

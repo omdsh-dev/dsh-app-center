@@ -1,9 +1,17 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import {
   AgentOutputView,
+  MarkdownRich,
   ResizablePanel,
+  UiBadge,
+  UiButton,
+  UiEmptyState,
+  UiTabs,
+  defaultResolveImageUrl,
   type ChatMessage,
+  type ImageUrlResolver,
   type LiveActivityState,
+  type UiBadgeTone,
   type VisualBlockPayload,
 } from 'dsh-app-center-ui'
 import type { DshDelegatedSession } from '../env.d.ts'
@@ -79,6 +87,25 @@ function formatRunStatusLabel(status: RunRecord['status']): string {
   }
 }
 
+function runStatusTone(status: string): UiBadgeTone {
+  switch (status) {
+    case 'running':
+      return 'accent'
+    case 'done':
+    case 'completed':
+      return 'success'
+    case 'waiting_confirm':
+    case 'awaiting_confirm':
+    case 'paused':
+    case 'takeover':
+      return 'warning'
+    case 'failed':
+      return 'danger'
+    default:
+      return 'neutral'
+  }
+}
+
 export function RunMonitorPanel({
   activeRun,
   runHistory,
@@ -112,6 +139,7 @@ export function RunMonitorPanel({
   const [confirmNote, setConfirmNote] = useState('')
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null)
   const [delegating, setDelegating] = useState(false)
+  const [liveElapsedMs, setLiveElapsedMs] = useState<number | undefined>(undefined)
 
   const isRunningActive =
     activeRun &&
@@ -120,11 +148,33 @@ export function RunMonitorPanel({
       activeRun.status === 'takeover' ||
       activeRun.status === 'awaiting_confirm')
 
+  useEffect(() => {
+    if (!isRunningActive || !activeRun?.startedAt) {
+      setLiveElapsedMs(undefined)
+      return undefined
+    }
+    const startMs = Date.parse(activeRun.startedAt)
+    if (!Number.isFinite(startMs)) return undefined
+    const tick = () => setLiveElapsedMs(Math.max(0, Date.now() - startMs))
+    tick()
+    const timer = window.setInterval(tick, 500)
+    return () => window.clearInterval(timer)
+  }, [isRunningActive, activeRun?.startedAt])
+
   const failedRowsCount =
     activeRun?.batchRows?.filter((r) => r.status === 'failed').length ?? 0
 
   const renderVisual = (payload: VisualBlockPayload, idx: number) =>
     renderGenuiVisualBlock(payload, idx, activeRun?.sessionId)
+
+  const resolveImageUrl = useCallback<ImageUrlResolver>((rawSrc) => {
+    const src = rawSrc.trim()
+    if (!src) return null
+    if (/^(?:https?:|data:|blob:|\/v1\/|\/|~\/|file:)/i.test(src)) return undefined
+    const clean = src.replace(/^\.\//, '')
+    if (clean.startsWith('captures/')) return `data/${clean}`
+    return undefined
+  }, [])
 
   const handleDelegate = async () => {
     setDelegating(true)
@@ -139,72 +189,70 @@ export function RunMonitorPanel({
     <ResizablePanel
       side="right"
       storageKey="flow-pilot.monitor-width.v2"
-      defaultWidth={compactHeader ? 380 : 320}
-      minWidth={compactHeader ? 330 : 280}
-      maxWidth={480}
-      minSiblingWidth={620}
+      defaultWidth={compactHeader ? 360 : 336}
+      minWidth={280}
+      maxWidth={500}
+      minSiblingWidth={380}
       className="fp-monitor-panel"
       handleLabel="调整运行监控面板宽度（双击重置）"
     >
       <div className="fp-monitor-inner">
         {/* Flat hairline header */}
         <div className="fp-monitor-header">
-          <div className="fp-flat-tabs" role="tablist" aria-label="运行监控视图">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'live'}
-              className={`fp-flat-tab ${tab === 'live' ? 'is-active' : ''}`}
-              onClick={() => setTab('live')}
-            >
-              {compactHeader ? '运行中' : '本次运行'}
-              {isRunningActive && <span className="fp-live-dot" aria-hidden="true" />}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'history'}
-              className={`fp-flat-tab ${tab === 'history' ? 'is-active' : ''}`}
-              onClick={() => setTab('history')}
-            >
-              {compactHeader ? '记录' : '运行记录'}
-              <span className="fp-seg-count dsh-num">{runHistory.length}</span>
-            </button>
-          </div>
+          <UiTabs
+            variant="pill"
+            size="sm"
+            ariaLabel="运行监控视图"
+            value={tab}
+            onChange={(id) => setTab(id as 'live' | 'history')}
+            items={[
+              {
+                id: 'live',
+                label: compactHeader ? '运行中' : '本次运行',
+                icon: isRunningActive ? <span className="fp-live-dot" aria-hidden="true" /> : undefined,
+              },
+              {
+                id: 'history',
+                label: compactHeader ? '记录' : '运行记录',
+                badge: runHistory.length,
+              },
+            ]}
+          />
 
           <div className="fp-monitor-head-actions">
             {!hideFloatingButton && (
-              <button
-                type="button"
-                className="fp-icon-btn"
+              <UiButton
+                variant="ghost"
+                size="xs"
+                iconOnly
+                icon={<FloatingWindowIcon size={14} />}
                 title="呼出悬浮控制条 (⌥⇧F)"
                 aria-label="呼出悬浮控制条"
                 onClick={onOpenFloatingHud}
-              >
-                <FloatingWindowIcon size={14} />
-              </button>
+              />
             )}
-            <button
-              type="button"
-              className={compactHeader ? 'fp-icon-btn' : 'fp-btn fp-btn-ghost fp-btn-sm'}
-              disabled={delegating}
+            <UiButton
+              variant="ghost"
+              size="xs"
+              iconOnly={compactHeader}
+              icon={<ExternalLinkIcon size={compactHeader ? 13 : 12} />}
+              loading={delegating}
               onClick={() => void handleDelegate()}
               title="交给 DSH 主会话继续处理或排查"
               aria-label="交给 DSH 主会话"
             >
-              <ExternalLinkIcon size={compactHeader ? 13 : 12} />
-              {!compactHeader && <span>{delegating ? '委派中…' : '交给 DSH'}</span>}
-            </button>
+              {!compactHeader ? (delegating ? '委派中…' : '交给 DSH') : undefined}
+            </UiButton>
             {onClose && (
-              <button
-                type="button"
-                className="fp-icon-btn"
+              <UiButton
+                variant="ghost"
+                size="xs"
+                iconOnly
+                icon={<CloseIcon size={13} />}
                 title="收起面板"
                 aria-label="收起运行记录面板"
                 onClick={onClose}
-              >
-                <CloseIcon size={13} />
-              </button>
+              />
             )}
           </div>
         </div>
@@ -215,56 +263,56 @@ export function RunMonitorPanel({
               <>
                 <div className="fp-run-summary-bar">
                   <div className="fp-run-summary-top">
-                    <span className={`fp-status-pill fp-status-pill--${activeRun.status}`}>
+                    <UiBadge tone={runStatusTone(activeRun.status)} size="sm" dot={Boolean(isRunningActive)}>
                       {formatRunStatusLabel(activeRun.status)}
-                    </span>
+                    </UiBadge>
                     <span className="fp-run-summary-name" title={activeRun.workflowName}>
                       {activeRun.workflowName}
                     </span>
                     <span className="fp-run-summary-dur dsh-num">
-                      {formatDuration(activeRun.durationMs)}
+                      {formatDuration(activeRun.durationMs ?? liveElapsedMs)}
                     </span>
                   </div>
 
                   {isRunningActive && (
                     <div className="fp-run-control-row">
                       {activeRun.status === 'paused' || activeRun.status === 'takeover' ? (
-                        <button
-                          type="button"
-                          className="fp-btn fp-btn-primary fp-btn-sm"
+                        <UiButton
+                          variant="primary"
+                          size="xs"
+                          icon={<PlaySolidIcon size={11} />}
                           onClick={onResume}
                         >
-                          <PlaySolidIcon size={11} />
-                          <span>继续执行</span>
-                        </button>
+                          继续执行
+                        </UiButton>
                       ) : (
-                        <button
-                          type="button"
-                          className="fp-btn fp-btn-secondary fp-btn-sm"
+                        <UiButton
+                          variant="secondary"
+                          size="xs"
+                          icon={<PauseIcon size={12} />}
                           disabled={activeRun.status === 'awaiting_confirm'}
                           onClick={onPause}
                         >
-                          <PauseIcon size={12} />
-                          <span>暂停</span>
-                        </button>
+                          暂停
+                        </UiButton>
                       )}
-                      <button
-                        type="button"
-                        className="fp-btn fp-btn-secondary fp-btn-sm"
+                      <UiButton
+                        variant="secondary"
+                        size="xs"
+                        icon={<HandIcon size={13} />}
                         disabled={activeRun.status === 'takeover' || activeRun.status === 'awaiting_confirm'}
                         onClick={onTakeover}
                       >
-                        <HandIcon size={13} />
-                        <span>人工接管</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="fp-btn fp-btn-danger fp-btn-sm"
+                        人工接管
+                      </UiButton>
+                      <UiButton
+                        variant="danger"
+                        size="xs"
+                        icon={<StopSolidIcon size={11} />}
                         onClick={onStop}
                       >
-                        <StopSolidIcon size={11} />
-                        <span>终止</span>
-                      </button>
+                        终止
+                      </UiButton>
                     </div>
                   )}
                 </div>
@@ -285,11 +333,18 @@ export function RunMonitorPanel({
                       <pre className="fp-confirm-output">{pendingConfirm.prevOutput.slice(0, 1200)}</pre>
                     )}
 
-                    {pendingConfirm.screenshotDataUrl && (
-                      <div className="fp-confirm-shot">
-                        <img src={pendingConfirm.screenshotDataUrl} alt="步骤验证截图" />
-                      </div>
-                    )}
+                    {(() => {
+                      const shotSrc =
+                        pendingConfirm.screenshotDataUrl ||
+                        (pendingConfirm.screenshotPath
+                          ? defaultResolveImageUrl(pendingConfirm.screenshotPath)
+                          : null)
+                      return shotSrc ? (
+                        <div className="fp-confirm-shot">
+                          <img src={shotSrc} alt="步骤验证截图" />
+                        </div>
+                      ) : null
+                    })()}
 
                     <input
                       type="text"
@@ -300,29 +355,29 @@ export function RunMonitorPanel({
                     />
 
                     <div className="fp-confirm-actions">
-                      <button
-                        type="button"
-                        className="fp-btn fp-btn-primary fp-btn-sm"
+                      <UiButton
+                        variant="primary"
+                        size="xs"
+                        icon={<CheckCircleIcon size={13} />}
                         onClick={() => {
                           const note = confirmNote.trim()
                           setConfirmNote('')
                           onApproveConfirm(note || undefined)
                         }}
                       >
-                        <CheckCircleIcon size={13} />
-                        <span>继续执行</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="fp-btn fp-btn-danger fp-btn-sm"
+                        继续执行
+                      </UiButton>
+                      <UiButton
+                        variant="danger"
+                        size="xs"
                         onClick={() => {
                           const reason = confirmNote.trim() || '用户在确认断点中止了流程'
                           setConfirmNote('')
                           onRejectConfirm(reason)
                         }}
                       >
-                        <span>终止</span>
-                      </button>
+                        终止
+                      </UiButton>
                     </div>
                   </div>
                 )}
@@ -348,14 +403,14 @@ export function RunMonitorPanel({
                         {failedRowsCount > 0 ? ` · ${failedRowsCount} 失败` : ''}
                       </span>
                       {failedRowsCount > 0 && !isRunningActive && (
-                        <button
-                          type="button"
-                          className="fp-btn fp-btn-primary fp-btn-sm"
+                        <UiButton
+                          variant="primary"
+                          size="xs"
+                          icon={<RotateCcwIcon size={12} />}
                           onClick={() => onRetryFailedRows(activeRun)}
                         >
-                          <RotateCcwIcon size={12} />
-                          <span>仅重试失败行 ({failedRowsCount})</span>
-                        </button>
+                          仅重试失败行 ({failedRowsCount})
+                        </UiButton>
                       )}
                     </div>
                     <div className="fp-batch-rows-list">
@@ -368,7 +423,7 @@ export function RunMonitorPanel({
                               {preview || `第 ${row.rowIndex + 1} 行`}
                               {row.error && <em className="fp-batch-row-err"> — {row.error}</em>}
                             </span>
-                            <span className={`fp-status-pill fp-status-pill--${row.status}`}>
+                            <UiBadge tone={runStatusTone(row.status)} size="sm">
                               {row.status === 'done'
                                 ? '成功'
                                 : row.status === 'failed'
@@ -378,7 +433,7 @@ export function RunMonitorPanel({
                                     : row.status === 'skipped'
                                       ? '跳过'
                                       : '待执行'}
-                            </span>
+                            </UiBadge>
                           </div>
                         )
                       })}
@@ -393,18 +448,28 @@ export function RunMonitorPanel({
                   </div>
                 )}
 
-                {activeRun.steps.some((s) => s.screenshotDataUrl) && (
-                  <div className="fp-shots-strip">
-                    {activeRun.steps
-                      .filter((s) => s.screenshotDataUrl)
-                      .map((s) => (
+                {(() => {
+                  const shotSteps = activeRun.steps
+                    .map((s) => ({
+                      stepId: s.stepId,
+                      stepTitle: s.stepTitle,
+                      src:
+                        s.screenshotDataUrl ||
+                        (s.screenshotPath ? defaultResolveImageUrl(s.screenshotPath) : null),
+                    }))
+                    .filter((item): item is { stepId: string; stepTitle: string; src: string } => Boolean(item.src))
+                  if (shotSteps.length === 0) return null
+                  return (
+                    <div className="fp-shots-strip">
+                      {shotSteps.map((s) => (
                         <figure key={s.stepId} className="fp-shot-thumb">
-                          <img src={s.screenshotDataUrl} alt={s.stepTitle} />
+                          <img src={s.src} alt={s.stepTitle} />
                           <figcaption>{s.stepTitle}</figcaption>
                         </figure>
                       ))}
-                  </div>
-                )}
+                    </div>
+                  )
+                })()}
 
                 <div className="fp-agent-stream-wrap">
                   <AgentOutputView
@@ -416,18 +481,18 @@ export function RunMonitorPanel({
                     liveActivity={liveActivity}
                     isRunning={activeRun.status === 'running'}
                     renderVisualBlock={renderVisual}
+                    resolveImageUrl={resolveImageUrl}
                     emptyTitle="等待步骤输出"
                     emptyDescription="每个步骤的执行结果、截图与人工确认都会实时呈现在这里。"
                   />
                 </div>
               </>
             ) : (
-              <div className="fp-empty-monitor">
-                <div className="fp-empty-monitor-title">准备就绪</div>
-                <p className="fp-empty-monitor-desc">
-                  点击右上角「运行」即可开始执行，每一步结果、截图与人工确认都会在此展示。
-                </p>
-              </div>
+              <UiEmptyState
+                compact
+                title="准备就绪"
+                description="点击右上角「运行」即可开始执行，每一步结果、截图与人工确认都会在此展示。"
+              />
             )}
 
             {delegatedSessions.length > 0 && (
@@ -438,13 +503,13 @@ export function RunMonitorPanel({
                     <span className="fp-delegation-row-title" title={sess.title}>
                       {sess.title}
                     </span>
-                    <button
-                      type="button"
-                      className="fp-btn fp-btn-ghost fp-btn-sm"
+                    <UiButton
+                      variant="ghost"
+                      size="xs"
                       onClick={() => onOpenDelegatedSession(sess.sessionId)}
                     >
                       打开
-                    </button>
+                    </UiButton>
                   </div>
                 ))}
               </div>
@@ -453,10 +518,11 @@ export function RunMonitorPanel({
         ) : (
           <div className="fp-history-list">
             {runHistory.length === 0 ? (
-              <div className="fp-empty-monitor">
-                <div className="fp-empty-monitor-title">暂无运行记录</div>
-                <p className="fp-empty-monitor-desc">运行任意工作流后，历史耗时与结果会自动归档在此。</p>
-              </div>
+              <UiEmptyState
+                compact
+                title="暂无运行记录"
+                description="运行任意工作流后，历史耗时与结果会自动归档在此。"
+              />
             ) : (
               runHistory.map((item) => {
                 const isOpen = selectedHistoryId === item.id
@@ -470,9 +536,9 @@ export function RunMonitorPanel({
                       aria-expanded={isOpen}
                     >
                       <div className="fp-history-head-main">
-                        <span className={`fp-status-pill fp-status-pill--${item.status}`}>
+                        <UiBadge tone={runStatusTone(item.status)} size="sm">
                           {formatRunStatusLabel(item.status)}
-                        </span>
+                        </UiBadge>
                         <span className="fp-history-name">{item.workflowName}</span>
                       </div>
                       <div className="fp-history-meta dsh-num">
@@ -501,33 +567,38 @@ export function RunMonitorPanel({
                           ))}
                         </div>
                         {item.finalOutput && (
-                          <pre className="fp-history-output">{item.finalOutput.slice(0, 1200)}</pre>
+                          <div className="fp-history-output">
+                            <MarkdownRich
+                              text={item.finalOutput.slice(0, 2000)}
+                              resolveImageUrl={resolveImageUrl}
+                            />
+                          </div>
                         )}
                         {item.error && <div className="fp-field-error">{item.error}</div>}
                         <div className="fp-history-actions">
-                          <button
-                            type="button"
-                            className="fp-btn fp-btn-secondary fp-btn-sm"
+                          <UiButton
+                            variant="secondary"
+                            size="xs"
+                            icon={<PlaySolidIcon size={11} />}
                             onClick={() => {
                               setTab('live')
                               onRerunHistory(item)
                             }}
                           >
-                            <PlaySolidIcon size={11} />
-                            <span>重新运行</span>
-                          </button>
+                            重新运行
+                          </UiButton>
                           {failedInHist > 0 && (
-                            <button
-                              type="button"
-                              className="fp-btn fp-btn-primary fp-btn-sm"
+                            <UiButton
+                              variant="primary"
+                              size="xs"
+                              icon={<RotateCcwIcon size={12} />}
                               onClick={() => {
                                 setTab('live')
                                 onRetryFailedRows(item)
                               }}
                             >
-                              <RotateCcwIcon size={12} />
-                              <span>重试失败行 ({failedInHist})</span>
-                            </button>
+                              重试失败行 ({failedInHist})
+                            </UiButton>
                           )}
                         </div>
                       </div>

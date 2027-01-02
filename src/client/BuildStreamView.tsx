@@ -18,6 +18,7 @@ import {
   type ChatMessage,
   type ComposerTriggerConfig,
   type ContextChipItem,
+  type ImageUrlResolver,
   type LiveActivityState,
 } from '../../packages/dsh-app-ui/dist/index.js'
 import { formatText } from './locale'
@@ -224,6 +225,8 @@ export interface BuildStreamViewProps {
   contextChips?: ContextChipItem[]
   onRemoveContextChip?: (id: string) => void
   onAddContextChip?: (chip: ContextChipItem) => void
+  /** Optional sync/async resolver for embedded images in markdown replies. */
+  resolveImageUrl?: ImageUrlResolver
 }
 
 export function BuildStreamView({
@@ -266,6 +269,7 @@ export function BuildStreamView({
   contextChips,
   onRemoveContextChip,
   onAddContextChip,
+  resolveImageUrl,
 }: BuildStreamViewProps) {
   const locale = useMemo<'zh' | 'en'>(
     () => (t('cancel') === 'Cancel' ? 'en' : 'zh'),
@@ -383,6 +387,7 @@ export function BuildStreamView({
         contextChips={contextChips}
         onRemoveContextChip={onRemoveContextChip}
         onAddContextChip={onAddContextChip}
+        resolveImageUrl={resolveImageUrl}
       />
     </div>
   )

@@ -315,6 +315,8 @@ export interface ComputeTriggerPopoverPositionInput {
   minWidth?: number
   maxWidth?: number
   margin?: number
+  /** Top safe inset (e.g. `52` when a `44px` topbar is present, or `8` in floating windows). */
+  topSafeInset?: number
   gap?: number
 }
 
@@ -327,15 +329,40 @@ export interface TriggerPopoverPosition {
   placement: 'above' | 'below'
 }
 
+function detectTriggerTopSafeInset(defaultMargin = 8): number {
+  if (typeof document === 'undefined') return defaultMargin
+  const docEl = document.documentElement
+  let inset = defaultMargin
+  if (docEl?.dataset?.dshUnifiedTopbar === '1') {
+    const rawH =
+      typeof getComputedStyle === 'function'
+        ? Number.parseFloat(getComputedStyle(docEl).getPropertyValue('--dsh-topbar-height') || '')
+        : NaN
+    const topbarH = Number.isFinite(rawH) && rawH > 0 ? rawH : 44
+    inset = Math.max(inset, Math.ceil(topbarH) + 8)
+  }
+  const topbarEl = document.querySelector<HTMLElement>(
+    '.dsh-app-center-topbar, .dui-agent-header, header[data-dsh-topbar], [data-dsh-topbar="1"]',
+  )
+  if (topbarEl) {
+    const r = topbarEl.getBoundingClientRect()
+    if (r.height > 0 && r.top <= 12 && r.bottom > 0 && r.bottom < 120) {
+      inset = Math.max(inset, Math.ceil(r.bottom) + 8)
+    }
+  }
+  return inset
+}
+
 /**
  * Pure viewport-clamped `position: fixed` placement for portaled `ComposerTriggerPopover`.
  * Escapes `overflow: hidden` / `container-type: inline-size` ancestors, matches the composer
- * anchor width within viewport bounds, and flips `above`/`below` when vertical space is tight.
+ * anchor width within viewport bounds, respects `topSafeInset`, and flips `above`/`below` cleanly.
  */
 export function computeTriggerPopoverPosition(
   input: ComputeTriggerPopoverPositionInput,
 ): TriggerPopoverPosition {
   const margin = input.margin ?? 8
+  const topInset = Math.max(margin, Math.round(input.topSafeInset ?? margin))
   const gap = input.gap ?? 6
   const vw = Math.max(180, Math.round(input.viewportWidth || 1024))
   const vh = Math.max(160, Math.round(input.viewportHeight || 768))
@@ -354,9 +381,9 @@ export function computeTriggerPopoverPosition(
   const maxLeft = Math.max(margin, vw - width - margin)
   const left = Math.round(Math.max(margin, Math.min(input.anchorRect.left, maxLeft)))
 
-  const spaceAbove = input.anchorRect.top - margin - gap
+  const spaceAbove = input.anchorRect.top - topInset - gap
   const spaceBelow = vh - input.anchorRect.bottom - margin - gap
-  const flipThreshold = Math.min(180, preferredMaxHeight)
+  const flipThreshold = Math.min(200, preferredMaxHeight)
 
   let placement: 'above' | 'below' = preferredPlacement
   if (preferredPlacement === 'above' && spaceAbove < flipThreshold && spaceBelow > spaceAbove) {
@@ -369,20 +396,20 @@ export function computeTriggerPopoverPosition(
     placement = 'above'
   }
 
-  const minComfortableH = Math.min(80, Math.max(48, vh - margin * 2))
+  const minComfortableH = Math.min(80, Math.max(48, vh - topInset - margin))
   if (placement === 'above') {
     const rawBottom = Math.round(vh - input.anchorRect.top + gap)
-    const maxBottom = Math.max(margin, vh - margin - minComfortableH)
+    const maxBottom = Math.max(margin, vh - topInset - minComfortableH)
     const bottom = Math.max(margin, Math.min(rawBottom, maxBottom))
     const maxHeight = Math.round(
-      Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - bottom - margin)),
+      Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - bottom - topInset)),
     )
     return { left, bottom, width, maxHeight, placement }
   }
 
   const rawTop = Math.round(input.anchorRect.bottom + gap)
-  const maxTop = Math.max(margin, vh - margin - minComfortableH)
-  const top = Math.max(margin, Math.min(rawTop, maxTop))
+  const maxTop = Math.max(topInset, vh - margin - minComfortableH)
+  const top = Math.max(topInset, Math.min(rawTop, maxTop))
   const maxHeight = Math.round(
     Math.min(preferredMaxHeight, Math.max(minComfortableH, vh - top - margin)),
   )
@@ -466,6 +493,7 @@ export function ComposerTriggerPopover({
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
         preferredPlacement: placement,
+        topSafeInset: detectTriggerTopSafeInset(8),
       }),
     )
     const theme = anchor.closest('[data-theme]')?.getAttribute('data-theme') || undefined

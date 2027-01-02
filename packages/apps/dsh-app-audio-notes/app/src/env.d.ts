@@ -161,6 +161,7 @@ export interface DshAppBridgeClient {
   llm: {
     complete(opts: {
       role?: 'primary' | 'auxiliary'
+      reasoningEffort?: string
       system?: string
       prompt?: string
       messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
@@ -172,6 +173,7 @@ export interface DshAppBridgeClient {
       opts: {
         role?: 'primary' | 'auxiliary'
         model?: { provider: string; model: string; reasoningEffort?: string }
+        reasoningEffort?: string
         system?: string
         prompt?: string
         messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>

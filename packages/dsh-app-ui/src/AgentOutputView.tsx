@@ -58,7 +58,7 @@ import {
   TerminalIcon,
   ThinkingIcon,
 } from './icons'
-import { MarkdownRich } from './MarkdownRich'
+import { MarkdownRich, type ImageUrlResolver } from './MarkdownRich'
 import { SessionHistoryPanel, formatSessionTitle } from './SessionHistoryPanel'
 import { TimelineView } from './TimelineView'
 import type {
@@ -126,8 +126,11 @@ export function computeHistoryDrawerPosition(
   const maxLeft = Math.max(margin, vw - width - margin)
   const left = Math.round(Math.max(margin, Math.min(preferredLeft, maxLeft)))
 
-  const top = Math.round(Math.max(margin, input.triggerRect.bottom + gap))
-  const availableHeight = Math.max(180, vh - top - margin)
+  const minDrawerH = Math.min(180, Math.max(100, vh - margin * 2))
+  const rawTop = Math.round(input.triggerRect.bottom + gap)
+  const maxTop = Math.max(margin, vh - margin - minDrawerH)
+  const top = Math.max(margin, Math.min(rawTop, maxTop))
+  const availableHeight = Math.max(minDrawerH, vh - top - margin)
   const maxHeight = Math.round(Math.min(maxDrawerHeight, Math.floor(vh * 0.72), availableHeight))
 
   return { left, top, width: Math.round(width), maxHeight }
@@ -1679,12 +1682,14 @@ function ProcessStepRow({
   renderMath,
   renderVisualBlock,
   onCitationClick,
+  resolveImageUrl,
 }: {
   step: TurnWorkStep
   locale: DuiLocale
   renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
   onCitationClick?: (citation: CitationTarget) => void
+  resolveImageUrl?: ImageUrlResolver
 }) {
   const defaultOpen = step.kind === 'tool' && step.trace.status === 'error'
   const [open, setOpen] = useState(defaultOpen)
@@ -1855,6 +1860,7 @@ function ProcessStepRow({
                     renderMath={renderMath}
                     renderVisualBlock={renderVisualBlock}
                     onCitationClick={onCitationClick}
+                    resolveImageUrl={resolveImageUrl}
                   />
                 </div>
               )}
@@ -1866,6 +1872,7 @@ function ProcessStepRow({
                   renderMath={renderMath}
                   renderVisualBlock={renderVisualBlock}
                   onCitationClick={onCitationClick}
+                  resolveImageUrl={resolveImageUrl}
                 />
               )}
 
@@ -1968,6 +1975,7 @@ function ProcessStageGroup({
   renderMath,
   renderVisualBlock,
   onCitationClick,
+  resolveImageUrl,
 }: {
   steps: readonly TurnWorkStep[]
   live: boolean
@@ -1981,6 +1989,7 @@ function ProcessStageGroup({
   renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
   onCitationClick?: (citation: CitationTarget) => void
+  resolveImageUrl?: ImageUrlResolver
 }) {
   const [open, setOpen] = useState(defaultOpen)
 
@@ -2079,6 +2088,7 @@ function ProcessStageGroup({
               renderMath={renderMath}
               renderVisualBlock={renderVisualBlock}
               onCitationClick={onCitationClick}
+              resolveImageUrl={resolveImageUrl}
             />
           ))}
         </div>
@@ -2135,6 +2145,7 @@ function AssistantTurnView({
   renderMath,
   renderVisualBlock,
   onCitationClick,
+  resolveImageUrl,
 }: {
   turn: Extract<GroupedChatEntry, { kind: 'assistant-turn' }>
   locale: DuiLocale
@@ -2146,6 +2157,7 @@ function AssistantTurnView({
   renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
   onCitationClick?: (citation: CitationTarget) => void
+  resolveImageUrl?: ImageUrlResolver
 }) {
   const [l1Open, setL1Open] = useState(() => turn.streaming || !foldCompletedTurns)
 
@@ -2209,10 +2221,17 @@ function AssistantTurnView({
         )
       : []
 
+  const hasRunningTool = useMemo(
+    () => turn.workSteps.some((s) => s.kind === 'tool' && isToolTraceActive(s.trace)),
+    [turn.workSteps],
+  )
+  const isActivelyStreamingFinalText =
+    turn.streaming && turn.finalText.trim().length > 0 && !hasRunningTool
+
   return (
     <div className="dui-ai-turn" data-streaming={turn.streaming ? 'true' : undefined}>
       {/* Layer 1 + Layer 2 + Layer 3 + Layer 4: DSH Native Turn Process */}
-      {turn.streaming ? (
+      {turn.streaming && !isActivelyStreamingFinalText ? (
         <div
           className="dui-l1-turn-process"
           data-live="true"
@@ -2232,6 +2251,7 @@ function AssistantTurnView({
             renderMath={renderMath}
             renderVisualBlock={renderVisualBlock}
             onCitationClick={onCitationClick}
+            resolveImageUrl={resolveImageUrl}
           />
         </div>
       ) : hasSteps ? (
@@ -2258,6 +2278,7 @@ function AssistantTurnView({
                 renderMath={renderMath}
                 renderVisualBlock={renderVisualBlock}
                 onCitationClick={onCitationClick}
+                resolveImageUrl={resolveImageUrl}
               />
             </div>
           )}
@@ -2273,6 +2294,7 @@ function AssistantTurnView({
             renderMath={renderMath}
             renderVisualBlock={renderVisualBlock}
             onCitationClick={onCitationClick}
+            resolveImageUrl={resolveImageUrl}
           />
         </div>
       ))}
@@ -2300,6 +2322,7 @@ function AssistantTurnView({
             renderMath={renderMath}
             renderVisualBlock={renderVisualBlock}
             onCitationClick={onCitationClick}
+            resolveImageUrl={resolveImageUrl}
           />
         </div>
       )}
@@ -2379,6 +2402,8 @@ export interface AgentOutputViewProps {
   renderMath?: (latex: string, displayMode: boolean) => React.ReactNode
   renderVisualBlock?: (payload: VisualBlockPayload, index: number) => React.ReactNode
   onCitationClick?: (citation: CitationTarget) => void
+  /** Optional sync/async resolver for embedded images inside markdown responses. */
+  resolveImageUrl?: ImageUrlResolver
 
   /* ---- Build / Iteration Stream Props ---- */
   appName?: string
@@ -2473,6 +2498,7 @@ export function AgentOutputView({
   renderMath,
   renderVisualBlock,
   onCitationClick,
+  resolveImageUrl,
 
   appName,
   initialPrompt,
@@ -2579,24 +2605,33 @@ export function AgentOutputView({
     () => (hasUnifiedMessages ? groupChatTurns(messages) : []),
     [hasUnifiedMessages, messages],
   )
+  const showingEmptyState =
+    !hasUnifiedMessages && !isRunning && !isCompleted && !lastAssistantText && Boolean(emptyState)
 
-  // Smart streaming follow: stick to bottom ONLY if user has not scrolled away
+  // Smart streaming follow: keep emptyState pinned to top (0); stick active streams to bottom unless scrolled up
   const msgTailKey = useMemo(() => {
     if (hasUnifiedMessages && messages) {
       const last = messages[messages.length - 1]
       return `${messages.length}:${last?.id ?? ''}:${last?.text.length ?? 0}:${last?.tools?.length ?? 0}:${isRunning}:${isCompleted}`
     }
-    return `${(lastAssistantText ?? '').length}:${isRunning}:${isCompleted}`
-  }, [hasUnifiedMessages, messages, lastAssistantText, isRunning, isCompleted])
+    return `${(lastAssistantText ?? '').length}:${isRunning}:${isCompleted}:${showingEmptyState}`
+  }, [hasUnifiedMessages, messages, lastAssistantText, isRunning, isCompleted, showingEmptyState])
 
   useEffect(() => {
+    if (showingEmptyState) {
+      window.requestAnimationFrame(() => {
+        const el = scrollerRef.current
+        if (el) el.scrollTop = 0
+      })
+      return
+    }
     if (!userScrolledUp) {
       window.requestAnimationFrame(() => {
         const el = scrollerRef.current
         if (el) el.scrollTop = el.scrollHeight
       })
     }
-  }, [msgTailKey, userScrolledUp])
+  }, [msgTailKey, userScrolledUp, showingEmptyState])
 
   const updateHistoryDrawerPosition = useCallback(() => {
     if (typeof window === 'undefined') return
@@ -3082,10 +3117,13 @@ export function AgentOutputView({
                   data-has-unread={unreadSessionsCount > 0 ? 'true' : undefined}
                   aria-haspopup="dialog"
                   aria-expanded={historyOpen}
+                  title={locale === 'en' ? 'History' : '历史对话'}
                   onClick={() => setHistoryOpen((v) => !v)}
                 >
                   <HistoryIcon size={13} />
-                  <span>{locale === 'en' ? 'History' : '历史对话'}</span>
+                  <span className="dui-history-trigger-label">
+                    {locale === 'en' ? 'History' : '历史对话'}
+                  </span>
                   {runningSessionsCount > 0 && (
                     <span className="dui-history-live-badge dui-num">
                       <QuietSpinner size={10} />
@@ -3281,6 +3319,7 @@ export function AgentOutputView({
                       renderMath={renderMath}
                       renderVisualBlock={renderVisualBlock}
                       onCitationClick={onCitationClick}
+                      resolveImageUrl={resolveImageUrl}
                     />
                   )
                 })}
@@ -3345,6 +3384,7 @@ export function AgentOutputView({
                             renderMath={renderMath}
                             renderVisualBlock={renderVisualBlock}
                             onCitationClick={onCitationClick}
+                            resolveImageUrl={resolveImageUrl}
                           />
                         </div>
                       ) : fallbackNarrative ? (
@@ -3374,7 +3414,7 @@ export function AgentOutputView({
             ) : (
               <div className="dui-chat-empty">
                 <span className="dui-chat-empty-badge" aria-hidden="true">
-                  <SparklesIcon size={16} />
+                  <MessageSquareIcon size={16} />
                 </span>
                 <p className="dui-chat-empty-title">
                   {emptyTitle || (locale === 'en' ? 'Ask anything' : '开始对话')}

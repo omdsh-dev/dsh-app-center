@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { UiButton, UiSwitch } from 'dsh-app-center-ui'
 import { CRON_PRESETS, describeCron, isValidCronExpression } from '../template.ts'
 import type { WorkflowDefinition, WorkflowSchedule } from '../types.ts'
 import { ClockIcon, RotateCcwIcon } from './Icons.tsx'
@@ -75,16 +76,12 @@ export function ScheduleSection({
             {schedule.enabled ? describeCron(schedule.cron) : '未开启'}
           </span>
         </div>
-        <label className="fp-switch">
-          <input
-            type="checkbox"
-            checked={schedule.enabled}
-            disabled={syncing}
-            onChange={(e) => void handleToggle(e.target.checked)}
-            aria-label="开启定时运行"
-          />
-          <span className="fp-switch-track" />
-        </label>
+        <UiSwitch
+          checked={schedule.enabled}
+          disabled={syncing}
+          ariaLabel="开启定时运行"
+          onChange={(checked) => void handleToggle(checked)}
+        />
       </div>
 
       <div className="fp-preset-row">
@@ -123,15 +120,17 @@ export function ScheduleSection({
             placeholder="0 9 * * *"
           />
         </label>
-        <button
-          type="button"
-          className="fp-btn fp-btn-secondary fp-btn-sm fp-align-end"
-          disabled={syncing || !validCron}
+        <UiButton
+          variant="secondary"
+          size="sm"
+          icon={<RotateCcwIcon size={12} />}
+          className="fp-align-end"
+          loading={syncing}
+          disabled={!validCron}
           onClick={() => void handleApplyCron(schedule.cron.trim() || '0 9 * * *')}
         >
-          <RotateCcwIcon size={12} />
-          <span>{syncing ? '保存中…' : '保存定时'}</span>
-        </button>
+          {syncing ? '保存中…' : '保存定时'}
+        </UiButton>
       </div>
 
       {!validCron && <div className="fp-field-error">请输入 5 段定时规则（例如 `0 9 * * *` 表示每天早 9:00）</div>}

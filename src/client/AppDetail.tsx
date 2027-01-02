@@ -17,11 +17,12 @@
  *      - Full JSON Schema reference for exposed capabilities
  *      - Build & Runtime sessions list
  */
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AppSettingsForm } from './AppSettingsForm'
 import type { AppCenterApi, AppCenterRenderSlot } from './contract/slots'
 import { EditAppModal } from './EditAppModal'
-import { HotkeyManager } from './HotkeyManager'
+import { HotkeyManager, formatShortcutDisplay } from './HotkeyManager'
 import {
   AppFallbackIcon,
   AppWindowIcon,
@@ -244,6 +245,9 @@ export function AppDetail({
   const [expandedTargets, setExpandedTargets] = useState<Record<string, boolean>>({})
 
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null)
+  const menuPopoverRef = useRef<HTMLDivElement | null>(null)
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties | null>(null)
   const dialogRef = useRef<HTMLDialogElement | null>(null)
   const resetDialogRef = useRef<HTMLDialogElement | null>(null)
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null)
@@ -291,13 +295,71 @@ export function AppDetail({
     void loadDetail()
   }, [appId, loadDetail])
 
+  const updateMenuPosition = useCallback(() => {
+    const btn = menuBtnRef.current
+    if (!btn || typeof window === 'undefined') return
+    const rect = btn.getBoundingClientRect()
+    const margin = 8
+    const gap = 6
+    const vw = Math.max(200, Math.round(window.innerWidth))
+    const vh = Math.max(160, Math.round(window.innerHeight))
+    const menuWidth = Math.min(220, vw - margin * 2)
+    const preferredLeft = rect.right - menuWidth
+    const left = Math.round(Math.max(margin, Math.min(preferredLeft, vw - menuWidth - margin)))
+    const spaceBelow = vh - rect.bottom - margin - gap
+    const spaceAbove = rect.top - margin - gap
+    const flipAbove = spaceBelow < 180 && spaceAbove > spaceBelow
+    if (flipAbove) {
+      const bottom = Math.round(vh - rect.top + gap)
+      const maxHeight = Math.max(96, Math.min(340, vh - bottom - margin))
+      setMenuStyle({
+        position: 'fixed',
+        left: `${left}px`,
+        right: 'auto',
+        top: 'auto',
+        bottom: `${bottom}px`,
+        minWidth: `${menuWidth}px`,
+        maxHeight: `${maxHeight}px`,
+      })
+    } else {
+      const top = Math.round(Math.max(margin, rect.bottom + gap))
+      const maxHeight = Math.max(96, Math.min(340, vh - top - margin))
+      setMenuStyle({
+        position: 'fixed',
+        left: `${left}px`,
+        right: 'auto',
+        top: `${top}px`,
+        bottom: 'auto',
+        minWidth: `${menuWidth}px`,
+        maxHeight: `${maxHeight}px`,
+      })
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!menuOpen) {
+      setMenuStyle(null)
+      return undefined
+    }
+    updateMenuPosition()
+    const onReflow = () => updateMenuPosition()
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    return () => {
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+    }
+  }, [menuOpen, updateMenuPosition])
+
   // Close "More" menu on outside click or Escape
   useEffect(() => {
     if (!menuOpen) return undefined
     const onPointerDown = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false)
-      }
+      const target = event.target as Node | null
+      if (!target) return
+      if (menuRef.current?.contains(target)) return
+      if (menuPopoverRef.current?.contains(target)) return
+      setMenuOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMenuOpen(false)
@@ -802,7 +864,9 @@ export function AppDetail({
   const runtimeSessions: AppSessionInfo[] = detail?.sessions.runtime ?? []
   const activeSessions = sessionTab === 'build' ? buildSessions : runtimeSessions
   const formLabel = app ? t(`formFactor_${app.formFactor || 'window'}`) : ''
-  const formMeta = app?.primaryShortcut ? `${formLabel} · ${app.primaryShortcut}` : formLabel
+  const formMeta = app?.primaryShortcut
+    ? `${formLabel} · ${formatShortcutDisplay(app.primaryShortcut)}`
+    : formLabel
   const displayMode = app?.displayMode ?? 'app'
   const canFloating = Boolean(app && displayMode === 'floating')
   const canSidebar = Boolean(
@@ -946,85 +1010,103 @@ export function AppDetail({
 
             <div className="dsh-app-center-menu-wrap" ref={menuRef}>
               <button
+                ref={menuBtnRef}
                 type="button"
                 className="dsh-app-center-button dsh-app-center-button-ghost dsh-app-center-button-sm dsh-app-center-button-icon"
                 aria-label={t('moreActions')}
                 title={t('moreActions')}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
-                onClick={() => setMenuOpen((prev) => !prev)}
+                onClick={() => {
+                  if (!menuOpen) updateMenuPosition()
+                  setMenuOpen((prev) => !prev)
+                }}
               >
                 <MoreHorizontalIcon size={15} />
               </button>
 
-              {menuOpen && (
-                <div className="dsh-app-center-popover-menu" role="menu">
-                  {canCheckUpdate && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="dsh-app-center-menu-item"
-                      disabled={busyAction !== null}
-                      onClick={() => void handleCheckUpdate()}
+              {menuOpen &&
+                (() => {
+                  const portalTarget = typeof document !== 'undefined' ? document.body : null
+                  const menuEl = (
+                    <div
+                      ref={menuPopoverRef}
+                      className={
+                        portalTarget
+                          ? 'dsh-app-center-popover-menu dsh-app-center-popover-menu-portaled'
+                          : 'dsh-app-center-popover-menu'
+                      }
+                      style={menuStyle ?? undefined}
+                      role="menu"
                     >
-                      <DownloadIcon size={13} />
-                      <span>
-                        {busyAction === 'checkUpdate' ? t('checkingUpdate') : t('checkUpdateAction')}
-                      </span>
-                    </button>
-                  )}
-                  {(canStandalone || app.bundleInstalled) && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="dsh-app-center-menu-item"
-                      disabled={busyAction !== null}
-                      onClick={() => void handleRepack(true)}
-                    >
-                      <RefreshIcon size={13} />
-                      <span>
-                        {busyAction === 'relaunch'
-                          ? t('repackingAndRelaunching')
-                          : t('repackAndRelaunch')}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="dsh-app-center-menu-item"
-                    onClick={() => void handleRevealInFinder('appDir')}
-                  >
-                    <FolderIcon size={13} />
-                    <span>{t('revealSourceInFinder')}</span>
-                  </button>
-                  {app.bundleInstalled && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="dsh-app-center-menu-item"
-                      onClick={() => void handleRevealInFinder('bundle')}
-                    >
-                      <FolderIcon size={13} />
-                      <span>{t('revealBundleInFinder')}</span>
-                    </button>
-                  )}
-                  <div className="dsh-app-center-menu-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="dsh-app-center-menu-item dsh-app-center-menu-item-danger"
-                    disabled={busyAction !== null}
-                    onClick={() => {
-                      setMenuOpen(false)
-                      setConfirmOpen(true)
-                    }}
-                  >
-                    <TrashIcon size={13} />
-                    <span>{t('uninstallApp')}</span>
-                  </button>
-                </div>
-              )}
+                      {canCheckUpdate && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="dsh-app-center-menu-item"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleCheckUpdate()}
+                        >
+                          <DownloadIcon size={13} />
+                          <span>
+                            {busyAction === 'checkUpdate' ? t('checkingUpdate') : t('checkUpdateAction')}
+                          </span>
+                        </button>
+                      )}
+                      {(canStandalone || app.bundleInstalled) && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="dsh-app-center-menu-item"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleRepack(true)}
+                        >
+                          <RefreshIcon size={13} />
+                          <span>
+                            {busyAction === 'relaunch'
+                              ? t('repackingAndRelaunching')
+                              : t('repackAndRelaunch')}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="dsh-app-center-menu-item"
+                        onClick={() => void handleRevealInFinder('appDir')}
+                      >
+                        <FolderIcon size={13} />
+                        <span>{t('revealSourceInFinder')}</span>
+                      </button>
+                      {app.bundleInstalled && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="dsh-app-center-menu-item"
+                          onClick={() => void handleRevealInFinder('bundle')}
+                        >
+                          <FolderIcon size={13} />
+                          <span>{t('revealBundleInFinder')}</span>
+                        </button>
+                      )}
+                      <div className="dsh-app-center-menu-sep" role="separator" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="dsh-app-center-menu-item dsh-app-center-menu-item-danger"
+                        disabled={busyAction !== null}
+                        onClick={() => {
+                          setMenuOpen(false)
+                          setConfirmOpen(true)
+                        }}
+                      >
+                        <TrashIcon size={13} />
+                        <span>{t('uninstallApp')}</span>
+                      </button>
+                    </div>
+                  )
+                  return portalTarget ? createPortal(menuEl, portalTarget) : menuEl
+                })()}
             </div>
 
             {renderSlot?.('app-center.header.actions', { activeView: 'detail' })}

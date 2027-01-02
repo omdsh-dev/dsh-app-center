@@ -7,7 +7,8 @@
  *   - 模拟面试 / 汇报谈判: Clean context summary strip + Readable Resume / Proposal document + Key Points checklist.
  *   - Supports drag-and-drop file replacement directly onto the stage.
  */
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { MarkdownRich, UiBadge, UiButton, UiSwitch, type ImageUrlResolver } from 'dsh-app-center-ui'
 import { formatSecondsMmSs } from '../analytics.ts'
 import {
   CheckCircleIcon,
@@ -33,6 +34,7 @@ export interface MaterialStageProps {
   language: RehearsalLanguage
   activeStrategy: RehearsalStrategy
   materialTitle: string
+  materialFilePath?: string
   materialText: string
   projectPath: string
   projectGrillBrief: string
@@ -62,7 +64,7 @@ function languageLabel(lang: RehearsalLanguage): string {
   return '中文'
 }
 
-export function MaterialStage(props: MaterialStageProps) {
+export const MaterialStage = React.memo(function MaterialStage(props: MaterialStageProps) {
   const {
     mode,
     role,
@@ -70,6 +72,7 @@ export function MaterialStage(props: MaterialStageProps) {
     language,
     activeStrategy,
     materialTitle,
+    materialFilePath,
     materialText,
     projectPath,
     projectGrillBrief,
@@ -109,6 +112,23 @@ export function MaterialStage(props: MaterialStageProps) {
       window.removeEventListener('blur', reset)
     }
   }, [dragActive])
+
+  const resolveMaterialImageUrl = useCallback<ImageUrlResolver>(
+    (rawSrc) => {
+      const src = rawSrc.trim()
+      if (!src) return null
+      if (/^(?:https?:|data:|blob:|\/v1\/|\/|~\/|file:)/i.test(src)) return undefined
+      const baseDir = materialFilePath
+        ? materialFilePath.replace(/[\\/][^\\/]+$/, '')
+        : projectPath
+          ? projectPath.replace(/[\\/]+$/, '')
+          : ''
+      if (!baseDir) return undefined
+      const rel = src.replace(/^\.\//, '')
+      return `${baseDir}/${rel}`
+    },
+    [materialFilePath, projectPath],
+  )
 
   const activeSlide = slides[activeSlideIndex] || null
   const coveredCount = talkingPoints.filter((p) => p.covered).length
@@ -157,37 +177,33 @@ export function MaterialStage(props: MaterialStageProps) {
           <>
             <section className={`rc-slide-follow-banner ${slideSyncEnabled ? 'is-active' : ''}`}>
               <div className="rc-slide-follow-main">
-                <label className="rc-switch-row">
-                  <input
-                    type="checkbox"
-                    className="rc-switch-input"
+                <div className="rc-switch-row">
+                  <UiSwitch
                     checked={slideSyncEnabled}
-                    onChange={onToggleSlideSync}
+                    ariaLabel="桌面 PPT 实时跟页"
+                    onChange={() => onToggleSlideSync()}
                   />
-                  <span className="rc-switch-track" aria-hidden="true">
-                    <span className="rc-switch-thumb" />
-                  </span>
-                  <span className="rc-switch-copy">
+                  <span className="rc-switch-copy" onClick={onToggleSlideSync}>
                     <span className="rc-switch-title">
                       桌面 PPT 实时跟页
-                      {slideSyncEnabled && <span className="rc-live-pill">跟随中</span>}
+                      {slideSyncEnabled && <UiBadge tone="success" size="sm" dot>跟随中</UiBadge>}
                     </span>
                     <span className="rc-switch-desc">
                       播放 Keynote / PowerPoint 时自动识别当前页、计时并同步提问
                     </span>
                   </span>
-                </label>
+                </div>
 
-                <button
-                  type="button"
-                  className="rc-btn rc-btn-sm"
+                <UiButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshIcon size={13} className={slideSyncBusy ? 'rc-spin' : ''} />}
                   onClick={onManualSyncSlide}
                   disabled={slideSyncBusy}
                   title="立刻捕获并识别当前桌面的幻灯片画面"
                 >
-                  <RefreshIcon size={13} className={slideSyncBusy ? 'rc-spin' : ''} />
-                  <span>{slideSyncBusy ? '识别中…' : '同步当前页'}</span>
-                </button>
+                  {slideSyncBusy ? '识别中…' : '同步当前页'}
+                </UiButton>
               </div>
             </section>
 
@@ -229,13 +245,13 @@ export function MaterialStage(props: MaterialStageProps) {
                     >
                       <ChevronRightIcon size={14} />
                     </button>
-                    <button
-                      type="button"
-                      className="rc-btn rc-btn-sm rc-btn-accent-soft"
+                    <UiButton
+                      variant="secondary"
+                      size="sm"
                       onClick={onAskAboutCurrentSlide}
                     >
                       针对本页提问
-                    </button>
+                    </UiButton>
                   </div>
                 )}
               </div>
@@ -275,9 +291,9 @@ export function MaterialStage(props: MaterialStageProps) {
                   <p className="rc-empty-quiet">
                     当前项目暂无分页讲稿。点击顶栏「编辑材料」导入 .pptx / .pdf 文件，或开启上方「桌面 PPT 实时跟页」。
                   </p>
-                  <button type="button" className="rc-btn rc-btn-sm" onClick={onOpenEditMaterial}>
+                  <UiButton variant="secondary" size="sm" onClick={onOpenEditMaterial}>
                     导入或编辑讲稿
-                  </button>
+                  </UiButton>
                 </div>
               )}
 
@@ -330,21 +346,20 @@ export function MaterialStage(props: MaterialStageProps) {
                   <FolderCodeIcon size={14} />
                   <span>已附加代码目录：{projectPath.split('/').pop()}</span>
                 </div>
-                <button
-                  type="button"
-                  className="rc-btn rc-btn-sm rc-btn-accent-soft"
+                <UiButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<SparkleIcon size={13} />}
+                  loading={repoAnalyzing}
                   onClick={onRunRepoAgentAnalysis}
-                  disabled={repoAnalyzing}
                 >
-                  <SparkleIcon size={13} />
-                  <span>{repoAnalyzing ? '正在读取代码…' : projectGrillBrief ? '重新提炼代码题纲' : '提炼代码拷打题纲'}</span>
-                </button>
+                  {repoAnalyzing ? '正在读取代码…' : projectGrillBrief ? '重新提炼代码题纲' : '提炼代码拷打题纲'}
+                </UiButton>
               </div>
             )}
 
             {repoAnalyzeStatus && (
               <div className="rc-inline-notice" role="status">
-                <SparkleIcon size={13} />
                 <span>{repoAnalyzeStatus}</span>
               </div>
             )}
@@ -357,7 +372,9 @@ export function MaterialStage(props: MaterialStageProps) {
                 <span className="rc-meta-muted dsh-num">{materialText.length} 字</span>
               </div>
               <div className="rc-doc-surface">
-                <div className="rc-doc-prose">{materialText}</div>
+                <div className="rc-doc-prose">
+                  <MarkdownRich text={materialText} resolveImageUrl={resolveMaterialImageUrl} />
+                </div>
               </div>
             </section>
 
@@ -368,7 +385,9 @@ export function MaterialStage(props: MaterialStageProps) {
                   <span className="rc-quiet-badge">已注入面试上下文</span>
                 </div>
                 <div className="rc-doc-surface">
-                  <div className="rc-doc-prose">{projectGrillBrief}</div>
+                  <div className="rc-doc-prose">
+                    <MarkdownRich text={projectGrillBrief} resolveImageUrl={resolveMaterialImageUrl} />
+                  </div>
                 </div>
               </section>
             )}
@@ -412,9 +431,9 @@ export function MaterialStage(props: MaterialStageProps) {
               aria-label="添加必讲关键要点"
             />
             {newPointText.trim() && (
-              <button type="submit" className="rc-btn rc-btn-sm rc-btn-ghost">
+              <UiButton type="submit" variant="ghost" size="sm">
                 添加
-              </button>
+              </UiButton>
             )}
           </form>
         </section>
@@ -427,4 +446,4 @@ export function MaterialStage(props: MaterialStageProps) {
       )}
     </div>
   )
-}
+})

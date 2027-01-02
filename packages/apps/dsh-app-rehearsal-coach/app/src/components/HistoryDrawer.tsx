@@ -1,7 +1,9 @@
 /**
  * Slide-over History Drawer with cross-session score improvement trend.
  */
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { UiBadge, UiEmptyState, UiTabs } from 'dsh-app-center-ui'
 import { formatSecondsMmSs } from '../analytics.ts'
 import { CloseXIcon, TrashBinIcon } from '../icons.tsx'
 import type { RehearsalMode, RehearsalSessionRecord } from '../types.ts'
@@ -31,9 +33,14 @@ export function HistoryDrawer({
 }: HistoryDrawerProps) {
   const [filterMode, setFilterMode] = useState<'all' | RehearsalMode>('all')
 
+  const validSessions = useMemo(
+    () => sessions.filter((s) => Boolean(s.scorecard) || s.turns.some((t) => t.role === 'user')),
+    [sessions],
+  )
+
   const filtered = useMemo(
-    () => (filterMode === 'all' ? sessions : sessions.filter((s) => s.mode === filterMode)),
-    [sessions, filterMode],
+    () => (filterMode === 'all' ? validSessions : validSessions.filter((s) => s.mode === filterMode)),
+    [validSessions, filterMode],
   )
 
   const trendPoints = useMemo(() => {
@@ -48,10 +55,19 @@ export function HistoryDrawer({
     }))
   }, [filtered])
 
-  if (!open) return null
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
 
-  return (
-    <div className="rc-drawer-backdrop" onClick={onClose}>
+  if (!open || typeof document === 'undefined') return null
+
+  return createPortal(
+    <div className="rc-drawer-backdrop dui-root" onClick={onClose}>
       <aside
         className="rc-drawer"
         role="dialog"
@@ -61,7 +77,7 @@ export function HistoryDrawer({
         <div className="rc-drawer-head">
           <div>
             <div className="rc-drawer-title">演练历史与评分趋势</div>
-            <div className="rc-meta-muted dsh-num">共 {sessions.length} 场记录</div>
+            <div className="rc-meta-muted dsh-num">共 {validSessions.length} 场记录</div>
           </div>
           <button type="button" className="rc-icon-btn" aria-label="关闭历史抽屉" onClick={onClose}>
             <CloseXIcon size={15} />
@@ -104,21 +120,28 @@ export function HistoryDrawer({
         )}
 
         <div className="rc-drawer-filters">
-          {(['all', 'interview', 'presentation', 'pitch'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              className={`rc-chip ${filterMode === m ? 'is-selected' : ''}`}
-              onClick={() => setFilterMode(m)}
-            >
-              {m === 'all' ? '全部' : MODE_LABELS[m]}
-            </button>
-          ))}
+          <UiTabs
+            variant="pill"
+            size="sm"
+            ariaLabel="按演练类型筛选历史"
+            value={filterMode}
+            onChange={(id) => setFilterMode(id as 'all' | RehearsalMode)}
+            items={[
+              { id: 'all', label: '全部' },
+              { id: 'interview', label: MODE_LABELS.interview },
+              { id: 'presentation', label: MODE_LABELS.presentation },
+              { id: 'pitch', label: MODE_LABELS.pitch },
+            ]}
+          />
         </div>
 
         <div className="rc-drawer-list">
           {filtered.length === 0 ? (
-            <div className="rc-empty-inline">暂无历史演练记录。完成一场演练后将自动归档。</div>
+            <UiEmptyState
+              compact
+              title="暂无历史演练记录"
+              description="完成一场演练后将自动归档在此。"
+            />
           ) : (
             filtered.map((item) => {
               const userTurns = item.turns.filter((t) => t.role === 'user').length
@@ -138,11 +161,13 @@ export function HistoryDrawer({
                     <div className="rc-history-top">
                       <span className="rc-history-title">{item.title}</span>
                       {item.scorecard ? (
-                        <span className="rc-history-score dsh-num">
+                        <UiBadge tone="accent" size="sm">
                           {item.scorecard.overallScore} ({item.scorecard.grade})
-                        </span>
+                        </UiBadge>
                       ) : (
-                        <span className="rc-history-pending">进行中</span>
+                        <UiBadge tone="neutral" size="sm">
+                          进行中
+                        </UiBadge>
                       )}
                     </div>
                     <div className="rc-history-sub dsh-num">
@@ -169,6 +194,7 @@ export function HistoryDrawer({
           )}
         </div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   )
 }

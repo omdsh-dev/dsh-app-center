@@ -8,7 +8,7 @@
 
 ## 2. 严格单 Loop Agent 与 AI 反模式清单（核心性能与体验铁律）
 
-来自 6 大内置应用真实性能剖析的 **6 条不可违背工程铁律**：
+来自 7 大内置应用真实性能剖析的 **8 条不可违背工程铁律**：
 
 1. **严禁嵌套第二套 Agent Loop / 冗余 LLM 环**：
    - 绝对不要在 `provides.actions` 处理器或工具执行内部再起一个新的 `DSHApp.agent.createSession` 或冗余 LLM 循环！坚持 **单 Agent Loop + 确定性预处理（如 `DSHApp.ocr.recognize`）+ 无界面原子落盘（`headless` handler）**。
@@ -18,10 +18,10 @@
    - 会话第 1 轮注入稳定的文档元数据/摘要/规则；后续每轮**只追加本轮增量（Delta）上下文**（如当前页码变化、用户新框选片段），保持消息前缀稳定以最大化 KV/Prefix Cache 命中率。
 4. **严禁要求每轮强制输出 `dsh-ui` GenUI JSON**：
    - 普通问答直接输出简洁 Markdown；仅在用户需要图表、评分卡、流程图、结构对比或数据可视化时**按需**输出 ```` ```dsh-ui ```` 块，避免每轮浪费数百 token 且拖慢首字延迟。
-5. **精准选择模型层、Preset 与批处理隔离**：
-   - **无状态任务**（翻译、摘要、标签、意图分类、单次结构化提取、单次 JSON/文档生成）→ **严格用 `DSHApp.llm.complete` / `stream`**（轻量 `role: 'auxiliary'`，深度 `role: 'primary'`；**零 DSH 会话创建，严禁降级 `createSession`**）。内置全局 FIFO 并发队列（默认 20）+ `json: true` / `jsonSchema` 原生优先→prompt 静默回退→最多 3 次自动 JSON 纠偏重试，直接读 `res.parsedJson`。
-   - **常规多轮 Q&A** → 隐藏会话用 **`preset: 'standard'`**（无重型 PTC 工具头开销，响应极快）。
-   - **工具/代码/多步执行** → 确需文件/Python/Shell/MCP/CUA 时才用 **`preset: 'ptc'`**。
+5. **精准选择模型层、Preset 与 `reasoningEffort`（彻底杜绝 3 分钟 `ptc + high` 卡顿！）**：
+   - **无状态任务**（翻译、摘要、标签、意图分类、单次结构化提取、智能推荐卡片、单次 JSON/文档生成）→ **严格用 `DSHApp.llm.complete` / `stream`**（`role: 'auxiliary'` + **`reasoningEffort: 'low'`**，深度任务用 `role: 'primary'`；**零 DSH 会话创建，严禁降级 `createSession`**）。内置全局 FIFO 并发队列（默认 20）+ `json: true` / `jsonSchema` 原生优先→prompt 静默回退→最多 3 次自动 JSON 纠偏重试，直接读 `res.parsedJson`。
+   - **常规文档 / 阅读多轮 Q&A（极速首推）** → 隐藏会话首选 **`preset: 'minimal'` + `reasoningEffort: 'low'`**！`minimal` 省去了约 9KB Skills 与 12KB 编程 Agent 系统提示词膨胀，同时**完整保留本应用 `exposeToSelfRuntime` 工具、`read_image`、`validate_dsh_ui` 与 `delegate_to_dsh`**，彻底避免普通问答陷入 `ptc + high` 动辄 2–3 分钟的慢思考卡顿；需要默认对话技能时选 `preset: 'standard'`。
+   - **工具/代码/多步执行** → 确需文件/Python/Shell/MCP/CUA/联网发现（如全书架找论文）时才用 **`preset: 'ptc'`**。
    - **CSV / 批量逐行处理** → **每行必须使用独立隔离会话（或无状态 `DSHApp.llm.complete`）**，严禁把前序所有行累积进同一会话导致上下文雪崩与串台！
 6. **一次性工具默认用临时 AI（Ephemeral AI）+ 显式「保存到 DSH 主会话」**：
    - 像「智能截图」里的单次追问/OCR/翻译，默认走直连 `DSHApp.llm.stream`（用完即走、零侧栏污染），同时提供显式按钮调用 `DSHApp.dsh.delegateSession` 将对话与图片一键转存为可见 DSH 主会话。
@@ -30,14 +30,17 @@
    - 自动打标签、分类、提取标题或一句话摘要、意图路由等轻量辅助 LLM 调用，送入 `auxiliary` 模型的采样文本**必须严格截断**（推荐首尾采样总计 **`<= 3,000` 字**）并显式设置 **`maxTokens`（如 `300–450`）**；用户关闭自动标签或原文件已带元信息时必须直接跳过 LLM（**0 费用**）。
    - Agent 后台入库工具（如 `suiji_exit_and_ingest({ source })`）必须在确定性 `headless` 脚本内部完成原文转换与 `attachments/` 拷贝，**仅向 Agent 返回简短回执与首尾摘录**，**严禁把几万字全文灌入 Agent 对话上下文再复述写盘**。
    - 异步进度、静默自动保存、拖拽复位与窄栏弹层防裁切等 UI 细则详见 `04-uiux-and-interaction-patterns.md` §5。
+8. **LLM 智能推荐（静态模板升级为真实缓存+可刷新推荐）**：
+   - 需要为当前文档/书架/首页生成探索建议时，调用无状态 `DSHApp.llm.complete({ role: 'auxiliary', reasoningEffort: 'low', json: true, jsonSchema, maxTokens: 900 })` 生成 3–4 条紧扣真实内容的建议；按文档 ID 或书架签名缓存在命名空间 `localStorage`（TTL 24h–7d），配合 `UiRecommendationGrid`（窄侧栏 `variant="list"`、宽画布 `variant="card"`）的 `onRefresh` 传 `forceRefresh: true` + `previousTitles` 换一批，失败或离线时优雅回退本地兜底（完整范例见 `dsh-app-paper-reader/app/src/recommendations.ts`）。
 
 ```ts
-// Tier 1: 无状态结构化直连（零会话、内置队列、严格采样上限与 maxTokens、JSON 3 次纠偏）
+// Tier 1: 无状态结构化直连（零会话、低推理开销、内置队列、严格采样上限与 maxTokens、JSON 3 次纠偏）
 const sampledText = sourceText.length > 3000
   ? `${sourceText.slice(0, 2000)}\n...\n${sourceText.slice(-1000)}`
   : sourceText
 const res = await DSHApp.llm.complete({
   role: 'auxiliary',
+  reasoningEffort: 'low',
   system: '按 schema 输出结构化标签。',
   prompt: sampledText,
   maxTokens: 300,
@@ -49,9 +52,10 @@ const res = await DSHApp.llm.complete({
 })
 const { tags } = res.parsedJson as { tags: string[] }
 
-// Tier 2: 隐藏标签多轮会话（常规问答用 preset: 'standard'）
+// Tier 2: 极速文档 Q&A 隐藏会话（minimal + reasoningEffort: 'low' 避免 ptc+high 慢思考卡顿）
 const { sessionId } = await DSHApp.agent.createSession({
-  preset: 'standard', // 仅需工具/代码时改用 'ptc'
+  preset: 'minimal', // 常规问答首选 minimal/standard，仅需文件/代码/多步工具才用 'ptc'
+  reasoningEffort: 'low',
   title: '文档精读',
   scopeKey: `doc:${docId}`,
   hidden: true,
@@ -161,10 +165,11 @@ await DSHApp.stt.stopAutoListen()
 
 ---
 
-## 6. DSH 深度研究委派、多会话总控、CUA 与速改
+## 6. Agentic DSH 深度研究委派、多会话总控、CUA 与速改
 
-- **委派可见 DSH 主会话（`DSHApp.dsh.*`）**：
-  - `await DSHApp.dsh.delegateSession({ title, prompt, cwd, createDir: true, contextSummary })` → 拉起**可见 DSH 主会话（`hidden: false`）**，用 `DSHUI.renderDelegationCard(session)` 渲染跳转卡（或调 `DSHApp.dsh.openSession(sessionId)`）；运行时会话自动获得作用域隔离的 `delegate_to_dsh` 工具。关闭策略时抛 `403 DSH_DELEGATION_DISABLED`。
+- **Agentic 委派范式（严禁在对话输入区堆砌手工「委派给 DSH」表单弹窗/按钮！）**：
+  - **推荐范式（Agentic Delegation）**：所有 APP 运行时会话（含 `preset: 'minimal'` / `'standard'` / `'ptc'`）默认自动注入作用域隔离的 **`delegate_to_dsh`** 工具。当用户提出代码复现、跑实验、检查本地仓库或重度研究需求（或点击推荐列表中的「代码复现」项 / 输入 `/复现`）时，**不要弹出繁琐的手工路径表单弹窗，也不要在 Composer 工具栏塞「委派 DSH」按钮**——在首轮 prompt 中指示 Agent 用 1 轮自然对话确认「复现/研究范围」与「目标本地工作目录（主动给出如 `~/Code/paper-repro` 建议）」，用户确认后由 Agent **直接调用 `delegate_to_dsh`** 拉起可见 DSH 主会话（`hidden: false`），并在对话流中展示跳转卡片（范例见 `dsh-app-paper-reader/app/src/qa-prompt.ts`）。
+  - **程序化直调（仅用于「智能截图」转存等非对话触发场景）**：`await DSHApp.dsh.delegateSession({ title, prompt, cwd, createDir: true, contextSummary })` → 拉起**可见 DSH 主会话（`hidden: false`）**，用 `DSHUI.renderDelegationCard(session)` 渲染跳转卡（或调 `DSHApp.dsh.openSession(sessionId)`）。关闭策略时抛 `403 DSH_DELEGATION_DISABLED`。
   - **实时多会话监控与指令**：`DSHApp.dsh.listLiveSessions()`、`DSHApp.dsh.promptSession(sessionId, { text, mode: 'steer' | 'queue' })`、`DSHApp.dsh.subscribeLiveSessions(onUpdate)`。
 - **CUA 策略**：若核心功能需桌面控制且用户已确认，在 `app.json` 写 `"capabilities": { "cua": true, ... }` 与 `"permissions": { "cuaPolicy": "allow_always" }`；调用 `await DSHApp.cua.run({ action, code })`。
 - **多实例悬浮窗与精确定位（`DSHApp.floating.*`）**：传 `windowId` 即可并行打开多张互不覆盖的置顶悬浮窗（如多张桌面贴图，传 `windowId` 会自动跳过 `preCapture`），并支持按屏幕左上角逻辑坐标精确锚定 `x / y`、`minWidth / minHeight`、`opacity` 与 `entry / query`：

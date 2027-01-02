@@ -41,8 +41,11 @@ import {
 } from './ModelSelectorPopover'
 import {
   MarkdownRich,
+  defaultResolveImageUrl,
   extractCitations,
+  extractImages,
   extractVisualFences,
+  isSafeImageSrc,
   parseInlineTokens,
   parseRichMarkdown,
   type MarkdownRichProps,
@@ -58,7 +61,32 @@ import {
 } from './ResizableLayout'
 import { TimelineView, parseTimelineData, type TimelineViewProps } from './TimelineView'
 import { VoiceButton, type VoiceButtonProps } from './VoiceButton'
-import { WorkflowDagCanvas, type WorkflowDagCanvasProps } from './WorkflowDagCanvas'
+import {
+  WorkflowDagCanvas,
+  clampDagZoom,
+  computeDagFitTransform,
+  panDagTransform,
+  shouldStartDagPan,
+  zoomDagTransformAtPoint,
+  type WorkflowDagCanvasProps,
+} from './WorkflowDagCanvas'
+import {
+  AppSidebar,
+  AppTopbar,
+  SidebarListItem,
+  UiBadge,
+  UiButton,
+  UiEmptyState,
+  UiRecommendationCard,
+  UiRecommendationGrid,
+  UiSectionHeader,
+  UiSegmented,
+  UiTabs,
+  type AppSidebarProps,
+  type AppTopbarProps,
+  type UiEmptyStateProps,
+  type UiRecommendationGridProps,
+} from './AppPrimitives'
 import {
   addChildNodeToDag,
   addParallelBranchToDag,
@@ -173,6 +201,34 @@ export function mountWorkflowDagCanvas(
   return mountComponent(container, WorkflowDagCanvas, props)
 }
 
+export function mountAppTopbar(
+  container: HTMLElement,
+  props: AppTopbarProps,
+): MountedWidgetHandle<AppTopbarProps> {
+  return mountComponent(container, AppTopbar, props)
+}
+
+export function mountAppSidebar(
+  container: HTMLElement,
+  props: AppSidebarProps,
+): MountedWidgetHandle<AppSidebarProps> {
+  return mountComponent(container, AppSidebar, props)
+}
+
+export function mountUiEmptyState(
+  container: HTMLElement,
+  props: UiEmptyStateProps,
+): MountedWidgetHandle<UiEmptyStateProps> {
+  return mountComponent(container, UiEmptyState, props)
+}
+
+export function mountUiRecommendationGrid(
+  container: HTMLElement,
+  props: UiRecommendationGridProps,
+): MountedWidgetHandle<UiRecommendationGridProps> {
+  return mountComponent(container, UiRecommendationGrid, props)
+}
+
 export function mountUiSelect(
   container: HTMLElement,
   props: UiSelectProps,
@@ -229,6 +285,10 @@ export const DSHAppUI = {
   mountVoiceButton,
   mountResizablePanel,
   mountWorkflowDagCanvas,
+  mountAppTopbar,
+  mountAppSidebar,
+  mountUiEmptyState,
+  mountUiRecommendationGrid,
   mountUiSelect,
   mountUiSwitch,
   mountUiInput,
@@ -241,6 +301,11 @@ export const DSHAppUI = {
   computeModelPopoverPosition,
   computeTriggerPopoverPosition,
   computeDagLayout,
+  clampDagZoom,
+  computeDagFitTransform,
+  panDagTransform,
+  shouldStartDagPan,
+  zoomDagTransformAtPoint,
   runWorkflowDag,
   linearStepsToDagGraph,
   addParallelBranchToDag,
@@ -250,6 +315,9 @@ export const DSHAppUI = {
   parseInlineTokens,
   extractVisualFences,
   extractCitations,
+  extractImages,
+  defaultResolveImageUrl,
+  isSafeImageSrc,
   parseTimelineData,
   computeAnnotationRegion,
   buildSelectionQuoteChip,
@@ -285,6 +353,17 @@ export const DSHAppUI = {
     ResizablePanel,
     ResizeHandle,
     WorkflowDagCanvas,
+    AppTopbar,
+    AppSidebar,
+    SidebarListItem,
+    UiButton,
+    UiBadge,
+    UiSegmented,
+    UiTabs,
+    UiEmptyState,
+    UiSectionHeader,
+    UiRecommendationGrid,
+    UiRecommendationCard,
     UiSelect,
     UiSwitch,
     UiInput,

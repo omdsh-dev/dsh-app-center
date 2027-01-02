@@ -360,17 +360,51 @@ function createCombinedTimeoutSignal(
 }
 
 const OCR_GROUNDING_DETECT_RE = /<[｜|]\/?(?:ref|box|det)[｜|]>/i
-const OCR_GROUNDING_LINE_START_RE =
-  /^[ \t]*(?:<[｜|](?:ref|box|det)[｜|]>[\s\S]*?<[｜|]\/(?:ref|box|det)[｜|]>[ \t]*)+/gim
-const OCR_GROUNDING_INLINE_RE =
-  /<[｜|](?:ref|box|det)[｜|]>[\s\S]*?<[｜|]\/(?:ref|box|det)[｜|]>/gi
+const OCR_LAYOUT_LABEL_SET = new Set([
+  'text',
+  'title',
+  'sub_title',
+  'subtitle',
+  'heading',
+  'section',
+  'paragraph',
+  'table',
+  'table_caption',
+  'table_footnote',
+  'image',
+  'image_caption',
+  'figure',
+  'figure_caption',
+  'caption',
+  'equation',
+  'interline_equation',
+  'formula',
+  'header',
+  'footer',
+  'page_number',
+  'footnote',
+  'list',
+  'code',
+  'reference',
+  'abstract',
+  'author',
+])
+const OCR_BOX_DET_RE = /<[｜|](?:box|det)[｜|]>[^\n]{0,240}?<[｜|]\/(?:box|det)[｜|]>[ \t]*/gi
+const OCR_REF_PAIR_RE = /<[｜|]ref[｜|]>([^\n]*?)<[｜|]\/ref[｜|]>[ \t]*/gi
 const OCR_GROUNDING_STRAY_RE = /<[｜|]\/?(?:ref|box|det)[｜|]>/gi
 
 /**
- * Strips DeepSeek OCR `rich_layout_recognition` grounding markup such as
+ * Strips DeepSeek OCR grounding markup such as
  * `<｜ref｜>title<｜/ref｜><｜box｜>[[61,256,567,361]]<｜/box｜>` (both full-width
  * `｜` U+FF5C and ASCII `|`, plus `<|det|>...</|det|>` variants) while preserving
  * Markdown headings, tables, lists, indentation, and LaTeX formulas.
+ *
+ * Safety guarantees:
+ * - Never matches across newlines (`[^\n]*?`) so an unclosed grounding tag can NEVER
+ *   swallow subsequent multi-line page content.
+ * - Only drops `<｜ref｜>label<｜/ref｜>` inner text when `label` is a known layout
+ *   category token (`title`, `text`, `table`, `image`, etc.); if `<｜ref｜>` wraps
+ *   real recognized text content, the wrapper tags are stripped and the text is kept.
  */
 export function stripDeepSeekOcrGroundingTags(text: string): string {
   const input = String(text ?? '')
@@ -379,8 +413,14 @@ export function stripDeepSeekOcrGroundingTags(text: string): string {
   }
   return input
     .replace(/\r\n/g, '\n')
-    .replace(OCR_GROUNDING_LINE_START_RE, '')
-    .replace(OCR_GROUNDING_INLINE_RE, '')
+    .replace(OCR_BOX_DET_RE, '')
+    .replace(OCR_REF_PAIR_RE, (_full, inner: string) => {
+      const normalized = String(inner ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+      if (!normalized || OCR_LAYOUT_LABEL_SET.has(normalized)) {
+        return ''
+      }
+      return inner
+    })
     .replace(OCR_GROUNDING_STRAY_RE, '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
@@ -474,7 +514,13 @@ export async function runDeepSeekOcr(
       )
     }
 
-    const rawPages = Array.isArray(parsed.pages) ? parsed.pages : []
+    const rawPages = Array.isArray(parsed.pages)
+      ? parsed.pages
+      : typeof parsed.text === 'string'
+        ? [{ index: 0, text: parsed.text, finish_reason: 'stop' }]
+        : typeof parsed.content === 'string'
+          ? [{ index: 0, text: parsed.content, finish_reason: 'stop' }]
+          : []
     const pages: DeepSeekOcrPage[] = rawPages.map((p, idx) => {
       const rec = p && typeof p === 'object' ? (p as Record<string, unknown>) : {}
       const finishReason =

@@ -80,31 +80,40 @@ function closeHud(): void {
 }
 
 function dispatchHudCommand(action: FloatingCommandAction, extra?: { workflowId?: string; note?: string }): void {
-  sendFloatingCommand(action, extra)
+  const sendViaBusAndDisk = () => {
+    // Share ONE deterministic command id across BroadcastChannel, localStorage, and disk
+    // so main.tsx (`lastHudCmdRef`) deduplicates reliably with zero duplicate triggers!
+    const cmd = sendFloatingCommand(action, extra)
+    const sys = window.DSHApp?.system
+    if (sys?.writeFile) {
+      void sys
+        .writeFile({
+          path: 'data/hud-cmd.json',
+          content: JSON.stringify(cmd),
+          encoding: 'utf8',
+        })
+        .catch(() => {})
+    }
+  }
+
   // For `run-workflow`, invoke our own `runWorkflow` capability directly over Bridge WS
-  // so launching from a separate Helper WKWebView process works immediately with ZERO idle polling!
+  // as the SINGLE primary path so we never double/triple-launch the workflow & burn PTC sessions.
+  // Only fall back to bus + disk if Bridge capability invocation is unavailable or rejects.
   if (action === 'run-workflow' && extra?.workflowId && window.DSHApp?.capabilities?.invoke) {
     void window.DSHApp.capabilities
       .invoke('flow-pilot', 'runWorkflow', { workflowId: extra.workflowId, autoRun: true }, { autoWake: true })
-      .catch(() => {})
-  }
-  // Also write cross-process command file via Bridge for active-run Helper WKWebView <-> Electron iframe sync
-  const sys = window.DSHApp?.system
-  if (sys?.writeFile) {
-    void sys
-      .writeFile({
-        path: 'data/hud-cmd.json',
-        content: JSON.stringify({
-          id: `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-          action,
-          workflowId: extra?.workflowId,
-          note: extra?.note,
-          timestamp: Date.now(),
-        }),
-        encoding: 'utf8',
+      .then((res) => {
+        if (!res || res.ok === false) {
+          sendViaBusAndDisk()
+        }
       })
-      .catch(() => {})
+      .catch(() => {
+        sendViaBusAndDisk()
+      })
+    return
   }
+
+  sendViaBusAndDisk()
 }
 
 function FloatingHudApp() {

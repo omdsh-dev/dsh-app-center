@@ -10,6 +10,7 @@
  *   - Flat turn-by-turn diff rows for「原句 → 推荐升级表达」
  */
 import React, { useEffect, useRef, useState } from 'react'
+import { AppTopbar, UiBadge, UiButton, UiEmptyState } from 'dsh-app-center-ui'
 import { formatSecondsMmSs, splitFillerHighlights } from '../analytics.ts'
 import type { DshDelegatedSession } from '../env.d.ts'
 import {
@@ -32,6 +33,8 @@ export interface ScorecardViewProps {
   onDelegateToDsh: () => Promise<DshDelegatedSession | null>
   delegatingToDsh: boolean
   delegatedSession: DshDelegatedSession | null
+  onRegenerateScorecard?: () => Promise<void>
+  isScoring?: boolean
 }
 
 export function ScorecardView(props: ScorecardViewProps) {
@@ -46,6 +49,8 @@ export function ScorecardView(props: ScorecardViewProps) {
     onDelegateToDsh,
     delegatingToDsh,
     delegatedSession,
+    onRegenerateScorecard,
+    isScoring = false,
   } = props
 
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null)
@@ -87,37 +92,63 @@ export function ScorecardView(props: ScorecardViewProps) {
   return (
     <div className="rc-scorecard-page">
       {/* Unified 44px Topbar (respects --dsh-host-right-inset) */}
-      <header className="rc-topbar">
-        <div className="rc-topbar-left">
-          <button type="button" className="rc-btn rc-btn-sm rc-btn-ghost" onClick={onBackToHub}>
-            <ArrowLeftIcon size={14} />
-            <span>返回项目</span>
-          </button>
-          <span className="rc-topbar-sep" aria-hidden="true">/</span>
-          <span className="rc-room-title" title={`${session.title} · 五维复盘评分卡`}>
-            {session.title} · 复盘评分卡
-          </span>
-        </div>
-
-        <div className="rc-topbar-right">
-          <button type="button" className="rc-btn rc-btn-sm rc-btn-ghost" onClick={onBackToRoom}>
-            回到演练室
-          </button>
-          <button type="button" className="rc-btn rc-btn-sm rc-btn-primary" onClick={onStartNewRound}>
-            再练一次
-          </button>
-        </div>
-      </header>
+      <AppTopbar
+        left={
+          <>
+            <UiButton
+              variant="ghost"
+              size="sm"
+              icon={<ArrowLeftIcon size={14} />}
+              onClick={onBackToHub}
+            >
+              返回项目
+            </UiButton>
+            <span className="rc-topbar-sep" aria-hidden="true">/</span>
+          </>
+        }
+        title={`${session.title} · 复盘评分卡`}
+        right={
+          <>
+            <UiButton variant="ghost" size="sm" onClick={onBackToRoom}>
+              回到演练室
+            </UiButton>
+            <UiButton variant="primary" size="sm" onClick={onStartNewRound}>
+              再练一次
+            </UiButton>
+          </>
+        }
+      />
 
       {!scorecard ? (
         <div className="rc-scorecard-empty">
-          <p>该场演练尚未生成复盘评分卡。</p>
-          <button type="button" className="rc-btn rc-btn-primary" onClick={onBackToRoom}>
-            返回演练室
-          </button>
+          <UiEmptyState
+            title="尚未生成复盘评分卡"
+            description="完成至少一轮语音或文字回答后即可生成五维评分卡与升级表达。"
+            action={
+              <UiButton variant="primary" size="md" onClick={onBackToRoom}>
+                返回演练室
+              </UiButton>
+            }
+          />
         </div>
       ) : (
         <div className="rc-scorecard-scroll">
+          {scorecard.fallbackUsed && (
+            <div className="rc-feedback-banner is-error" role="status" aria-live="polite">
+              <span>AI 深度评分暂时不可用，当前展示本地基础估算指标。</span>
+              {onRegenerateScorecard && (
+                <UiButton
+                  variant="ghost"
+                  size="sm"
+                  loading={isScoring}
+                  onClick={() => void onRegenerateScorecard()}
+                >
+                  {isScoring ? '重新评分中…' : '重新生成 AI 评分'}
+                </UiButton>
+              )}
+            </div>
+          )}
+
           {saveSuijiFeedback && (
             <div
               className={`rc-feedback-banner ${saveSuijiFeedback.tone === 'error' ? 'is-error' : 'is-success'}`}
@@ -133,7 +164,9 @@ export function ScorecardView(props: ScorecardViewProps) {
           <section className="rc-report-hero">
             <div className="rc-report-score-col">
               <div className="rc-score-big dsh-num">{scorecard.overallScore}</div>
-              <span className="rc-grade-pill">评级 {scorecard.grade}</span>
+              <UiBadge tone="accent" size="md">
+                评级 {scorecard.grade}
+              </UiBadge>
             </div>
             <div className="rc-report-summary-col">
               <div className="rc-score-hero-meta dsh-num">
@@ -147,30 +180,29 @@ export function ScorecardView(props: ScorecardViewProps) {
               </div>
               <p className="rc-score-summary">{scorecard.summary}</p>
               <div className="rc-report-hero-actions">
-                <button
-                  type="button"
-                  className={`rc-btn rc-btn-sm ${session.savedToSuijiPath ? 'rc-btn-ok-soft' : ''}`}
+                <UiButton
+                  variant="secondary"
+                  size="sm"
+                  loading={savingToSuiji}
+                  icon={session.savedToSuijiPath ? <CheckCircleIcon size={14} /> : <BookNoteIcon size={14} />}
+                  className={session.savedToSuijiPath ? 'rc-btn-ok-soft' : undefined}
                   onClick={() => void onSaveToSuiji()}
-                  disabled={savingToSuiji}
                 >
-                  {session.savedToSuijiPath ? <CheckCircleIcon size={14} /> : <BookNoteIcon size={14} />}
-                  <span>
-                    {savingToSuiji
-                      ? '正在写入随记…'
-                      : session.savedToSuijiPath
-                        ? '已保存至随记'
-                        : '保存复盘报告到随记'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="rc-btn rc-btn-sm rc-btn-accent-soft"
+                  {savingToSuiji
+                    ? '正在写入随记…'
+                    : session.savedToSuijiPath
+                      ? '已保存至随记'
+                      : '保存复盘报告到随记'}
+                </UiButton>
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  loading={delegatingToDsh}
+                  icon={<SparkleIcon size={14} />}
                   onClick={() => void onDelegateToDsh()}
-                  disabled={delegatingToDsh}
                 >
-                  <SparkleIcon size={14} />
-                  <span>{delegatingToDsh ? '正在委派 DSH…' : '交给 DSH 做专项补强'}</span>
-                </button>
+                  {delegatingToDsh ? '正在委派 DSH…' : '交给 DSH 做专项补强'}
+                </UiButton>
               </div>
               {session.savedToSuijiPath && (
                 <div className="rc-saved-note-hint">
@@ -191,13 +223,13 @@ export function ScorecardView(props: ScorecardViewProps) {
                     <div className="rc-section-title">{delegatedSession.title}</div>
                     <div className="rc-meta-muted">已创建可见 DSH 专项补强会话，可随时前往深度练习。</div>
                   </div>
-                  <button
-                    type="button"
-                    className="rc-btn rc-btn-sm rc-btn-primary"
+                  <UiButton
+                    variant="primary"
+                    size="sm"
                     onClick={() => void window.DSHApp?.dsh?.openSession?.(delegatedSession.sessionId)}
                   >
                     打开 DSH 会话
-                  </button>
+                  </UiButton>
                 </div>
               )}
             </section>
@@ -300,13 +332,13 @@ export function ScorecardView(props: ScorecardViewProps) {
                         <div className="rc-replay-upgrade">
                           <div className="rc-upgrade-head">
                             <span className="rc-diff-tag is-accent">推荐升级表达</span>
-                            <button
-                              type="button"
-                              className="rc-btn rc-btn-sm rc-btn-ghost"
+                            <UiButton
+                              variant="ghost"
+                              size="xs"
                               onClick={() => void handleCopyUpgrade(turn.id, ev.upgradedAnswer)}
                             >
                               {copiedTurnId === turn.id ? '已复制' : '复制'}
-                            </button>
+                            </UiButton>
                           </div>
                           <p className="rc-diff-text">{ev.upgradedAnswer}</p>
                         </div>

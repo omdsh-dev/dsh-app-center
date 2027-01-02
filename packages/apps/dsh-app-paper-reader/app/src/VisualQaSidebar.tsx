@@ -23,7 +23,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AgentOutputView,
+  CodeIcon,
+  FileTextIcon,
   QuietSpinner,
+  SearchIcon,
+  UiBadge,
+  UiButton,
+  UiRecommendationCard,
+  UiRecommendationGrid,
   createBridgeStreamTracker,
   formatSessionTitle,
   normalizeAgentSessionMessages,
@@ -37,6 +44,7 @@ import {
   type HistorySessionItem,
   type LiveActivityState,
   type QuickPromptItem,
+  type UiRecommendationTone,
   type VisualBlockPayload,
 } from 'dsh-app-center-ui'
 import {
@@ -52,27 +60,29 @@ import {
   type PaperSlashActionId,
 } from './composer-triggers.ts'
 import {
-  buildDefaultDelegationPrompt,
-  buildDefaultDelegationTitle,
   extractDelegatedSessionsFromMessages,
   formatCompactPath,
-  isDelegationDisabledError,
-  loadLastDelegationCwd,
   mergeDelegatedSessions,
   rememberDelegatedSessionPaper,
-  saveLastDelegationCwd,
   type PaperDelegationCardItem,
 } from './delegation.ts'
 import type { DshAgentSessionSummary, DshDelegatedSession } from './env.d.ts'
-import { getPaperAbsoluteDir, loadLibraryIndex } from './library.ts'
+import { getCustomLibraryDir, getPaperAbsoluteDir, loadLibraryIndex } from './library.ts'
 import {
   GLOBAL_LIBRARY_SCOPE_KEY,
   buildGlobalBookshelfPrompt,
   buildPaperChipAttachment,
   buildPaperQaPrompt,
   expandPaperSlashCommand,
+  extractMentionedPages,
   selectSessionPreset,
 } from './qa-prompt.ts'
+import {
+  generateInPaperRecommendations,
+  type InPaperRecCategory,
+  type InPaperRecIcon,
+  type InPaperRecommendation,
+} from './recommendations.ts'
 import type { PaperDragPayload, PaperRecord, QaContextAttachment } from './types.ts'
 
 export interface PendingQaAction {
@@ -359,6 +369,64 @@ function GenuiFenceView({ payload, stateKey }: { payload: VisualBlockPayload; st
   )
 }
 
+function renderRecIcon(kind: InPaperRecIcon): React.ReactNode {
+  switch (kind) {
+    case 'code':
+      return <CodeIcon size={14} />
+    case 'layers':
+      return (
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M8 2.2 2.2 5.3 8 8.4l5.8-3.1L8 2.2Z" />
+          <path d="m2.2 8.2 5.8 3.1 5.8-3.1" />
+          <path d="m2.2 11 5.8 3.1 5.8-3.1" />
+        </svg>
+      )
+    case 'flask':
+      return (
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 2.5h4" />
+          <path d="M6.8 2.5v3.6L3.4 12a1.3 1.3 0 0 0 1.15 1.9h6.9A1.3 1.3 0 0 0 12.6 12L9.2 6.1V2.5" />
+          <path d="M4.9 10h6.2" />
+        </svg>
+      )
+    case 'alert':
+      return (
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.8" />
+          <path d="M8 5.2v3.3" />
+          <circle cx="8" cy="11" r="0.6" fill="currentColor" stroke="none" />
+        </svg>
+      )
+    case 'sigma':
+      return (
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12.2 3.2H4.2l4.2 4.8-4.2 4.8h8" />
+        </svg>
+      )
+    default:
+      return (
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 12.2h4" />
+          <path d="M6.6 14h2.8" />
+          <path d="M8 2.2a4.3 4.3 0 0 0-2.6 7.7c.5.4.8 1 .8 1.6h3.6c0-.6.3-1.2.8-1.6A4.3 4.3 0 0 0 8 2.2Z" />
+        </svg>
+      )
+  }
+}
+
+function toneForRecCategory(cat: InPaperRecCategory): UiRecommendationTone {
+  switch (cat) {
+    case '代码复现':
+      return 'accent'
+    case '实验拆解':
+      return 'success'
+    case '局限批判':
+      return 'warning'
+    default:
+      return 'neutral'
+  }
+}
+
 function DelegationJumpCard({
   item,
   opening,
@@ -378,17 +446,18 @@ function DelegationJumpCard({
     >
       <div className="dsh-delegation-card-head">
         <div className="dsh-delegation-card-badges">
-          <span className="dsh-delegation-badge">DSH 深度研究</span>
-          {item.running && <span className="dsh-delegation-status is-running">进行中</span>}
+          <UiBadge tone="accent" size="sm">DSH 深度研究</UiBadge>
+          {item.running && <UiBadge tone="success" size="sm" dot>进行中</UiBadge>}
         </div>
-        <button
-          type="button"
-          className="dsh-btn dsh-btn-primary dsh-btn-sm dsh-delegation-open-btn pr-delegation-open-btn"
-          disabled={opening}
+        <UiButton
+          variant="primary"
+          size="xs"
+          loading={opening}
+          className="dsh-delegation-open-btn pr-delegation-open-btn"
           onClick={() => onOpen(item.sessionId)}
         >
           {opening ? '正在跳转…' : '前往 DSH 查看 →'}
-        </button>
+        </UiButton>
       </div>
       <div className="dsh-delegation-card-title">{item.title}</div>
       {item.cwd && (
@@ -461,17 +530,18 @@ export function VisualQaSidebar({
     }
   }, [])
 
-  // DSH Serious Research / Reproduction Delegation state (paper mode)
+  // DSH Serious Research / Reproduction Delegation state (paper mode — 100% Agentic via `delegate_to_dsh`)
   const [persistedDelegations, setPersistedDelegations] = useState<DshDelegatedSession[]>([])
-  const [manualDelegations, setManualDelegations] = useState<PaperDelegationCardItem[]>([])
-  const [delegateOpen, setDelegateOpen] = useState(false)
-  const [delegateTitle, setDelegateTitle] = useState('')
-  const [delegateCwd, setDelegateCwd] = useState(() => loadLastDelegationCwd())
-  const [delegatePrompt, setDelegatePrompt] = useState('')
-  const [delegateSubmitting, setDelegateSubmitting] = useState(false)
-  const [delegateError, setDelegateError] = useState<string | null>(null)
   const [openingDelegationId, setOpeningDelegationId] = useState<string | null>(null)
   const [delegationStripCollapsed, setDelegationStripCollapsed] = useState(false)
+
+  // Real LLM API In-Paper Smart Recommendations (cached per paperId, refreshable with `换一批`)
+  const [inPaperRecs, setInPaperRecs] = useState<InPaperRecommendation[]>([])
+  const [loadingInPaperRecs, setLoadingInPaperRecs] = useState(false)
+  const [refreshingInPaperRecs, setRefreshingInPaperRecs] = useState(false)
+  const inPaperRecsAbortRef = useRef<AbortController | null>(null)
+  const inPaperRecsRef = useRef<InPaperRecommendation[]>([])
+  inPaperRecsRef.current = inPaperRecs
 
   const shellRef = useRef<HTMLDivElement | null>(null)
   const unsubRef = useRef<(() => void) | null>(null)
@@ -482,6 +552,7 @@ export function VisualQaSidebar({
   const papersRef = useRef<PaperRecord[]>(papers)
   const selectedModelRef = useRef<DuiModelSelection | null>(selectedModel)
   const isRunningRef = useRef<boolean>(isRunning)
+  const messagesLengthRef = useRef<number>(messages.length)
   const lastConsumedActionIdRef = useRef<number>(0)
 
   // Delta / Turn-1-only tracking per sessionId (KV-cache friendly!)
@@ -496,6 +567,7 @@ export function VisualQaSidebar({
   paperTitleMapRef.current = paperTitleMap
   selectedModelRef.current = selectedModel
   isRunningRef.current = isRunning
+  messagesLengthRef.current = messages.length
 
   // Keep paperTitleMap synced with `papers` prop & disk library
   useEffect(() => {
@@ -549,9 +621,9 @@ export function VisualQaSidebar({
     async (
       selectId?: string | null,
       scopeOverride?: 'current' | 'all',
-    ): Promise<HistorySessionItem[]> => {
+    ): Promise<{ normalized: HistorySessionItem[]; raw: DshAgentSessionSummary[] }> => {
       const agent = window.DSHApp?.agent
-      if (!agent?.listSessions) return []
+      if (!agent?.listSessions) return { normalized: [], raw: [] }
       const effectiveScope = scopeOverride ?? historyScopeRef.current
       try {
         const res = await agent.listSessions(effectiveScope === 'all' ? {} : { scopeKey })
@@ -564,18 +636,18 @@ export function VisualQaSidebar({
           paperTitleMapRef.current,
         )
         setSessions(normalized)
-        return normalized
+        return { normalized, raw: rawList }
       } catch {
-        return []
+        return { normalized: [], raw: [] }
       }
     },
     [scopeKey],
   )
 
-  const loadSessionMessages = useCallback(async (sessionId: string) => {
+  const loadSessionMessages = useCallback(async (sessionId: string): Promise<number> => {
     const agent = window.DSHApp?.agent
     const fetcher = agent?.getSessionMessages ?? agent?.getMessages
-    if (!fetcher) return
+    if (!fetcher) return 0
     try {
       const res = await fetcher(sessionId, { maxMessages: 80 })
       if (res && Array.isArray(res.messages)) {
@@ -586,10 +658,14 @@ export function VisualQaSidebar({
         if (normalized.length > 0) {
           sessionInitializedRef.current.add(sessionId)
         }
+        setSessionTimeline(res?.timeline ?? null)
+        return normalized.length
       }
       setSessionTimeline(res?.timeline ?? null)
+      return 0
     } catch (err) {
       console.warn('[paper-reader/qa] loadSessionMessages failed:', err)
+      return 0
     }
   }, [])
 
@@ -618,9 +694,6 @@ export function VisualQaSidebar({
     setIsRunning(false)
     setQueuedCount(0)
     setLiveActivity(null)
-    setDelegateOpen(false)
-    setDelegateError(null)
-    setManualDelegations([])
     if (unsubRef.current) {
       unsubRef.current()
       unsubRef.current = null
@@ -629,10 +702,17 @@ export function VisualQaSidebar({
     void refreshDelegatedSessions()
 
     void (async () => {
-      const list = await refreshSessions(null, 'current')
+      const { normalized: list, raw } = await refreshSessions(null, 'current')
       if (canceled) return
       if (list.length > 0) {
+        // In single-paper reading mode, NEVER auto-resume a heavy legacy `ptc` session on open
+        // (it stays accessible in the History popover if the user explicitly picks it).
         const latest = list[0]
+        const latestRaw = raw.find((r) => String(r.sessionId || r.id || '') === latest.id)
+        const latestPreset = String(latestRaw?.presetId || latestRaw?.agentPreset || '').toLowerCase()
+        if (!isGlobal && latestPreset === 'ptc') {
+          return
+        }
         setActiveSessionId(latest.id)
         setSessions(list.map((s) => ({ ...s, active: s.id === latest.id })))
         await loadSessionMessages(latest.id)
@@ -764,40 +844,6 @@ export function VisualQaSidebar({
     [onModelChange],
   )
 
-  const openDelegateDrawerWithDraft = useCallback(
-    async (draftQuestion?: string) => {
-      const p = paperRef.current
-      if (!p) {
-        onToast?.('请先打开一篇论文再使用 DSH 深度研究委派', 'info')
-        return
-      }
-      const paperAbsDir = await getPaperAbsoluteDir(p.id)
-      const pdfPath = paperAbsDir ? `${paperAbsDir}/paper.pdf` : undefined
-      setDelegateTitle(buildDefaultDelegationTitle(p))
-      setDelegateCwd((prev) => prev || loadLastDelegationCwd())
-      setDelegatePrompt(
-        buildDefaultDelegationPrompt(p, {
-          pdfPath,
-          currentPage,
-          attachments,
-          draftQuestion: draftQuestion ?? inputValue,
-        }),
-      )
-      setDelegateError(null)
-      setDelegateOpen(true)
-    },
-    [attachments, currentPage, inputValue, onToast],
-  )
-
-  const handleToggleDelegateDrawer = useCallback(async () => {
-    if (delegateOpen) {
-      setDelegateOpen(false)
-      setDelegateError(null)
-      return
-    }
-    await openDelegateDrawerWithDraft()
-  }, [delegateOpen, openDelegateDrawerWithDraft])
-
   const sendQuestion = useCallback(
     async (
       rawText: string,
@@ -821,10 +867,6 @@ export function VisualQaSidebar({
 
       if (expanded.importPdf) {
         onImportLocalPdf?.()
-        return
-      }
-      if (expanded.openDelegate) {
-        await openDelegateDrawerWithDraft(expanded.text)
         return
       }
 
@@ -945,6 +987,7 @@ export function VisualQaSidebar({
       }
       const streamAssistantId = `a-${Date.now().toString(36)}`
       const isNewSession = !activeSessionRef.current
+      const messageCountBeforeSend = messagesLengthRef.current
 
       setMessages((prev) => [
         ...prev,
@@ -967,6 +1010,7 @@ export function VisualQaSidebar({
         const preset = selectSessionPreset(isGlobal ? 'global' : 'paper', trimmedRaw)
 
         if (!sid) {
+          const defaultEffort = selectedModelRef.current?.reasoningEffort || (isGlobal ? undefined : 'low')
           const created = await agent.createSession({
             preset,
             scopeKey,
@@ -974,6 +1018,7 @@ export function VisualQaSidebar({
             role: 'primary',
             title: cleanTitle,
             ...(selectedModelRef.current ? { model: selectedModelRef.current } : {}),
+            ...(defaultEffort ? { reasoningEffort: defaultEffort } : {}),
           })
           sid = String(created.sessionId || created.id || '')
           if (!sid) throw new Error('未能创建问答会话')
@@ -986,6 +1031,7 @@ export function VisualQaSidebar({
         let fullPrompt: string
 
         if (!isGlobal && paperRef.current) {
+          const activePaperObj = paperRef.current
           const prevPage = forcePageRefresh
             ? null
             : (lastInjectedPageRef.current.get(sid) ?? null)
@@ -993,18 +1039,41 @@ export function VisualQaSidebar({
             !includeOutline &&
             (!opts?.isQuickExplain || (isFirstTurn && resolvedAttachments.length === 0)) &&
             (isFirstTurn || prevPage !== targetPage)
+          const needFirstPageText =
+            !includeOutline && !opts?.isQuickExplain && isFirstTurn && targetPage > 1
+          const mentionedPages =
+            !includeOutline && !opts?.isQuickExplain
+              ? extractMentionedPages(question, activePaperObj.pageCount || 0, targetPage).filter(
+                  (p) => !(needFirstPageText && p === 1),
+                )
+              : []
 
-          const pageText = needPageText && getPageText ? await getPageText(targetPage) : ''
-          const outlineText =
-            includeOutline && getOutlineContext ? await getOutlineContext() : ''
+          const isReproRequest =
+            /\/(?:复现|repro|交给\s*dsh|delegate)\b|复现|delegate_to_dsh|交给\s*dsh/i.test(
+              `${trimmedRaw} ${question}`,
+            )
+          const [pageText, firstPageText, outlineText, paperAbsDir, ...mentionedTexts] = await Promise.all([
+            needPageText && getPageText ? getPageText(targetPage) : Promise.resolve(''),
+            needFirstPageText && getPageText ? getPageText(1) : Promise.resolve(''),
+            includeOutline && getOutlineContext ? getOutlineContext() : Promise.resolve(''),
+            isReproRequest ? getPaperAbsoluteDir(activePaperObj.id) : Promise.resolve(null),
+            ...mentionedPages.map((p) => (getPageText ? getPageText(p) : Promise.resolve(''))),
+          ])
+
+          const extraPages = mentionedPages
+            .map((p, idx) => ({ page: p, text: mentionedTexts[idx] || '' }))
+            .filter((item) => item.text.trim().length > 0)
 
           const built = buildPaperQaPrompt({
-            paper: paperRef.current,
+            paper: activePaperObj,
             currentPage: targetPage,
             isFirstTurn,
             lastInjectedPage: prevPage,
             question,
+            ...(paperAbsDir ? { pdfPath: `${paperAbsDir}/paper.pdf` } : {}),
             pageText,
+            firstPageText,
+            extraPages,
             outlineText,
             attachments: resolvedAttachments,
             isQuickExplain: opts?.isQuickExplain,
@@ -1086,18 +1155,38 @@ export function VisualQaSidebar({
         }
 
         const finalReply = (res?.replyText || streamedBuffer || '').trim()
-        if (agent.updateSession) {
+        const isBlockedTurn = res?.reason === 'blocked'
+        if (agent.updateSession && finalReply) {
           void agent.updateSession(sid, {
             ...(isNewSession ? { title: cleanTitle } : {}),
             preview: formatCleanPreview(finalReply || userVisibleText),
           })
         }
 
-        await loadSessionMessages(sid)
+        const reloadedCount = await loadSessionMessages(sid)
         void refreshDelegatedSessions()
         onLibraryMayHaveChanged?.()
 
-        if (!finalReply) {
+        const turnDropped = isBlockedTurn || (!finalReply && reloadedCount <= messageCountBeforeSend)
+        if (turnDropped) {
+          const errMsg = isBlockedTurn
+            ? '当前会话本轮被系统中断（blocked），请重试或点击右上角「新建对话」。'
+            : '未能获取到回答内容，请重试或点击右上角「新建对话」。'
+          setLastError(errMsg)
+          setMessages((prev) => [
+            ...prev,
+            tempUserMsg,
+            {
+              id: streamAssistantId,
+              role: 'assistant',
+              text: `请求未完成：${errMsg}`,
+              streaming: false,
+              error: errMsg,
+              createdAt: new Date().toISOString(),
+            },
+          ])
+          onToast?.(errMsg, 'error')
+        } else if (!finalReply) {
           setMessages((prev) => {
             const last = prev[prev.length - 1]
             if (last && last.role === 'assistant' && !last.text) {
@@ -1143,7 +1232,6 @@ export function VisualQaSidebar({
       onImportLocalPdf,
       onLibraryMayHaveChanged,
       onToast,
-      openDelegateDrawerWithDraft,
       refreshDelegatedSessions,
       refreshSessions,
       scopeKey,
@@ -1187,9 +1275,9 @@ export function VisualQaSidebar({
   const allDelegatedCards = useMemo(
     () =>
       paper
-        ? mergeDelegatedSessions(persistedDelegations, inStreamDelegations, manualDelegations, paper.id)
+        ? mergeDelegatedSessions(persistedDelegations, inStreamDelegations, [], paper.id)
         : [],
-    [persistedDelegations, inStreamDelegations, manualDelegations, paper],
+    [persistedDelegations, inStreamDelegations, paper],
   )
 
   const inStreamIds = useMemo(
@@ -1223,123 +1311,6 @@ export function VisualQaSidebar({
     [onToast],
   )
 
-  const handlePickDelegateFolder = useCallback(async () => {
-    const picker = window.DSHApp?.system?.pickFile
-    if (!picker) {
-      onToast?.('当前环境暂不支持系统文件夹选择器，请直接输入路径', 'info')
-      return
-    }
-    try {
-      const res = await picker({
-        title: '选择 DSH 研究工作文件夹',
-        buttonLabel: '选择文件夹',
-        directories: true,
-        files: false,
-        multiple: false,
-        ...(delegateCwd.trim() ? { defaultDir: delegateCwd.trim() } : {}),
-      })
-      if (!res?.canceled && res?.paths?.[0]) {
-        const picked = res.paths[0].trim()
-        setDelegateCwd(picked)
-        saveLastDelegationCwd(picked)
-        setDelegateError(null)
-      }
-    } catch (err) {
-      onToast?.(`选择文件夹失败：${err instanceof Error ? err.message : String(err)}`, 'error')
-    }
-  }, [delegateCwd, onToast])
-
-  const handleSubmitDelegation = useCallback(
-    async (ev: React.FormEvent) => {
-      ev.preventDefault()
-      if (delegateSubmitting || !paperRef.current) return
-      const prompt = delegatePrompt.trim()
-      if (!prompt) {
-        setDelegateError('请填写希望 DSH 执行的研究或复现任务描述。')
-        return
-      }
-      const dsh = window.DSHApp?.dsh
-      if (!dsh?.delegateSession) {
-        setDelegateError('DSH 研究委派服务未就绪，请确认 DSH Desktop 正在运行。')
-        return
-      }
-
-      const cwd = delegateCwd.trim()
-      if (cwd) saveLastDelegationCwd(cwd)
-
-      setDelegateSubmitting(true)
-      setDelegateError(null)
-      try {
-        const p = paperRef.current
-        const title = delegateTitle.trim() || buildDefaultDelegationTitle(p)
-        const contextSummary = [
-          `论文：${p.title}${p.zhTitle ? `（${p.zhTitle}）` : ''}`,
-          p.arxivId ? `arXiv: ${p.arxivId}` : '',
-          `当前页：p.${currentPage}`,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-
-        const res = await dsh.delegateSession({
-          title,
-          prompt,
-          ...(cwd ? { cwd } : {}),
-          createDir: true,
-          preset: 'ptc',
-          contextSummary,
-          metadata: {
-            paperId: p.id,
-            paperTitle: p.title,
-            ...(p.arxivId ? { arxivId: p.arxivId } : {}),
-          },
-        })
-
-        const created = res?.session
-        if (!created?.sessionId) {
-          throw new Error('未能创建 DSH 研究会话，请重试。')
-        }
-
-        rememberDelegatedSessionPaper(created.sessionId, p.id)
-        setManualDelegations((prev) => [
-          {
-            sessionId: created.sessionId,
-            title: created.title || title,
-            cwd: created.cwd || cwd,
-            running: created.running ?? true,
-            createdAt: created.createdAt || new Date().toISOString(),
-            prompt: created.prompt || prompt,
-            paperId: p.id,
-            source: 'manual',
-          },
-          ...prev.filter((x) => x.sessionId !== created.sessionId),
-        ])
-        setDelegationStripCollapsed(false)
-        setDelegateOpen(false)
-        onToast?.('已开启 DSH 深度研究会话，点击卡片前往查看', 'success')
-        void refreshDelegatedSessions()
-      } catch (err) {
-        if (isDelegationDisabledError(err)) {
-          setDelegateError(
-            '当前未开启「交给 DSH 做深度研究」权限。请前往 APP 中心 → 论文阅读 → 互通与权限 中开启后再试。',
-          )
-        } else {
-          setDelegateError(err instanceof Error ? err.message : String(err))
-        }
-      } finally {
-        setDelegateSubmitting(false)
-      }
-    },
-    [
-      currentPage,
-      delegateCwd,
-      delegatePrompt,
-      delegateSubmitting,
-      delegateTitle,
-      onToast,
-      refreshDelegatedSessions,
-    ],
-  )
-
   const handleStop = useCallback(() => {
     const sid = activeSessionRef.current
     if (!sid || !window.DSHApp?.agent?.cancel) return
@@ -1359,13 +1330,9 @@ export function VisualQaSidebar({
         onImportLocalPdf?.()
         return true
       }
-      if (actionId === 'open-delegate') {
-        void openDelegateDrawerWithDraft()
-        return true
-      }
       return false
     },
-    [onImportLocalPdf, openDelegateDrawerWithDraft],
+    [onImportLocalPdf],
   )
 
   const triggers = useMemo(
@@ -1482,6 +1449,32 @@ export function VisualQaSidebar({
     [onJumpToPage, onOpenPaperByRef],
   )
 
+  const resolvePaperImageUrl = useCallback(
+    async (rawSrc: string): Promise<string | undefined> => {
+      const trimmed = String(rawSrc || '').trim()
+      if (!trimmed) return undefined
+      if (/^(?:https?:\/\/|data:image\/|blob:|\/v1\/|\/|~\/|file:\/\/)/i.test(trimmed)) {
+        return undefined
+      }
+      const normalized = trimmed.replace(/^\.\//, '')
+      const customLib = getCustomLibraryDir()
+      if (normalized.startsWith('library/') && customLib) {
+        return `${customLib}/${normalized.slice('library/'.length)}`
+      }
+      const activeP = paperRef.current
+      if (activeP && (normalized.startsWith('snips/') || !normalized.includes('/'))) {
+        const paperDir = await getPaperAbsoluteDir(activeP.id)
+        if (paperDir) {
+          return normalized.startsWith('snips/')
+            ? `${paperDir}/${normalized}`
+            : `${paperDir}/snips/${normalized}`
+        }
+      }
+      return undefined
+    },
+    [],
+  )
+
   const renderVisualBlock = useCallback(
     (payload: VisualBlockPayload, index: number) => {
       if (payload.kind === 'dsh-ui') {
@@ -1519,7 +1512,179 @@ export function VisualQaSidebar({
     [activeSessionId, paper?.id],
   )
 
+  // Load / refresh real LLM API In-Paper Smart Recommendations per paper
+  const loadInPaperRecs = useCallback(
+    async (forceRefresh = false) => {
+      const p = paperRef.current
+      if (isGlobal || !p) {
+        setInPaperRecs([])
+        setLoadingInPaperRecs(false)
+        setRefreshingInPaperRecs(false)
+        return
+      }
+      inPaperRecsAbortRef.current?.abort()
+      const ctrl = new AbortController()
+      inPaperRecsAbortRef.current = ctrl
+
+      if (forceRefresh) setRefreshingInPaperRecs(true)
+      else setLoadingInPaperRecs(true)
+
+      try {
+        const excerpt = getPageText ? await getPageText(currentPage).catch(() => '') : ''
+        const res = await generateInPaperRecommendations({
+          paper: p,
+          currentPage,
+          pageExcerpt: excerpt,
+          forceRefresh,
+          previousTitles: forceRefresh ? inPaperRecsRef.current.map((r) => r.title) : [],
+          signal: ctrl.signal,
+        })
+        if (!ctrl.signal.aborted) {
+          setInPaperRecs(res.items)
+        }
+      } catch {
+        // non-fatal
+      } finally {
+        if (!ctrl.signal.aborted) {
+          setLoadingInPaperRecs(false)
+          setRefreshingInPaperRecs(false)
+        }
+      }
+    },
+    [currentPage, getPageText, isGlobal],
+  )
+
+  useEffect(() => {
+    if (isGlobal || !paper?.id) {
+      setInPaperRecs([])
+      return
+    }
+    void loadInPaperRecs(false)
+    return () => {
+      inPaperRecsAbortRef.current?.abort()
+    }
+  }, [isGlobal, paper?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const activeSession = sessions.find((s) => s.id === activeSessionId)
+
+  const inPaperEmptyNode = useMemo(() => {
+    if (isGlobal || !paper) return undefined
+    const hasBox = attachments.some((a) => a.kind === 'semantic-box' || a.kind === 'region')
+    return (
+      <div className="pr-qa-welcome-recs">
+        <div className="pr-qa-welcome-head">
+          <div className="pr-qa-welcome-title-row">
+            <span className="pr-qa-welcome-title">精读向导</span>
+          </div>
+          <p className="pr-qa-welcome-desc">
+            {hasBox
+              ? '已选中论文区域，可直接提问或点选下方推荐问题。'
+              : '划词或框选可直接精读，输入 /复现 可委派 DSH 实现代码。'}
+          </p>
+        </div>
+
+        <UiRecommendationGrid
+          variant="list"
+          title="推荐问题"
+          icon={null}
+          columns={1}
+          compact
+          loading={loadingInPaperRecs && inPaperRecs.length === 0}
+          skeletonCount={4}
+          refreshLabel="换一批"
+          refreshing={refreshingInPaperRecs}
+          onRefresh={() => void loadInPaperRecs(true)}
+        >
+          {inPaperRecs.map((rec) => (
+            <UiRecommendationCard
+              key={rec.id}
+              title={rec.title}
+              description={rec.description}
+              category={rec.category}
+              tone={toneForRecCategory(rec.category)}
+              icon={renderRecIcon(rec.icon)}
+              onClick={() => {
+                void sendQuestion(rec.prompt, { displayText: rec.title })
+              }}
+            />
+          ))}
+        </UiRecommendationGrid>
+      </div>
+    )
+  }, [
+    attachments,
+    inPaperRecs,
+    isGlobal,
+    loadInPaperRecs,
+    loadingInPaperRecs,
+    paper,
+    refreshingInPaperRecs,
+    sendQuestion,
+  ])
+
+  const globalEmptyNode = useMemo(() => {
+    if (!isGlobal) return undefined
+    const cards = [
+      {
+        id: 'hf-daily',
+        category: '前沿榜单',
+        tone: 'accent' as UiRecommendationTone,
+        icon: (
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.8" />
+            <polygon points="10.4,5.6 9.1,9.1 5.6,10.4 6.9,6.9" />
+          </svg>
+        ),
+        title: '今日 Hugging Face 热门论文',
+        description: '获取每日高赞前沿论文与中文亮点摘要',
+        prompt: '/hf',
+      },
+      {
+        id: 'find-agent-papers',
+        category: '自动入库',
+        tone: 'success' as UiRecommendationTone,
+        icon: <SearchIcon size={14} />,
+        title: '发现最新 Agent / Reasoning 论文并入库',
+        description: '联网检索高质量论文并一键下载添加至书架',
+        prompt:
+          '帮我从 huggingface.co/papers 和 arXiv 找 3 篇最新的 Agent / Reasoning 高质量论文并添加到书架，给出简洁中文亮点汇总。',
+      },
+      {
+        id: 'compare-library',
+        category: '横向对比',
+        tone: 'neutral' as UiRecommendationTone,
+        icon: <FileTextIcon size={14} />,
+        title: '梳理并对比书架核心论文脉络',
+        description: '按研究方向整理书架论文，对比架构与关键创新',
+        prompt: '/对比 请按研究方向梳理当前书架中的论文脉络，横向对比核心方法与关键创新。',
+      },
+    ]
+    return (
+      <div className="pr-qa-welcome-recs">
+        <div className="pr-qa-welcome-head">
+          <div className="pr-qa-welcome-title-row">
+            <span className="pr-qa-welcome-title">书架科研助手</span>
+          </div>
+          <p className="pr-qa-welcome-desc">
+            输入 /hf 浏览热门论文，或拖入 / @ 引用书架论文做横向对比。
+          </p>
+        </div>
+        <UiRecommendationGrid variant="list" title="常用探索" icon={null} columns={1} compact>
+          {cards.map((c) => (
+            <UiRecommendationCard
+              key={c.id}
+              title={c.title}
+              description={c.description}
+              category={c.category}
+              tone={c.tone}
+              icon={c.icon}
+              onClick={() => void sendQuestion(c.prompt, { displayText: c.title })}
+            />
+          ))}
+        </UiRecommendationGrid>
+      </div>
+    )
+  }, [isGlobal, sendQuestion])
 
   const inStreamDelegationNode =
     !isGlobal && inStreamDelegations.length > 0 ? (
@@ -1602,33 +1767,36 @@ export function VisualQaSidebar({
         headerActions={
           <div className="pr-qa-head-actions">
             {!isGlobal && (
-              <button
-                type="button"
-                className="pr-ghost-btn pr-guide-btn"
+              <UiButton
+                variant="ghost"
+                size="xs"
                 disabled={isRunning}
                 onClick={handleRunGuide}
                 title="一键生成论文结构化导读"
               >
                 导读
-              </button>
+              </UiButton>
             )}
             {onCollapsePanel && (
-              <button
-                type="button"
-                className="pr-icon-btn pr-icon-sm"
+              <UiButton
+                variant="ghost"
+                size="xs"
+                iconOnly
                 onClick={onCollapsePanel}
                 title="收起右侧 AI 助手"
                 aria-label="收起右侧 AI 助手"
-              >
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M6 3.5L10.5 8 6 12.5" />
-                </svg>
-              </button>
+                icon={
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 3.5L10.5 8 6 12.5" />
+                  </svg>
+                }
+              />
             )}
           </div>
         }
         messages={messages}
         approvalNode={inStreamDelegationNode}
+        emptyState={isGlobal ? globalEmptyNode : inPaperEmptyNode}
         emptyTitle={isGlobal ? '书架智能科研助手' : '快速论文问答'}
         emptyDescription={
           isGlobal
@@ -1639,6 +1807,7 @@ export function VisualQaSidebar({
         renderMath={renderKatexReact}
         renderVisualBlock={renderVisualBlock}
         onCitationClick={handleCitationClick}
+        resolveImageUrl={resolvePaperImageUrl}
         isRunning={isRunning}
         queuedCount={queuedCount}
         supportSteerQueue={true}
@@ -1667,26 +1836,9 @@ export function VisualQaSidebar({
         showModelSelector
         model={selectedModel}
         onModelChange={handleModelSelectionChange}
-        composerLeading={
-          !isGlobal ? (
-            <button
-              type="button"
-              className={`pr-delegate-trigger${delegateOpen ? ' is-active' : ''}`}
-              onClick={() => void handleToggleDelegateDrawer()}
-              title="在指定工作文件夹开启新的 DSH 主对话，用于论文复现或深度研究"
-            >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M6.5 3.5H3.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3" />
-                <path d="M9.5 2.5h4v4" />
-                <path d="M13.5 2.5L7.5 8.5" />
-              </svg>
-              <span>交给 DSH 复现/研究</span>
-            </button>
-          ) : undefined
-        }
       />
 
-      {!isGlobal && stripDelegatedCards.length > 0 && !delegateOpen && (
+      {!isGlobal && stripDelegatedCards.length > 0 && (
         <section className="pr-delegation-strip" aria-label="DSH 深度研究任务">
           <button
             type="button"
@@ -1716,103 +1868,6 @@ export function VisualQaSidebar({
             </div>
           )}
         </section>
-      )}
-
-      {!isGlobal && delegateOpen && (
-        <div className="pr-delegate-sheet" role="dialog" aria-label="交给 DSH 深度研究或复现">
-          <div className="pr-delegate-sheet-head">
-            <div>
-              <div className="pr-delegate-sheet-title">交给 DSH 深度研究 / 复现</div>
-              <div className="pr-delegate-sheet-sub">
-                在指定工作目录开启新的 DSH 主对话，自动带入当前论文路径与上下文
-              </div>
-            </div>
-            <button
-              type="button"
-              className="pr-icon-btn pr-icon-sm"
-              aria-label="关闭研究委派面板"
-              onClick={() => {
-                setDelegateOpen(false)
-                setDelegateError(null)
-              }}
-            >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                <path d="M4 4l8 8M12 4l-8 8" />
-              </svg>
-            </button>
-          </div>
-
-          <form className="pr-delegate-form" onSubmit={(ev) => void handleSubmitDelegation(ev)}>
-            <label className="pr-delegate-field">
-              <span className="pr-delegate-label">工作文件夹</span>
-              <div className="pr-delegate-folder-row">
-                <input
-                  type="text"
-                  className="pr-delegate-input pr-delegate-input-mono"
-                  value={delegateCwd}
-                  onChange={(e) => setDelegateCwd(e.target.value)}
-                  placeholder="例如 ~/Code/paper-repro（留空使用应用目录）"
-                />
-                <button
-                  type="button"
-                  className="pr-ghost-btn pr-delegate-pick-btn"
-                  onClick={() => void handlePickDelegateFolder()}
-                >
-                  选择文件夹…
-                </button>
-              </div>
-            </label>
-
-            <label className="pr-delegate-field">
-              <span className="pr-delegate-label">研究任务标题</span>
-              <input
-                type="text"
-                className="pr-delegate-input"
-                value={delegateTitle}
-                onChange={(e) => setDelegateTitle(e.target.value)}
-                placeholder="例如：复现论文核心实验"
-              />
-            </label>
-
-            <label className="pr-delegate-field">
-              <span className="pr-delegate-label">研究 / 复现任务描述</span>
-              <textarea
-                className="pr-delegate-textarea"
-                rows={4}
-                value={delegatePrompt}
-                onChange={(e) => setDelegatePrompt(e.target.value)}
-                placeholder="描述希望 DSH 复现的算法模块、对比实验或代码研究目标…"
-              />
-            </label>
-
-            {delegateError && (
-              <div className="pr-delegate-error" role="alert">
-                {delegateError}
-              </div>
-            )}
-
-            <div className="pr-delegate-actions">
-              <button
-                type="button"
-                className="pr-ghost-btn"
-                disabled={delegateSubmitting}
-                onClick={() => {
-                  setDelegateOpen(false)
-                  setDelegateError(null)
-                }}
-              >
-                取消
-              </button>
-              <button
-                type="submit"
-                className="pr-primary-btn pr-delegate-submit-btn"
-                disabled={delegateSubmitting || !delegatePrompt.trim()}
-              >
-                {delegateSubmitting ? '正在开启…' : '开启 DSH 研究会话'}
-              </button>
-            </div>
-          </form>
-        </div>
       )}
 
       {dragOverPaper && (

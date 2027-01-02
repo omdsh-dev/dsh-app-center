@@ -27,7 +27,13 @@
   --ui-danger-soft: rgba(220, 38, 38, 0.10);
   --ui-shadow-card: 0 1px 2px rgba(17, 18, 20, 0.05), 0 0 0 1px var(--ui-border);
   --ui-shadow-float: 0 12px 32px rgba(17, 18, 20, 0.14), 0 0 0 1px var(--ui-border);
-  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-dur-fast: 140ms;
+  --ui-dur-base: 180ms;
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-scrollbar-thumb: color-mix(in srgb, var(--ui-ink-3) 30%, transparent);
+  --ui-scrollbar-thumb-hover: color-mix(in srgb, var(--ui-ink-3) 48%, transparent);
+  --ui-scrollbar-thumb-active: color-mix(in srgb, var(--ui-ink-3) 64%, transparent);
   --ui-radius-tray: 16px;
   --ui-radius-card: 12px;
   --ui-radius-control: 8px;
@@ -63,6 +69,52 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* Global Borderless Frameless Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:hover,
+*:focus-within {
+  scrollbar-color: var(--ui-scrollbar-thumb) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+  background: transparent;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-track-piece {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+  transition: background-color 160ms var(--ui-ease);
+}
+*:hover::-webkit-scrollbar-thumb,
+*:focus-within::-webkit-scrollbar-thumb {
+  background-color: var(--ui-scrollbar-thumb);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ui-scrollbar-thumb-hover);
+}
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--ui-scrollbar-thumb-active);
+}
 
 html, body {
   margin: 0;
@@ -221,10 +273,16 @@ html.dsh-transparent {
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
-  transition: background 120ms var(--ui-ease), color 120ms var(--ui-ease), opacity 120ms var(--ui-ease);
+  transition:
+    background var(--ui-dur-fast) var(--ui-ease),
+    color var(--ui-dur-fast) var(--ui-ease),
+    box-shadow var(--ui-dur-fast) var(--ui-ease),
+    transform var(--ui-dur-fast) var(--ui-ease),
+    opacity var(--ui-dur-fast) var(--ui-ease);
 }
 
 .dsh-btn:hover:not(:disabled) { background: var(--ui-surface-hover); }
+.dsh-btn:active:not(:disabled) { transform: scale(0.985); }
 .dsh-btn:disabled { opacity: 0.48; cursor: not-allowed; }
 .dsh-btn:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 

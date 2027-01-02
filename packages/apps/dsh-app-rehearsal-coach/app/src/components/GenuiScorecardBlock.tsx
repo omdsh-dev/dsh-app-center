@@ -5,6 +5,7 @@
  * iframe paths (`/v1/apps/:appId/t/:token/sdk/genui-assets/`) and standalone shell paths.
  */
 import React, { useMemo, useState } from 'react'
+import { UiSegmented } from 'dsh-app-center-ui'
 import {
   ErrorBoundary,
   GenuiBlock,
@@ -338,26 +339,16 @@ export function GenuiScorecardBlock({ sessionId, scorecard, turns }: GenuiScorec
     <div className="rc-genui-section">
       <div className="rc-genui-toolbar">
         <span className="rc-genui-badge">GenUI 五维可视化评分卡</span>
-        <div className="rc-segmented rc-segmented-sm" role="tablist" aria-label="图表视图切换">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={chartMode === 'genui'}
-            className={`rc-seg-btn ${chartMode === 'genui' ? 'is-active' : ''}`}
-            onClick={() => setChartMode('genui')}
-          >
-            交互图表 (GenUI)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={chartMode === 'svg'}
-            className={`rc-seg-btn ${chartMode === 'svg' ? 'is-active' : ''}`}
-            onClick={() => setChartMode('svg')}
-          >
-            极速雷达视图
-          </button>
-        </div>
+        <UiSegmented
+          size="sm"
+          ariaLabel="图表视图切换"
+          value={chartMode}
+          onChange={(val) => setChartMode(val === 'svg' ? 'svg' : 'genui')}
+          items={[
+            { id: 'genui', label: '交互图表 (GenUI)' },
+            { id: 'svg', label: '极速雷达视图' },
+          ]}
+        />
       </div>
 
       {chartMode === 'genui' && processed ? (

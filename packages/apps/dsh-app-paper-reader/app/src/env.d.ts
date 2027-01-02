@@ -50,6 +50,7 @@ export interface DshLlmCompleteOptions {
   allowImageFallback?: boolean
   temperature?: number
   maxTokens?: number
+  reasoningEffort?: string
   stop?: string[]
   json?: boolean
   responseFormat?: DshLlmResponseFormat
@@ -156,6 +157,7 @@ export interface DshAgentSessionSummary {
   running?: boolean
   cwd?: string
   agentPreset?: string
+  presetId?: string
   updatedAt?: string | number
   createdAt?: string | number
   messageCount?: number
@@ -402,6 +404,7 @@ export interface DshAppClientLike {
       pinned?: boolean
       role?: AppModelRole
       model?: string | ModelSelectionChoice
+      reasoningEffort?: string
     }): Promise<{ sessionId?: string; id?: string; [k: string]: unknown }>
     listSessions(
       queryOrScopeKey?: string | Record<string, string | number | boolean | undefined>,

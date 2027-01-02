@@ -8,7 +8,7 @@
  *   - 1-click jump to DSH (`↗`) + subtle 「插话」 icon button
  */
 import React from 'react'
-import { CheckIcon, ChevronRightIcon, QuietSpinner } from 'dsh-app-center-ui'
+import { CheckIcon, ChevronRightIcon, QuietSpinner, UiBadge } from 'dsh-app-center-ui'
 import {
   formatPhaseLabel,
   formatSessionStepSummary,
@@ -27,6 +27,15 @@ export interface SessionRowProps {
   onSteerSession: (session: LiveSession) => void
 }
 
+function formatRelativeUpdated(tsMs: number): string {
+  if (!Number.isFinite(tsMs) || tsMs <= 0) return ''
+  const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000))
+  if (diffSec < 60) return '刚刚'
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`
+  return `${Math.floor(diffSec / 86400)} 天前`
+}
+
 export function SessionRow({
   session,
   targeted = false,
@@ -40,8 +49,14 @@ export function SessionRow({
   const isAllDone = hasTasks && taskStats.done >= taskStats.total && !session.running
   const tasks = getActiveTimelineTasks(session.timeline)
   const hasChecklist = tasks.length > 0 || liveActivity.recentActions.length > 0
-  const stepSummary = formatSessionStepSummary(session)
+  const rawStepSummary = formatSessionStepSummary(session)
   const phaseLabel = formatPhaseLabel(liveActivity.phase)
+  const secondaryText =
+    !hasTasks && rawStepSummary === phaseLabel
+      ? (session.cwdName && !session.title.includes(session.cwdName)
+          ? session.cwdName
+          : formatRelativeUpdated(session.updatedAt))
+      : rawStepSummary
 
   return (
     <div
@@ -88,9 +103,9 @@ export function SessionRow({
               {session.title}
             </span>
             {session.needsAttention ? (
-              <span className="li-attn-pill">待你确认</span>
+              <UiBadge tone="warning" size="sm">待你确认</UiBadge>
             ) : isAllDone ? (
-              <span className="li-done-pill">已完成</span>
+              <UiBadge tone="success" size="sm">已完成</UiBadge>
             ) : null}
           </div>
 
@@ -104,10 +119,14 @@ export function SessionRow({
                 {phaseLabel}
               </span>
             )}
-            <span className="li-row-sep" aria-hidden="true">·</span>
-            <span className="li-row-step" title={stepSummary}>
-              {stepSummary}
-            </span>
+            {secondaryText && (
+              <>
+                <span className="li-row-sep" aria-hidden="true">·</span>
+                <span className="li-row-step" title={secondaryText}>
+                  {secondaryText}
+                </span>
+              </>
+            )}
           </div>
         </div>
 

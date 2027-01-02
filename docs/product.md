@@ -21,17 +21,17 @@ APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安
   - **Tier 2 多轮交互对话与工具型 Agent**：统一采用**隐藏标签 DSH 会话**（`hidden: true` + `scopeKey`，常规 Q&A 用 `standard` preset，需工具/代码才用 `ptc`），自动从 DSH 主侧栏隐藏；重度研究/代码复现则通过 `DSHApp.dsh.delegateSession` 拉起**可见 DSH 主会话（`hidden: false`）**。
 - **两层插件边界（APP Center 作为基建，仅独立发布的 APP 走 DSH 插件体系）**：
   - `dsh-app-center` 本体是纯基建插件，不与 DSH 官方内置 bundle 重复声明组件行，支持随时独立启停与卸载；
-  - 6 款旗舰应用作为唯一源码真源独立维护于 `packages/apps/dsh-app-*`，分别作为独立 npm DSH 插件发布（`cordis.patch.yml` 仅声明自身单行 `app-<id>`，启用 `dsh-app-center` 基建后通过 `ctx.inject(['appCenter'])` 自动接入），支持随时一键卸载且不互锁，并采用 Git 双层 `upstream` + **3-Way AI 平滑升级**安全保留 `<appDir>/data/` 用户数据；
+  - 7 款旗舰应用作为唯一源码真源独立维护于 `packages/apps/dsh-app-*`，分别作为独立 npm DSH 插件发布（`cordis.patch.yml` 仅声明自身单行 `app-<id>`，启用 `dsh-app-center` 基建后通过 `ctx.inject(['appCenter'])` 自动接入），支持随时一键卸载且不互锁，并采用 Git 双层 `upstream` + **3-Way AI 平滑升级**安全保留 `<appDir>/data/` 用户数据；
   - 本地自建或通过 GitHub / 压缩包 / 本地目录导入的 APP 仅由 APP 中心内部管理，不再自动写入 DSH 系统插件列表。
 - **「积木架 + 示范样本」创作体系**：
-  - 结合 `dsh-app-center-ui` 全套生产积木（`ChatComposer`、`AgentOutputView`、`UiSelect`/`UiSwitch`/`UiInput`、无上限 `ResizablePanel`、`WorkflowDagCanvas`、`createBridgeStreamTracker`、`createVersionedAppStore`、`initUnifiedTopbar`）、声明式 `app.json` `settings` 与 6 大内置源码示范样本按需索引（主包仅打入轻量源码样本，不含 `ui/dist`），让 AI 快速交付高一致性、新手友好的生产级 APP。
+  - 结合 `dsh-app-center-ui` 全套生产原语（`AppTopbar`、`AppSidebar`、`SidebarListItem`、`UiButton`、`UiBadge`、`UiSegmented`、`UiTabs`、`UiEmptyState`、`UiSectionHeader`、`UiRecommendationGrid`/`UiRecommendationCard` `list` vs `card`、`ChatComposer`、`AgentOutputView`、`UiSelect`/`UiSwitch`/`UiInput`、无上限 `ResizablePanel`、交互式 `WorkflowDagCanvas`、`createBridgeStreamTracker`、`createVersionedAppStore`、`initUnifiedTopbar` 与全局无边框细滚动条/克制动效）、声明式 `app.json` `settings` 与 7 大内置源码示范样本按需索引（主包仅打入轻量源码样本，不含 `ui/dist`），让 AI 快速交付高一致性、新手友好的生产级 APP。
 
 ## APP 中心负责什么（已实现）
 
 - **原生 Agent 化主页（「顶部中枢输入框 + 已安装 / 发现」+ 沉浸式全宽对话工作区）**：
-  - 主页顶部常驻居中 Hero 中枢输入框（`ChatComposer variant="hero"`，参考「随记」`HomeHub` 美学），作为调度/串联所有已安装 APP、修改现有 APP 与从零组装新 APP 的统一入口：输入 `@` 点名已安装 APP（附带上下文芯片），输入 `/` 唤起分组快捷指令，6 款旗舰示范样例源码路径默认注入中枢 Agent；普通/专业模式切换收敛在设置页。
+  - 主页顶部常驻居中 Hero 中枢输入框（`ChatComposer variant="hero"`，参考「随记」`HomeHub` 美学），作为调度/串联所有已安装 APP、修改现有 APP 与从零组装新 APP 的统一入口：输入 `@` 点名已安装 APP（附带上下文芯片），输入 `/` 唤起分组快捷指令，7 款旗舰示范样例源码路径默认注入中枢 Agent；普通/专业模式切换收敛在设置页。
   - 发送消息后无缝切入「沉浸式全宽对话工作区」（左侧可折叠 `SessionHistoryPanel` 历史会话侧栏，支持搜索、按日期分组、置顶、内联重命名与二次确认删除；所有中枢会话均设 `hidden: false`，与 DSH 左侧主会话栏双向同步可见）；点击返回即回到主页。
-  - 下方提供「已安装」与「发现」双标签页：「已安装」展示冷静卡片（支持打开/呼出、`@` 快速点名、设置、编辑与对话修改）；「发现」展示 6 款官方旗舰应用（三层一键安装：优先 `pluginManager` 装官方 DSH 插件 → 回退 npm tarball → 本地离线回退；卡片同时带「二创」按钮将参考灵感一键填入顶部输入框）+ 精简「创意积木起点」卡片 + 「从外部导入（GitHub / npm / 压缩包 / 本地）」横幅入口。
+  - 下方提供「已安装」与「发现」双标签页：「已安装」展示冷静卡片（支持打开/呼出、`@` 快速点名、设置、编辑与对话修改）；「发现」展示 7 款官方旗舰应用（三层一键安装：优先 `pluginManager` 装官方 DSH 插件 → 回退 npm tarball → 本地离线回退；卡片同时带「二创」按钮将参考灵感一键填入顶部输入框）+ 精简「创意积木起点」卡片 + 「从外部导入（GitHub / npm / 压缩包 / 本地）」横幅入口。
   - 默认新建与 `init-app.mjs` 脚手架原生支持 **React + TSX + `dsh-app-center-ui` + `lucide-react`**（同时兼容纯 `.ts` 入口），构建脚本零等待优先解析插件本体与共享缓存（`~/.dsh/app-center/deps`）中的依赖。
 - **Onboarding v4（`CURRENT_ONBOARDING_VERSION = 4`）**：
   - 首次进入或版本升级自动触发：支持默认/自定义复选框配置、对齐 60 秒 PTC 时间线展示、高保真 Better Ask 视觉预览、窄窗口粘性底栏，以及 Better PTC / Better Ask 运行时作用域热切换与官方 `@changfenhuang/dsh-genui` 说明。
@@ -59,7 +59,7 @@ APP 中心是 macOS DSH Desktop 的左侧栏插件，用来发现、创建、安
 
 ## 当前范围边界
 
-- **已实现**：macOS（`darwin`）DSH Desktop `^0.4.0-rc.1` 完整链路、单一常驻 Helper（麦克风/自适应 VAD 自动监听/截屏/剪贴板/划词/全局热键/悬浮窗）与零 TCC 用户 `.app`、Skill 渐进式能力暴露（`dsh-app-<appId>` + `app_center_call`）、DeepSeek 官方 `DSHApp.ocr` / `DSHApp.search`、声明式 `app.json` `settings` 与 `DSHApp.settings`、6 款独立 npm 应用插件与 Git 3-Way AI 平滑升级、统一 `44px` 融合顶栏、全套 `dsh-app-center-ui` 积木与 `@changfenhuang/dsh-genui` 集成、Onboarding v4、双语 UI（简体中文 / English）。
+- **已实现**：macOS（`darwin`）DSH Desktop `^0.4.0-rc.1` 完整链路、单一常驻 Helper（麦克风/自适应 VAD 自动监听/截屏/剪贴板/划词/全局热键/悬浮窗）与零 TCC 用户 `.app`、Skill 渐进式能力暴露（`dsh-app-<appId>` + `app_center_call`）、DeepSeek 官方 `DSHApp.ocr` / `DSHApp.search`、Bridge `GET/HEAD /v1/system/file` 多媒体 + HTTP `Range` 流式加载、声明式 `app.json` `settings` 与 `DSHApp.settings`、7 款独立 npm 应用插件与 Git 3-Way AI 平滑升级、统一 `44px` 融合顶栏、全套 `dsh-app-center-ui` 统一原语与 `@changfenhuang/dsh-genui` 集成、Onboarding v4、双语 UI（简体中文 / English）。
 - **暂不包含**：Windows / Linux / 普通 Web 客户端、Developer ID 正式签名与 Apple 公证、在线公开商店索引、跨设备云同步。
 
 ## 名称与语言

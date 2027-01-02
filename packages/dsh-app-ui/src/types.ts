@@ -335,6 +335,8 @@ export interface DshAppGlobalLike {
       encoding?: 'utf8' | 'base64'
     }) => Promise<{ ok?: boolean; bytes?: number }>
     mkdir?: (opts: string | { path: string; recursive?: boolean }) => Promise<{ ok?: boolean }>
+    getFileUrlSync?: (filePath: string) => string | null
+    getFileUrl?: (filePath: string) => Promise<string | null>
   }
   window?: {
     setMovable?: (movable: boolean) => Promise<unknown>

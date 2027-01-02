@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { VoiceButton } from 'dsh-app-center-ui'
+import { UiButton, VoiceButton } from 'dsh-app-center-ui'
 import type { WorkflowDefinition } from '../types.ts'
 import { ClockIcon, FolderIcon, MonitorIcon, PlusIcon, SparkleIcon, TableIcon } from './Icons.tsx'
 
@@ -94,23 +94,25 @@ export function PromptHero({
                   setPrompt((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
                 }
               />
-              <button
-                type="button"
-                className="fp-btn fp-btn-ghost fp-btn-sm"
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon={<PlusIcon size={12} />}
                 onClick={onCreateBlank}
               >
-                <PlusIcon size={12} />
-                <span>空白创建</span>
-              </button>
+                空白创建
+              </UiButton>
             </div>
-            <button
+            <UiButton
               type="submit"
-              className="fp-btn fp-btn-primary"
-              disabled={generating || !prompt.trim()}
+              variant="primary"
+              size="md"
+              icon={<SparkleIcon size={13} />}
+              loading={generating}
+              disabled={!prompt.trim()}
             >
-              <SparkleIcon size={13} />
-              <span>{generating ? '正在生成流程…' : '生成流程'}</span>
-            </button>
+              {generating ? '正在生成流程…' : '生成流程'}
+            </UiButton>
           </div>
         </form>
 
@@ -134,7 +136,7 @@ export function PromptHero({
         )}
 
         <div className="fp-hero-templates">
-          <div className="fp-hero-templates-label">或从常用场景一键体验</div>
+          <div className="fp-hero-templates-label">常用场景起点</div>
           <div className="fp-hero-template-grid">
             {featuredStarters.map((wf) => {
               const stepCount = wf.nodes.filter((n) => n.enabled !== false && n.kind !== 'trigger').length
@@ -145,15 +147,15 @@ export function PromptHero({
                   className="fp-template-item"
                   onClick={() => onSelectTemplate(wf)}
                 >
-                  <div className="fp-template-item-icon" aria-hidden="true">
-                    <StarterIcon wf={wf} />
+                  <div className="fp-template-item-top">
+                    <span className="fp-template-item-icon" aria-hidden="true">
+                      <StarterIcon wf={wf} />
+                    </span>
+                    <span className="fp-template-item-meta dsh-num">{stepCount} 步</span>
+                    <span className="fp-template-item-arrow" aria-hidden="true">→</span>
                   </div>
                   <div className="fp-template-item-name">{wf.name}</div>
                   <p className="fp-template-item-desc">{wf.description}</p>
-                  <div className="fp-template-item-footer">
-                    <span className="fp-template-item-meta dsh-num">{stepCount} 个步骤</span>
-                    <span className="fp-template-item-cta">体验此流程 →</span>
-                  </div>
                 </button>
               )
             })}

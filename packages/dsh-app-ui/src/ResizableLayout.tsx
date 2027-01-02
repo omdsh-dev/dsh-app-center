@@ -250,6 +250,14 @@ export function ResizeHandle({
   maxWidthRef.current = maxWidth
   const minWidthRef = useRef(minWidth)
   minWidthRef.current = minWidth
+  const activeCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.()
+      activeCleanupRef.current = null
+    }
+  }, [])
 
   const resolveCurrentMax = useCallback((): number | undefined => {
     const dynamicMax = getMaxWidthRef.current?.()
@@ -273,9 +281,12 @@ export function ResizeHandle({
       ev.preventDefault()
       ev.stopPropagation()
 
+      activeCleanupRef.current?.()
+
       const startX = ev.clientX
       const startWidth = widthRef.current
       let latestWidth = startWidth
+      let finished = false
       setDragging(true)
 
       const onPointerMove = (moveEv: PointerEvent) => {
@@ -289,17 +300,31 @@ export function ResizeHandle({
         }
       }
 
-      const finishDrag = () => {
+      const cleanupListeners = () => {
         window.removeEventListener('pointermove', onPointerMove)
         window.removeEventListener('pointerup', finishDrag)
         window.removeEventListener('pointercancel', finishDrag)
+        window.removeEventListener('blur', finishDrag)
+      }
+
+      const finishDrag = () => {
+        if (finished) return
+        finished = true
+        cleanupListeners()
+        activeCleanupRef.current = null
         setDragging(false)
         onWidthCommit?.(latestWidth)
+      }
+
+      activeCleanupRef.current = () => {
+        finished = true
+        cleanupListeners()
       }
 
       window.addEventListener('pointermove', onPointerMove, { passive: false })
       window.addEventListener('pointerup', finishDrag)
       window.addEventListener('pointercancel', finishDrag)
+      window.addEventListener('blur', finishDrag)
     },
     [side, resolveCurrentMax, onWidthChange, onWidthCommit, setDragging],
   )

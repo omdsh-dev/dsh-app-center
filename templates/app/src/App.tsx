@@ -2,17 +2,21 @@
  * DSH App Starter — React + TSX + `dsh-app-center-ui` Workbench (`src/App.tsx`).
  *
  * Out-of-the-box building blocks:
- *  - `initUnifiedTopbar()` single 44px topbar (DSH sidebar + standalone hiddenInset safe areas)
- *  - `ChatComposer` + `AgentOutputView` (zero-TCC voice, streaming, Markdown)
+ *  - `AppTopbar` + `initUnifiedTopbar()` single 44px topbar (DSH sidebar + standalone hiddenInset safe areas)
+ *  - `UiButton`, `ChatComposer`, `MarkdownRich` (with `defaultResolveImageUrl` & zero-TCC voice)
+ *  - Fast Q&A defaults (`preset: 'minimal'` + `reasoningEffort: 'low'`)
  *  - `createVersionedAppStore` (`<appDir>/data/app-state.json`) + `scopedStorageKey`
  *  - `DSHApp.settings.get()` / `onChange` declarative settings sync
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus, Sparkles } from 'lucide-react'
 import {
+  AppTopbar,
   ChatComposer,
   MarkdownRich,
+  UiButton,
   createVersionedAppStore,
+  defaultResolveImageUrl,
   initUnifiedTopbar,
   scopedStorageKey,
 } from 'dsh-app-center-ui'
@@ -151,7 +155,8 @@ export function App() {
         let sid = activeSessionId
         if (!sid) {
           const created = await window.DSHApp.agent.createSession({
-            preset: 'standard',
+            preset: 'minimal',
+            reasoningEffort: 'low',
             title: appName,
             scopeKey: 'main',
             hidden: true,
@@ -195,25 +200,23 @@ export function App() {
   const latest = entries[entries.length - 1]
 
   return (
-    <div className="dsh-page">
-      <header className="dsh-topbar" data-dsh-drag>
-        <div className="dsh-topbar-left" data-dsh-no-drag>
-          <Sparkles size={15} strokeWidth={1.75} aria-hidden="true" />
-          <span className="dsh-topbar-title">{appName}</span>
-        </div>
-        <div className="dsh-topbar-right" data-dsh-no-drag>
-          <button
-            type="button"
-            className="dsh-btn dsh-btn-ghost dsh-btn-sm"
+    <div className="dui-root app-page">
+      <AppTopbar
+        icon={<Sparkles size={15} strokeWidth={1.75} aria-hidden="true" />}
+        title={appName}
+        right={
+          <UiButton
+            variant="ghost"
+            size="sm"
+            icon={<Plus size={13} strokeWidth={1.75} aria-hidden="true" />}
             onClick={handleNewChat}
           >
-            <Plus size={13} strokeWidth={1.75} aria-hidden="true" />
-            <span>新对话</span>
-          </button>
-        </div>
-      </header>
+            新对话
+          </UiButton>
+        }
+      />
 
-      <main className="dsh-main">
+      <main className="app-main">
         <p className="app-desc">{appDesc}</p>
 
         <ChatComposer
@@ -228,10 +231,11 @@ export function App() {
           placeholder="输入你的需求，Enter 发送…"
         />
 
-        <section className="dsh-tray">
+        <section className="reply-tray">
           <div className="reply-card">
             <MarkdownRich
               text={latest ? latest.reply : '准备就绪。输入一句话或使用语音按钮开始。'}
+              resolveImageUrl={defaultResolveImageUrl}
             />
           </div>
         </section>

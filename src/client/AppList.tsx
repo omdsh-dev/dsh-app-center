@@ -50,6 +50,7 @@ import {
   SparklesIcon,
   WandIcon,
 } from './icons'
+import { formatShortcutDisplay } from './HotkeyManager'
 import { formatText } from './locale'
 import { ModelSelector } from './ModelSelector'
 import { PermissionBanner } from './PermissionBanner'
@@ -93,6 +94,9 @@ export interface AppListProps {
   onOpenSettings: () => void
   onOpenInstallModal: () => void
   onOpenHubWorkspace: (opts?: { openHistory?: boolean; sessionId?: string }) => void
+  onGenerateSmartRecommendations?: (
+    input: import('./types').GenerateSmartRecommendationsRequest,
+  ) => Promise<import('./types').GenerateSmartRecommendationsResult>
   onStartHubChat: (payload: {
     prompt: string
     mentionedAppIds: string[]
@@ -142,6 +146,7 @@ export function AppList({
   onOpenSettings,
   onOpenInstallModal,
   onOpenHubWorkspace,
+  onGenerateSmartRecommendations,
   onStartHubChat,
   onInstallBuiltin,
   onResumeBuild,
@@ -504,6 +509,7 @@ export function AppList({
         t={t}
         value={selectedModel}
         compact
+        menuPlacement="down"
         disabled={startingHub}
         onChange={setSelectedModel}
       />
@@ -673,7 +679,9 @@ export function AppList({
             <SmartRecommendations
               open={recsOpen}
               apps={apps}
+              locale={locale}
               t={t}
+              onGenerate={onGenerateSmartRecommendations}
               onSelect={handleSelectRecommendation}
               onClose={() => closeRecommendations(true)}
             />
@@ -950,11 +958,13 @@ export function AppList({
                               className="dsh-app-center-form-meta dsh-app-center-num"
                               title={
                                 app.primaryShortcut
-                                  ? `${modeLabel} · ${app.primaryShortcut}`
+                                  ? `${modeLabel} · ${formatShortcutDisplay(app.primaryShortcut)}`
                                   : modeLabel
                               }
                             >
-                              {app.primaryShortcut ? `${modeLabel} · ${app.primaryShortcut}` : modeLabel}
+                              {app.primaryShortcut
+                                ? `${modeLabel} · ${formatShortcutDisplay(app.primaryShortcut)}`
+                                : modeLabel}
                             </span>
                           </span>
 
@@ -1097,7 +1107,7 @@ export function AppList({
                               className="dsh-app-center-form-meta dsh-app-center-num"
                               title={
                                 item.primaryShortcut
-                                  ? `${modeLabel} · ${item.primaryShortcut}`
+                                  ? `${modeLabel} · ${formatShortcutDisplay(item.primaryShortcut)}`
                                   : modeLabel
                               }
                             >

@@ -5,6 +5,8 @@
  * create new custom strategies, or restore defaults.
  */
 import React, { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { UiButton, UiSegmented } from 'dsh-app-center-ui'
 import { CloseXIcon, TrashBinIcon } from '../icons.tsx'
 import type { RehearsalStrategy, StrictnessLevel } from '../types.ts'
 
@@ -60,7 +62,7 @@ export function StrategyEditorModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  if (!open) return null
+  if (!open || typeof document === 'undefined') return null
 
   const loadIntoForm = (s: RehearsalStrategy) => {
     setSelectedId(s.id)
@@ -110,8 +112,8 @@ export function StrategyEditorModal({
     onClose()
   }
 
-  return (
-    <div className="rc-drawer-backdrop" onClick={onClose}>
+  return createPortal(
+    <div className="rc-drawer-backdrop dui-root" onClick={onClose}>
       <aside
         className="rc-drawer rc-strategy-drawer"
         role="dialog"
@@ -164,26 +166,17 @@ export function StrategyEditorModal({
           <div className="rc-form-row-2">
             <div className="rc-form-field">
               <span className="rc-form-label">追问强度基调</span>
-              <div className="rc-segmented rc-segmented-sm" role="radiogroup" aria-label="追问强度基调">
-                {(
-                  [
-                    ['friendly', '友善'],
-                    ['senior', '专业'],
-                    ['pressure', '高压'],
-                  ] as const
-                ).map(([lvl, lbl]) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    role="radio"
-                    aria-checked={baseLevel === lvl}
-                    className={`rc-seg-btn ${baseLevel === lvl ? 'is-active' : ''}`}
-                    onClick={() => setBaseLevel(lvl)}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
+              <UiSegmented
+                size="sm"
+                ariaLabel="追问强度基调"
+                value={baseLevel}
+                onChange={(val) => setBaseLevel(val as StrictnessLevel)}
+                items={[
+                  { id: 'friendly', label: '友善' },
+                  { id: 'senior', label: '专业' },
+                  { id: 'pressure', label: '高压' },
+                ]}
+              />
             </div>
 
             <div className="rc-form-field">
@@ -233,35 +226,32 @@ export function StrategyEditorModal({
 
           <div className="rc-strategy-footer">
             <div className="rc-strategy-footer-left">
-              <button
-                type="button"
-                className="rc-btn rc-btn-sm rc-btn-ghost"
-                onClick={onResetDefaults}
-              >
+              <UiButton variant="ghost" size="sm" onClick={onResetDefaults}>
                 恢复默认
-              </button>
+              </UiButton>
               {!isBuiltin && (
-                <button
-                  type="button"
-                  className="rc-btn rc-btn-sm rc-btn-ghost rc-btn-danger-text"
+                <UiButton
+                  variant="danger"
+                  size="sm"
+                  icon={<TrashBinIcon size={13} />}
                   onClick={() => onDeleteStrategy(selectedId)}
                 >
-                  <TrashBinIcon size={13} />
-                  <span>删除</span>
-                </button>
+                  删除
+                </UiButton>
               )}
             </div>
             <div className="rc-strategy-footer-right">
-              <button type="button" className="rc-btn rc-btn-sm" onClick={onClose}>
+              <UiButton variant="secondary" size="sm" onClick={onClose}>
                 取消
-              </button>
-              <button type="submit" className="rc-btn rc-btn-sm rc-btn-primary">
+              </UiButton>
+              <UiButton type="submit" variant="primary" size="sm">
                 保存并应用
-              </button>
+              </UiButton>
             </div>
           </div>
         </form>
       </aside>
-    </div>
+    </div>,
+    document.body,
   )
 }

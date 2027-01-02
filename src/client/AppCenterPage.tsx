@@ -283,6 +283,12 @@ export function AppCenterPage({
     [actions],
   )
 
+  const handleGenerateSmartRecommendations = useCallback(
+    (input: import('./types').GenerateSmartRecommendationsRequest) =>
+      api.generateSmartRecommendations(input),
+    [api],
+  )
+
   const handleResumeBuild = useCallback(
     (build: ActiveBuildSummary) => {
       actions.setView({
@@ -469,6 +475,7 @@ export function AppCenterPage({
           }}
           onOpenInstallModal={() => actions.setInstallModalOpen(true)}
           onOpenHubWorkspace={handleOpenHubWorkspace}
+          onGenerateSmartRecommendations={handleGenerateSmartRecommendations}
           onStartHubChat={handleStartHubChat}
           onInstallBuiltin={handleInstallBuiltin}
           onResumeBuild={handleResumeBuild}

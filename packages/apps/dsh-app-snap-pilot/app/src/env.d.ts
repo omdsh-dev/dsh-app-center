@@ -92,6 +92,7 @@ export interface DshModelSelection {
 export interface DshLlmCompleteOptions {
   role?: 'primary' | 'auxiliary'
   model?: DshModelSelection
+  reasoningEffort?: string
   system?: string
   prompt?: string
   messages?: Array<{ role: 'user' | 'assistant' | 'system'; content: unknown }>
@@ -252,7 +253,7 @@ export interface DshAppBridgeGlobal {
     complete: (opts: DshLlmCompleteOptions) => Promise<DshLlmCompleteResult>
     stream?: (
       opts: DshLlmCompleteOptions,
-      onChunk?: (chunk: { type: string; text?: string; error?: string }) => void,
+      onChunk?: (chunk: { type: string; delta?: string; text?: string; error?: string }) => void,
     ) => Promise<DshLlmCompleteResult>
     getModels?: () => Promise<Record<string, unknown>>
   }
@@ -299,12 +300,13 @@ export interface DshAppBridgeGlobal {
       running?: boolean
       timeline?: unknown
     }>
-    getMessages: (sessionId: string, opts?: { maxMessages?: number }) => Promise<{
+    getMessages: (sessionId: string, opts?: { maxMessages?: number; cursorOnly?: boolean }) => Promise<{
       ok: boolean
       messages: DshAgentMessageRecord[]
       lastAssistantText?: string
       running?: boolean
       timeline?: unknown
+      cursor?: number
     }>
     prompt: (
       sessionId: string,
@@ -314,7 +316,7 @@ export interface DshAppBridgeGlobal {
     queue?: (sessionId: string, text: string, opts?: { attachments?: unknown[] }) => Promise<{ ok: boolean }>
     wait: (
       sessionId: string,
-      opts?: { timeoutMs?: number; maxMessages?: number },
+      opts?: { timeoutMs?: number; maxMessages?: number; afterSeq?: number },
     ) => Promise<{
       ok: boolean
       sessionId: string
@@ -331,7 +333,7 @@ export interface DshAppBridgeGlobal {
       sessionId: string,
       onEvent: (event: Record<string, unknown>) => void,
       opts?: { autoReconnect?: boolean },
-    ) => () => void
+    ) => (() => void) & { ready?: Promise<boolean> }
   }
   dsh?: {
     delegateSession: (opts: {
